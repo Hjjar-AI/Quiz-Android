@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export enlarged transparent launcher assets from the master PNG; no Android build.
+"""Export transparent launcher assets from the master PNG; no Android build.
 
 Requires ffmpeg. Run: python3 artwork/generate_launcher_icons.py
 The edited master stays unchanged; FFmpeg handles cropping/scaling/compositing.
@@ -49,8 +49,8 @@ def main():
         raise RuntimeError(f'Missing transparent master: {SOURCE}')
     crop = artwork_crop()
     for density, size in DENSITIES.items():
-        mark_size = round(size * .9)
-        filters = (f'{crop},scale={mark_size}:{mark_size}:force_original_aspect_ratio=decrease:flags=lanczos,'
+        # Preserve the framing of the approved master at each launcher size.
+        filters = (f'scale={size}:{size}:force_original_aspect_ratio=decrease:flags=lanczos,'
                    f'format=rgba,pad={size}:{size}:(ow-iw)/2:(oh-ih)/2:color=black@0,format=rgba')
         target = RES / f'mipmap-{density}/ic_launcher.png'
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -59,8 +59,7 @@ def main():
         print(f'{density}: {size}x{size}')
     # Reference adaptive foreground only; not selected by the manifest. The
     # app uses the transparent density PNGs on every Android version.
-    # Android adaptive foreground: 52dp artwork on the 108dp layer. The
-    # asymmetric paper/handle needs more mask clearance than a circular mark.
+    # Keep the optional foreground at 52dp on its 108dp layer for mask clearance.
     target = RES.parents[1] / 'shared/res/drawable-nodpi/ic_launcher_artwork.png'
     target.parent.mkdir(parents=True, exist_ok=True)
     filters = (f'{crop},scale=208:208:force_original_aspect_ratio=decrease:flags=lanczos,'

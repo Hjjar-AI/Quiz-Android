@@ -2,6 +2,10 @@
 
 Current evidence and pending verification only. Reusable implementation guidance stays in the [native UI](../guides/native-ui.md) and [offline/recovery](../guides/offline-and-recovery.md) guides.
 
+## Main app launcher bitmap
+
+Exported the transparent **مُختبِر** calligraphy master with `python3 artwork/generate_launcher_icons.py`. Checked dimensions and alpha for the master, all seven launcher densities, and the foreground reference. The source manifest references the density-specific `@mipmap/ic_launcher` resources. APK packaging and device checks for launcher normalization and readability are pending.
+
 ## Android charts and visual review
 
 Source review covered seven Kotlin files, 87 string references in English and Arabic, and five changed or new labels with matching format placeholders. Shared display roles, chart tap geometry, exact daily values, and retained activity ranges were checked in source. The available demo APK predates the changes and the ADB daemon could not start in the workspace sandbox. Current builds, device rendering and TalkBack remain unverified.

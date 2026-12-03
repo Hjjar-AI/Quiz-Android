@@ -75,6 +75,8 @@ Only with real callers: labelled multi-series chart colors/markers, motion-gated
 
 ## Artwork and diagnostics
 
-Master: [app_icon.png](../../artwork/app_icon.png); reference [monochrome vector](../../app/src/shared/res/drawable/ic_launcher_monochrome.xml). Regenerate via `python3 artwork/generate_launcher_icons.py` (FFmpeg) or `python3 artwork/generate_startup_wordmark.py` (Fontconfig/Pango/Cairo). Manifest selects transparent density PNGs, no adaptive/round override. Preserve transparent exterior, white paper/lens and **مُختبِر** label; launcher normalization/caches still need device verification.
+The main app launcher uses transparent PNGs generated from [the square **مُختبِر** calligraphy master](../../artwork/app_icon.png). Run `python3 artwork/generate_launcher_icons.py` with FFmpeg to export all densities with the master’s framing. The [manifest](../../app/src/main/AndroidManifest.xml) selects `@mipmap/ic_launcher` directly. Verify readability and launcher normalization on a device.
+
+The startup wordmark has its own generator, `python3 artwork/generate_startup_wordmark.py` (Fontconfig/Pango/Cairo).
 
 Device diagnostics when authorized: `adb devices -l`, `adb shell pidof com.mukhtabir.android`, `adb logcat --pid=PID -v threadtime`. Signing stays external; verify minified serialization/navigation before distribution.
