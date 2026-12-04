@@ -25,7 +25,13 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
-        mavenCentral()
+        mavenCentral {
+            // Keep metadata and artifacts on the same official endpoint for each CI attempt.
+            if (System.getenv("GITHUB_ACTIONS") == "true" &&
+                System.getenv("MUKHTABIR_CENTRAL_USE_REPO1") == "true") {
+                url = uri("https://repo1.maven.org/maven2/")
+            }
+        }
     }
 }
 

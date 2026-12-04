@@ -1,0 +1,9 @@
+# GitHub Actions maintenance
+
+Follow the [Android working rules](../Agents.md). Use the [workflow guide](../docs/guides/git-and-github.md) for current commands and safeguards, the [verification checklist](../docs/verification/checklist.md) for run evidence, and the [work plan](../docs/workPlan.md) for remaining checks.
+
+- Before dispatching, confirm the selected jobs, ref, and exact inputs against the current workflow and reuse authorization only within its approved scope. Capture the dispatch time, workflow, full source SHA, exact inputs, run ID, and attempt. If the acknowledgement is missing or ambiguous, reconcile a bounded run list before retrying.
+- When a user pauses monitoring, record the run identity, last observed status, and dependent checks still to dispatch. Stop polling and leave the hosted run active unless cancellation is explicitly requested. On resume, check the recorded run before dispatching again.
+- Diagnose failures from the earliest failed prerequisite and its retained logs. If compilation blocks both JVM and emulator checks, verify the corrected compile first. Then run only the affected or unexecuted checks in the authorized scope. Distinguish dependency rate limits from compiler and test failures.
+- Record compilation, JVM results, and emulator evidence separately with their source SHA and run or attempt. A capture pass requires the expected receipts and the final verdict from both app targets on every selected API. A canceled run or incomplete capture stays incomplete.
+- When changing workflow inputs, concurrency, runner resources, or SDK setup, update the matching [policy checker](scripts/check-ci-policy.py) and [workflow guide](../docs/guides/git-and-github.md) where their contracts change. Preserve the existing authorization, version, publication, and artifact safeguards.

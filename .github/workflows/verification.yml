@@ -42,6 +42,8 @@ jobs:
           persist-credentials: false
       - name: Set up Android tooling
         uses: ./.github/actions/setup-android
+        with:
+          dependency-scope: ${{ matrix.operation }}
       - name: Run selected operation
         env:
           CI_OPERATION: ${{ matrix.operation }}

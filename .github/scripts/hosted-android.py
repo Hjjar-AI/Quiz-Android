@@ -22,7 +22,7 @@ RETRYABLE_OPERATIONS = COMPILE_OPERATIONS | {'debug-apk', 'demo-apk', 'release-a
 OPERATIONS = {
     'compile-debug': DEBUG_COMPILATION,
     'compile-release': RELEASE_COMPILATION,
-    'jvm': JVM_TASKS,
+    'jvm': ['--continue', *JVM_TASKS],
     'lint': ['--continue', '-I', '.github/production-lint.init.gradle',
              *[f':{module}:lintDebug' for module in MODULES]],
     'debug-apk': [':app:assembleDebug'],
@@ -129,9 +129,9 @@ def run_gradle(operation, project_cache, directory, version):
     max_attempts = 3 if retryable else 1
     for attempt in range(1, max_attempts + 1):
         if attempt > 1:
-            delay = 20 * (attempt - 1)
-            print(f'Dependency resolution returned HTTP 429. Attempt {attempt}/{max_attempts} after {delay}s.',
-                  flush=True)
+            delay = 60 * (attempt - 1)
+            print(f'Dependency resolution returned HTTP 429. Retrying via repo1.maven.org in {delay}s '
+                  f'(attempt {attempt}/{max_attempts}).', flush=True)
             time.sleep(delay)
         workers, heap_gib, cpus, available = preflight(operation)
         resource_flags = [f'--max-workers={workers}']
@@ -146,8 +146,11 @@ def run_gradle(operation, project_cache, directory, version):
         print(profile, flush=True)
         attempt_log = directory / f'gradle-attempt-{attempt}.log' if retryable else log
         start = time.monotonic()
+        environment = os.environ.copy()
+        environment['MUKHTABIR_CENTRAL_USE_REPO1'] = 'true' if attempt > 1 else 'false'
         with attempt_log.open('wb') as stream:
-            result = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT)
+            result = subprocess.run(command, cwd=ROOT, env=environment,
+                                    stdout=stream, stderr=subprocess.STDOUT)
         diagnostic = (f'{profile} Elapsed: {time.monotonic() - start:.1f}s. '
                       f'Available RAM after: {available_memory_mib()} MiB.')
         print(diagnostic, flush=True)

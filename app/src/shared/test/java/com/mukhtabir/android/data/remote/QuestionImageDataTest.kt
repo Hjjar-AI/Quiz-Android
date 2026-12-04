@@ -11,6 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = Application::class)
@@ -50,10 +51,12 @@ class QuestionImageDataTest {
         assertTrue(encoded.length < 7200000)
         assertThrows(IllegalArgumentException::class.java) { decodeQuestionImageData(encoded) }
     }
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun `empty and invalid bitmap data fail explicitly`() {
         assertThrows(IllegalArgumentException::class.java) { decodeBoundedQuestionBitmap(byteArrayOf(), 1280) }
         assertThrows(IllegalArgumentException::class.java) { decodeBoundedQuestionBitmap("not an image".toByteArray(), 1280) }
     }
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun `bitmap decode scales large input to requested bounds`() {
         val bitmap = Bitmap.createBitmap(2400, 1200, Bitmap.Config.ARGB_8888)
         val bytes = ByteArrayOutputStream().also { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }.toByteArray()

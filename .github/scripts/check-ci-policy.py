@@ -75,9 +75,22 @@ def main():
                 need(type(inputs.get('retention-days')) is int and inputs['retention-days'] == 1,
                      f'{context}: one-day retention required')
             if name == 'gradle/actions/setup-gradle':
-                need(inputs.get('cache-provider') == 'basic', f'{context}: basic cache required')
-                need(inputs.get('cache-read-only') == '${{ github.ref_name != github.event.repository.default_branch }}',
-                     f'{context}: cache writes restricted to default branch')
+                need(inputs.get('cache-provider') == 'external' and inputs.get('validate-wrappers') is True,
+                     f'{context}: separate caches and wrapper validation required')
+            if name in {'actions/cache', 'actions/cache/save'}:
+                need(context == './.github/actions/setup-android' and step.get('if', '').startswith(
+                     '${{ github.ref_name == github.event.repository.default_branch'),
+                     f'{context}: writes restricted to default branch Android setup')
+            if name in {'actions/cache', 'actions/cache/restore', 'actions/cache/save'}:
+                paths = set(inputs.get('path', '').splitlines())
+                wrapper_paths = {'~/.gradle/wrapper/dists'}
+                dependency_paths = {'~/.gradle/caches/modules-2/files-2.1', '~/.gradle/caches/modules-2/metadata-2.*'}
+                key = inputs.get('key', '')
+                need(paths in (wrapper_paths, dependency_paths)
+                     and (paths != wrapper_paths or key.startswith('mukhtabir-wrapper-v1-')
+                          or key == '${{ steps.restore-wrapper.outputs.cache-primary-key }}')
+                     and (paths != dependency_paths or key.startswith('mukhtabir-dependencies-v1-')),
+                     f'{context}: wrapper and dependency cache paths must stay separate and scoped')
 
     paths = sorted((ROOT / '.github/workflows').glob('*.yml'))
     numbers = [load_yaml(path)['name'].split(' ', 1)[0] for path in paths]
