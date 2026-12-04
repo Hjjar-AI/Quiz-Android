@@ -1,34 +1,14 @@
 package com.mukhtabir.android.demo
 
 import android.content.Context
-import android.content.res.Configuration
 import com.mukhtabir.android.data.remote.*
-import com.mukhtabir.android.shared.R as SharedR
 import java.time.Instant
 import java.time.temporal.ChronoUnit
-import java.util.Locale
-import kotlinx.serialization.json.*
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 
-internal class DemoFixtures(private val context: Context) {
-    private fun inLanguage(tag: String): Context = context.createConfigurationContext(
-        Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) },
-    )
-
-    private val english = inLanguage("en")
-    private val arabic = inLanguage("ar")
-    private val names = listOf(SharedR.string.demo_category_circulation, SharedR.string.demo_category_systems)
-    val categories = names.mapIndexed { index, title ->
-        CategoryDto(index + 1L, name = context.getString(title), color = listOf("#6750A4", "#006B60")[index])
-    }
-    private val tags = demoQuestions.flatMap { it.tags }.distinct().associate { id ->
-        english.getString(id) to context.getString(id)
-    }
-    fun canonicalTags(labels: List<String>) = labels.map { label ->
-        tags.entries.firstOrNull { it.value == label }?.key ?: label
-    }
-    fun localizedTags(keys: List<String>) = keys.map { tags[it] ?: it }
-
-    val book = english.getString(SharedR.string.demo_collection)
+internal class DemoFixtures(context: Context) {
+    val categories = emptyList<CategoryDto>()
     val user = UserDto(
         id = SAMPLE_USER_ID,
         username = "demo",
@@ -36,48 +16,40 @@ internal class DemoFixtures(private val context: Context) {
         role = "member",
         capabilities = listOf("tests.start", "tests.view_own_history"),
     )
-    val questions = demoQuestions.mapIndexed { index, sample ->
-        val category = categories[sample.category - 1]
-        val case = sample.caseStem?.let { resource ->
-            ClinicalCaseContextDto(stem = english.getString(resource), translations = buildJsonObject {
-                putJsonObject("ar") { put("stem", arabic.getString(resource)) }
-            })
+    val questions: List<QuestionDto> by lazy {
+        // The asset retains the export UUID alongside its derived numeric demo ID.
+        val json = Json { ignoreUnknownKeys = true }
+        context.assets.open("reviewed_questions.json").bufferedReader().use { reader ->
+            json.decodeFromString(ListSerializer(QuestionDto.serializer()), reader.readText())
+        }.map { question ->
+            question.copy(difficulty = question.difficulty.ifBlank { "medium" })
         }
-        QuestionDto(
-            id = index + 1L,
-            question = english.getString(sample.stem),
-            choices = sample.choices.map(english::getString),
-            correctAnswer = sample.correct + 1,
-            explanation = english.getString(sample.explanation),
-            translations = buildJsonObject {
-                putJsonObject("ar") {
-                    put("question", arabic.getString(sample.stem))
-                    put("choices", JsonArray(sample.choices.map { JsonPrimitive(arabic.getString(it)) }))
-                    put("explanation", arabic.getString(sample.explanation))
-                }
-            },
-            sourceDocument = book,
-            tags = sample.tags.map(context::getString),
-            difficulty = listOf("easy", "medium", "hard")[index % 3],
-            category = category.id,
-            categoryName = category.name,
-            categoryColor = category.color,
-            verified = index % 3 != 2,
-            case = case,
-        )
     }
-    val byId = questions.associateBy { it.id }
+    val byId by lazy { questions.associateBy { it.id } }
+    val sourceBooks by lazy {
+        questions.groupingBy { requireNotNull(it.sourceDocument) }.eachCount()
+            .map { (title, count) -> SourceBookDto(title, count) }
+    }
 
     fun seed(): DemoData {
         val yesterday = Instant.now().minus(1, ChronoUnit.DAYS)
-        val first = listOf(1L, 2L, 3L).map(byId::getValue)
-        val answers = listOf(SessionAnswerBaseline(first[0].correctAnswer, 3),
-            SessionAnswerBaseline(1, 3), SessionAnswerBaseline(first[2].correctAnswer, 1))
+        val first = questions.take(3)
+        val wrongAnswer = if (first[1].correctAnswer == 1) 2 else 1
+        val answers = listOf(
+            SessionAnswerBaseline(first[0].correctAnswer, 3),
+            SessionAnswerBaseline(wrongAnswer, 3),
+            SessionAnswerBaseline(first[2].correctAnswer, 1),
+        )
         val result = buildDemoResult("sample-study", 1, TestMode.STUDY.path, first, answers, 105)
-        val completion = DemoCompletion(result, yesterday.minusSeconds(105).toString(), yesterday.toString(), book)
+        val completion = DemoCompletion(result, yesterday.minusSeconds(105).toString(), yesterday.toString(),
+            first[0].sourceDocument)
         val pack = OfflinePack("sample-pack", "sample", questions.takeLast(4), imagesIncluded = false)
-        return DemoData(completions = mapOf("sample-study" to completion), nextHistoryId = 2,
-            offline = listOf(pack.newMaterial()))
+        return DemoData(
+            bookmarks = first.map { it.id }.toSet(),
+            completions = mapOf("sample-study" to completion),
+            nextHistoryId = 2,
+            offline = listOf(pack.newMaterial()),
+        )
     }
 }
 

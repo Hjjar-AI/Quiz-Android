@@ -21,8 +21,12 @@ internal class DemoSessions(private val data: DemoStore, private val fixtures: D
                     else -> null
                 },
             ).map { it.id }
-            val ids = if (request.questionIds.isEmpty()) matching.take(request.limit.coerceIn(0, SAMPLE_LIMIT))
-                else request.questionIds.distinct().also { if (!matching.containsAll(it)) throw invalidDemoRequest() }
+            val ids = if (request.questionIds.isEmpty()) {
+                val count = request.limit.coerceIn(0, SAMPLE_LIMIT)
+                if (matching.size > count) matching.shuffled().take(count) else matching
+            } else {
+                request.questionIds.distinct().also { if (!matching.containsAll(it)) throw invalidDemoRequest() }
+            }
             if (ids.isEmpty() || ids.size > SAMPLE_LIMIT) throw invalidDemoRequest()
             if (snapshot.sessions.values.any { it.session.mode == mode.path }) throw demoConflict()
             val session = ExamSessionDto(

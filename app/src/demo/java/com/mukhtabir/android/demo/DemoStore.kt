@@ -25,6 +25,7 @@ import kotlinx.serialization.json.Json
 
 internal const val SAMPLE_USER_ID = 1L
 internal const val SAMPLE_LIMIT = 8
+internal val RETIRED_SAMPLE_IDS = 1L..8L
 
 internal enum class DemoFailure { READ, ANSWER, FINISH, UPLOAD }
 
@@ -54,7 +55,7 @@ internal data class DemoCompletion(
 
 @Serializable
 internal data class DemoData(
-    val bookmarks: Set<Long> = setOf(1L, 3L, 5L),
+    val bookmarks: Set<Long> = emptySet(),
     val ratings: Map<Long, Int> = emptyMap(),
     val reports: Map<Long, String> = emptyMap(),
     val sessions: Map<String, DemoSession> = emptyMap(),
@@ -72,6 +73,24 @@ internal data class DemoData(
     val offlineProgress: OfflineBankProgress? = null,
 )
 
+// Completed results and offline packs carry their own snapshots. Live sessions need current catalogue IDs.
+private fun DemoData.withoutRetiredCatalogueReferences(): DemoData {
+    val retiredSessions = sessions.filterValues { item ->
+        item.session.questionIds.any { it in RETIRED_SAMPLE_IDS }
+    }.keys
+    return copy(
+        bookmarks = bookmarks.filterNot { it in RETIRED_SAMPLE_IDS }.toSet(),
+        ratings = ratings.filterKeys { it !in RETIRED_SAMPLE_IDS },
+        reports = reports.filterKeys { it !in RETIRED_SAMPLE_IDS },
+        sessions = sessions - retiredSessions,
+        draft = draft?.takeUnless { it.questionId in RETIRED_SAMPLE_IDS },
+        downloaded = downloaded?.takeUnless { saved -> saved.session.questionIds.any { it in RETIRED_SAMPLE_IDS } },
+        flags = flags - retiredSessions,
+        finish = finish?.takeUnless { it.sessionId in retiredSessions },
+        lastQuestion = lastQuestion?.takeUnless { it in RETIRED_SAMPLE_IDS },
+    )
+}
+
 internal data class DemoConnection(val connected: Boolean = true, val armed: Set<DemoFailure> = emptySet())
 
 /** A single transaction boundary for public fixtures, practice state and recovery markers. */
@@ -84,7 +103,8 @@ internal class DemoStore(context: Context, seed: () -> DemoData) : LearnerStorag
             if (file.baseFile.exists()) throw missing
             null
         }
-        if (bytes == null) seed() else json.decodeFromString(DemoData.serializer(), bytes.decodeToString())
+        if (bytes == null) seed()
+        else json.decodeFromString(DemoData.serializer(), bytes.decodeToString()).withoutRetiredCatalogueReferences()
     }
     private var retired = false
     private val _connection = MutableStateFlow(DemoConnection())

@@ -51,6 +51,10 @@ Reviewed production callers, enablement and recovery boundaries, checked 280 ref
 
 ## Standalone Android demo
 
+### 2026-12-05 reviewed question bank
+
+The standalone demo now uses 547 canonical Arabic exam questions for fresh installs and resets. Offline checks matched all eight selected JSON deliveries to their companion CSVs and confirmed source coverage, answer positions and unique question identities. The July 2019 pair matched its collection-level validation hashes. Existing completed results and separately saved offline packs keep their snapshots when the demo loads progress from an earlier install. Retired catalogue references are removed from active demo state. The current asset and source have not been built or exercised on a device.
+
 Moved shared learner screens, controllers and resources to `app/src/shared`. Added the separate launcher, local sample services, persistent progress, reset and connection simulation under `app/src/demo`. Both app modules reference the shared library. Hosted capture selects the standalone APK and verifies that its packaged manifest omits Internet permission. Release startup capture selects the main APK.
 
 Checked production Kotlin syntax, resource references, bilingual demo keys, source manifests and dependency boundaries, and changed Python syntax. APK builds, merged manifests, suites and device acceptance are pending. At the user’s request, removed the main app’s Try Demo entry points, retired the embedded demo and its three test classes, and set Home as the standalone start screen. Hosted capture now checks the Home screen. Verify server setup, sign-in and access to saved downloads after the cutover. See the [remaining work](../workPlan.md#standalone-demo).

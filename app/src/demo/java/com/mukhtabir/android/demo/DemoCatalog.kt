@@ -23,7 +23,7 @@ internal fun List<QuestionDto>.matching(
 
 internal fun DemoData.latestAnswers(): List<SessionResultItemDto> =
     completions.values.sortedByDescending { it.completedAt }.flatMap { it.result.results }
-        .filter { it.userAnswer != null }.distinctBy { it.questionId }
+        .filter { it.userAnswer != null && it.questionId !in RETIRED_SAMPLE_IDS }.distinctBy { it.questionId }
 
 internal fun DemoData.reviewIds(): Set<Long> = latestAnswers()
     .filter { !it.isCorrect || (it.confidenceScore ?: 3) < 3 }.map { it.questionId }.toSet()
@@ -50,7 +50,7 @@ internal class DemoCatalog(private val store: DemoStore, private val fixtures: D
         val rows = fixtures.questions.matching(book = name)
         SourceBookFiltersDto(name, fixtures.categories.filter { category -> rows.any { it.category == category.id } }, rows.tagStats())
     }
-    override suspend fun sourceBooks() = read { SourceBookListDto(listOf(SourceBookDto(fixtures.book, fixtures.questions.size))) }
+    override suspend fun sourceBooks() = read { SourceBookListDto(fixtures.sourceBooks) }
     override suspend fun tags() = read { fixtures.questions.tagStats().let { TagListDto(it, it.size) } }
 
     override suspend fun list(page: Int, perPage: Int, search: String?, categoryId: Long?, difficulty: String?,
@@ -81,7 +81,8 @@ internal class DemoCatalog(private val store: DemoStore, private val fixtures: D
     override suspend fun attemptSummary() = read { data ->
         val rows = data.latestAnswers()
         AttemptSummaryDto(totalSeen = rows.size,
-            everCorrect = data.completions.values.flatMap { it.result.results }.filter { it.isCorrect }.distinctBy { it.questionId }.size,
+            everCorrect = data.completions.values.flatMap { it.result.results }
+                .filter { it.isCorrect && it.questionId !in RETIRED_SAMPLE_IDS }.distinctBy { it.questionId }.size,
             wrongOpen = rows.count { !it.isCorrect }, fragileCorrect = rows.count { it.isCorrect && (it.confidenceScore ?: 3) < 3 },
             dueNow = data.reviewIds().size)
     }
@@ -95,7 +96,7 @@ internal class DemoCatalog(private val store: DemoStore, private val fixtures: D
     }
     override suspend fun studyNow(limit: Int) = read { data ->
         val review = data.reviewIds()
-        val ids = (review + fixtures.byId.keys).take(limit.coerceAtLeast(0))
+        val ids = (review + fixtures.byId.keys).take(limit.coerceIn(0, SAMPLE_LIMIT))
         StudyNowDto(ids, ids.size)
     }
 

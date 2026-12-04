@@ -9,7 +9,7 @@ import kotlinx.coroutines.withContext
 internal class DemoOffline(private val store: DemoStore, private val fixtures: DemoFixtures) : LearnerOffline {
     override suspend fun filterOptions() = withContext(Dispatchers.IO) {
         store.readOnline {
-            OfflineFilterOptions(listOf(SourceBookDto(fixtures.book, fixtures.questions.size)), fixtures.categories, fixtures.questions.tagStats())
+            OfflineFilterOptions(fixtures.sourceBooks, fixtures.categories, fixtures.questions.tagStats())
         }
     }
 
@@ -57,7 +57,8 @@ internal class DemoOffline(private val store: DemoStore, private val fixtures: D
             }
             val completedAt = material.completedAt ?: Instant.now().toString()
             val result = buildDemoResult(id, data.nextHistoryId, TestMode.STUDY.path, questions, answers, elapsed)
-            val completion = DemoCompletion(result, null, completedAt, material.displayTitle ?: fixtures.book, uploaded)
+            val source = questions.map { it.sourceDocument }.distinct().singleOrNull()
+            val completion = DemoCompletion(result, null, completedAt, material.displayTitle ?: source, uploaded)
             data.copy(completions = data.completions + (id to completion), nextHistoryId = data.nextHistoryId + 1) to result
         }
     }

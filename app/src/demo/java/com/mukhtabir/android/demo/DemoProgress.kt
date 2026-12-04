@@ -47,7 +47,7 @@ internal class DemoPlanner(private val store: DemoStore, private val fixtures: D
             if (request.targetQuestionsPerDay !in 1..200 || (end != null && end < start) ||
                 !fixtures.categories.map { it.id }.containsAll(request.targetCategories)) throw invalidDemoRequest()
             val next = PlannerDto(prior.id.takeIf { it > 0 } ?: data.nextPlannerId, prior.version + 1, request.targetQuestionsPerDay, request.targetCategories,
-                fixtures.canonicalTags(request.targetTags), start, end, today = prior.today)
+                request.targetTags, start, end, today = prior.today)
             val updated = data.copy(planner = next, nextPlannerId = maxOf(data.nextPlannerId, next.id + 1))
             updated to updated.plannerForToday()
         }
@@ -68,14 +68,13 @@ internal class DemoPlanner(private val store: DemoStore, private val fixtures: D
     private fun DemoData.plannerForToday(): PlannerDto {
         val today = LocalDate.now().toString()
         val plan = planner ?: return PlannerDto(0, 0, startDate = today, today = today)
-        val tags = fixtures.localizedTags(plan.targetTags)
-        val allowed = fixtures.questions.matching(plan.targetCategories, tags).map { it.id }.toSet()
+        val allowed = fixtures.questions.matching(plan.targetCategories, plan.targetTags).map { it.id }.toSet()
         val progress = completions.values.groupBy { it.day() }
             .filterKeys { it >= plan.startDate && (plan.endDate?.let { end -> it <= end } ?: true) }
             .mapValues { (_, entries) -> entries.sumOf { entry -> entry.result.results.count {
                 it.userAnswer != null && it.questionId in allowed
             } } }
-        return plan.copy(today = today, dailyProgress = progress, targetTags = tags)
+        return plan.copy(today = today, dailyProgress = progress)
     }
 }
 
