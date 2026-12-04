@@ -2,6 +2,7 @@ package com.mukhtabir.android.ui.masterexams
 
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,6 +41,7 @@ internal fun ExamDraftFields(form: EmbeddedExamDraftForm, enabled: Boolean, maxC
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ExamDraftQuestionFields(form: EmbeddedExamDraftForm, enabled: Boolean,
     change: ((EmbeddedExamDraftForm) -> EmbeddedExamDraftForm) -> Unit, validation: DraftValidationUi = DraftValidationUi()) {
@@ -81,7 +83,7 @@ internal fun ExamDraftChoiceFields(form: EmbeddedExamDraftForm, choice: Question
         })
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun ExamDraftDetailsFields(form: EmbeddedExamDraftForm, enabled: Boolean, maxChoices: Int,
     categories: List<CategoryDto>, caseStemLocked: Boolean, onCaseKeyChange: (String) -> Unit,
