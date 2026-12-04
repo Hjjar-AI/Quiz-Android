@@ -37,6 +37,11 @@ import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.AppTextField
 import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.difficultyLabel
+import com.mukhtabir.android.ui.components.AppCheckboxRow
+import com.mukhtabir.android.ui.components.AppMetadataRow
+import com.mukhtabir.android.ui.components.AppRadioRow
+import com.mukhtabir.android.ui.components.AppSearchPicker
+import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.theme.AppTheme
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -132,7 +137,7 @@ internal fun QuizSetupContent(
             QuizSource.SRS -> if (state.metadataError == null) Text(stringResource(R.string.source_srs_count, com.mukhtabir.android.util.formatNumber(state.srsDueCount)))
             QuizSource.BLUEPRINT -> SetupPicker(title = stringResource(R.string.select_blueprint),
                 options = state.blueprints.map { it.id to it.name },
-                selected = state.selectedBlueprintId?.let(::setOf).orEmpty(),
+                selected = state.selectedBlueprintId?.let(::setOf).orEmpty(), singleChoice = true,
                 onToggle = viewModel::selectBlueprint, enabled = !state.isLoading)
             else -> Unit
         }
@@ -148,7 +153,7 @@ internal fun QuizSetupContent(
             }
             SetupPicker(title = stringResource(R.string.select_source_book),
                 options = state.books.map { it.name to "${com.mukhtabir.android.util.bidi(it.name)} (${com.mukhtabir.android.util.formatNumber(it.count)})" },
-                selected = selectedBook?.let(::setOf).orEmpty(), onToggle = viewModel::selectBook,
+                selected = selectedBook?.let(::setOf).orEmpty(), singleChoice = true, onToggle = viewModel::selectBook,
                 enabled = !state.isLoading)
         }
         if (!bookExists) AppStatus(stringResource(R.string.quiz_book_unavailable))
@@ -311,12 +316,44 @@ private fun <T> SetupPicker(
     selected: Set<T>,
     onToggle: (T) -> Unit,
     enabled: Boolean,
+    singleChoice: Boolean = false,
 ) {
-    Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-    QuizSelectionRow {
-        options.forEach { (value, label) ->
-            SetupChoiceChip(selected = value in selected, enabled = enabled,
-                onClick = { onToggle(value) }, text = label)
+    var open by rememberSaveable { mutableStateOf(false) }
+    val selectedLabels = options.filter { it.first in selected }.map { it.second }
+    AppOutlinedButton({ open = true }, enabled = enabled && options.isNotEmpty()) { Text(title) }
+    if (selectedLabels.isNotEmpty()) {
+        AppMetadataRow(if (singleChoice) selectedLabels else listOf(
+            stringResource(R.string.ui_selected_count, com.mukhtabir.android.util.formatNumber(selectedLabels.size))))
+    }
+    if (!open) return
+
+    var query by rememberSaveable { mutableStateOf("") }
+    var appliedQuery by rememberSaveable { mutableStateOf("") }
+    val matches = options.filter { (_, label) -> label.contains(appliedQuery, ignoreCase = true) }
+    AppSearchPicker(
+        title = title,
+        onDismiss = { open = false },
+        query = query,
+        onQueryChange = { query = it },
+        onSearch = { appliedQuery = query.trim() },
+        queryEnabled = true,
+        searchEnabled = true,
+        loading = false,
+        error = null,
+        onRetry = null,
+        confirmButton = { AppTextButton({ open = false }) { Text(stringResource(R.string.done)) } },
+    ) {
+        if (matches.isEmpty()) item { EmptyState(stringResource(R.string.no_items)) }
+        items(matches.size) { index ->
+            val (value, label) = matches[index]
+            if (singleChoice) {
+                AppRadioRow(label, value in selected, {
+                    onToggle(value)
+                    open = false
+                }, enabled = enabled)
+            } else {
+                AppCheckboxRow(label, value in selected, { onToggle(value) }, enabled = enabled)
+            }
         }
     }
 }

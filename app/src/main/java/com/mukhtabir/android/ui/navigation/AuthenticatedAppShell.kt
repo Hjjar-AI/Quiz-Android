@@ -208,14 +208,17 @@ internal fun AuthenticatedAppShell(
         containerColor = if (pageBackground != null) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.material3.MaterialTheme.colorScheme.background,
         contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
         topBar = {
-            if (currentRoute != null && tabs.none { it.route == currentRoute }) {
-                val title = ShellNavigation.title(currentRoute)
-                AppBackBar(stringResource(title), enabled = !questionActionBusy) {
-                    backDispatcher?.onBackPressed()
+            when {
+                ShellNavigation.base(currentRoute) == "more/offline" -> Unit // The collection owns Back.
+                currentRoute != null && tabs.none { it.route == currentRoute } -> {
+                    AppBackBar(stringResource(ShellNavigation.title(currentRoute)), enabled = !questionActionBusy) {
+                        backDispatcher?.onBackPressed()
+                    }
                 }
-            } else if (!quizSessionActive) {
-                AppTopBar(stringResource(R.string.app_name), enabled = drawerNavigationAllowed, onMenu = openDrawer,
+                !quizSessionActive -> AppTopBar(stringResource(R.string.app_name), enabled = drawerNavigationAllowed,
+                    onMenu = openDrawer,
                     onSettings = { if (drawerNavigationAllowed) navController.navigateTopLevel(AppRoutes.MORE_SETTINGS) })
+                else -> Unit
             }
         },
         bottomBar = {

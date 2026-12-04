@@ -47,6 +47,9 @@ import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppRecoveryPanel
+import com.mukhtabir.android.ui.components.AppStatus
+import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.theme.AppTheme
 
 @Composable
@@ -107,13 +110,14 @@ fun ManagedContentRoute(kind: ManagedKind,service: ManagedContentService,categor
         s.message?.let { item { Text(stringResource(it)) } }
         s.memberResult?.let { (added,requested) -> item { Text(stringResource(R.string.manage_members_added, com.mukhtabir.android.util.formatNumber(added), com.mukhtabir.android.util.formatNumber(requested))) } }
         if(s.needsReview || s.uncertainCreate) item {
-            Text(stringResource(R.string.manage_uncertain))
-            if(s.uncertainCreate) AppOutlinedButton(vm::acknowledgeCreate,enabled=s.reviewed && !busy && !s.needsReview) {
-                Text(stringResource(R.string.quiz_finish_review_done))
-            }
+            AppRecoveryPanel(message = stringResource(R.string.manage_uncertain), actions = {
+                if(s.uncertainCreate) AppOutlinedButton(vm::acknowledgeCreate,enabled=s.reviewed && !busy && !s.needsReview) {
+                    Text(stringResource(R.string.quiz_finish_review_done))
+                }
+            })
         }
         s.conflict?.let { server -> item {
-            Text(stringResource(R.string.account_changed_review))
+            AppStatus(stringResource(R.string.account_changed_review), kind = AppStatusKind.WARNING)
             Text(server.name);Text(server.description.orEmpty());Text(server.weights.toString())
             Text(stringResource(if(server.active) R.string.active else R.string.inactive))
             AppMetadataRow(listOf(stringResource(R.string.member_count, com.mukhtabir.android.util.formatNumber(server.members.size))))

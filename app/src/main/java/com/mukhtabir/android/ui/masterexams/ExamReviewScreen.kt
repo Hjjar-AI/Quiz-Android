@@ -5,7 +5,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -31,6 +34,7 @@ import com.mukhtabir.android.ui.components.ExplanationCard
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.theme.AppTheme
+import com.mukhtabir.android.ui.theme.AppSurfaces
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -316,7 +320,14 @@ fun ExamReviewRoute(id: Long, user: UserDto, service: MasterExamService, transfe
                                 Text(row[0], style = MaterialTheme.typography.titleMedium)
                                 Text(row[1])
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-                                    row.drop(2).forEachIndexed { column, value -> Text(matrix[0][column + 2] + ": " + value) }
+                                    row.drop(2).forEachIndexed { column, value ->
+                                        Surface(shape = MaterialTheme.shapes.small, color = AppSurfaces.muted,
+                                            border = BorderStroke(AppLayoutTokens.cardBorderWidth, MaterialTheme.colorScheme.outlineVariant)) {
+                                            Text(stringResource(R.string.exam_matrix_cell, matrix[0][column + 2], value),
+                                                modifier = Modifier.padding(AppLayoutTokens.denseCardInsets),
+                                                style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                    }
                                 }
                             }
                         } }

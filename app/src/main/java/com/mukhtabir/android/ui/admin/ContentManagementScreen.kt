@@ -30,6 +30,8 @@ import com.mukhtabir.android.ui.components.AppTextField
 import com.mukhtabir.android.ui.components.ExactTagEditor
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppRecoveryPanel
+import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.theme.AppTheme
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -82,15 +84,16 @@ fun ContentManagementRoute(kind: ContentKind, service: ContentManagementService,
             if (s.saved) AppSuccessText(stringResource(R.string.saved))
             s.validation?.let { AppStatus(stringResource(it)) }
             if (s.uncertain) {
-                Text(stringResource(R.string.content_unknown))
-                if(s.uncertainCreate && s.receiptMissing) AppOutlinedButton(vm::retryCreate, enabled = !busy && !recoveryBlocked) { Text(stringResource(R.string.retry_same_request)) }
-                AppOutlinedButton(vm::reconcile, enabled = !busy) { Text(stringResource(R.string.refresh)) }
-                if (s.noticeMissing) Text(stringResource(if(s.uncertainCreate) R.string.recovery_target_gone else R.string.content_missing))
-                if (s.uncertainCreate && s.reviewed) s.knowledge.forEach { match -> Text(com.mukhtabir.android.util.contentIdentity(match.title, match.id)) }
-                AppOutlinedButton(vm::acknowledge, enabled = !busy && s.reviewed) { Text(stringResource(R.string.content_reviewed)) }
+                AppRecoveryPanel(message = stringResource(R.string.content_unknown), actions = {
+                    if(s.uncertainCreate && s.receiptMissing) AppOutlinedButton(vm::retryCreate, enabled = !busy && !recoveryBlocked) { Text(stringResource(R.string.retry_same_request)) }
+                    AppOutlinedButton(vm::reconcile, enabled = !busy) { Text(stringResource(R.string.refresh)) }
+                    if (s.noticeMissing) Text(stringResource(if(s.uncertainCreate) R.string.recovery_target_gone else R.string.content_missing))
+                    if (s.uncertainCreate && s.reviewed) s.knowledge.forEach { match -> Text(com.mukhtabir.android.util.contentIdentity(match.title, match.id)) }
+                    AppOutlinedButton(vm::acknowledge, enabled = !busy && s.reviewed) { Text(stringResource(R.string.content_reviewed)) }
+                })
             }
             if (s.conflict) {
-                Text(stringResource(R.string.content_conflict))
+                AppStatus(stringResource(R.string.content_conflict), kind = AppStatusKind.WARNING)
                 s.selectedKnowledge?.let {Text("${com.mukhtabir.android.util.bidi(it.title)} · ${com.mukhtabir.android.util.bidi(it.learningObjective)}")}
                 s.selectedCase?.let {Text("${com.mukhtabir.android.util.bidi(it.title.orEmpty())} · ${com.mukhtabir.android.util.bidi(it.stem.orEmpty())}")}
                 AppOutlinedButton(vm::refreshDetail, enabled=!busy && !recoveryBlocked) {Text(stringResource(R.string.refresh))}

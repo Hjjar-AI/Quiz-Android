@@ -36,6 +36,7 @@ import com.mukhtabir.android.ui.questions.QuestionLibraryRoute
 import com.mukhtabir.android.ui.quiz.QuizRoute
 import com.mukhtabir.android.ui.settings.ReadingComfortSettings
 import com.mukhtabir.android.ui.theme.AppTheme
+import com.mukhtabir.android.ui.theme.themeLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -120,14 +121,16 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
                     onMenu = { scope.launch { drawer.open() } },
                     menuLabel = stringResource(R.string.demo_navigation),
                 ) {
-                    if (nav.previousBackStackEntry != null && entry?.destination?.route != Destination.QUIZZES.route) {
+                    val screen = entry?.destination?.route?.substringBefore('?')
+                    if (nav.previousBackStackEntry != null && screen != Destination.QUIZZES.route &&
+                        screen != Destination.OFFLINE.route) {
                         AppTextButton(back, enabled = !routeBusy) { Text(stringResource(SharedR.string.back)) }
                     }
                 }
             },
         ) { padding ->
             NavHost(nav, startDestination = Destination.HOME.route, modifier = Modifier
-                .padding(padding).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+                .padding(padding).consumeWindowInsets(padding).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
                 composable(Destination.LIBRARY.route) {
                     QuestionLibraryRoute(runtime.questions, display.difficulty, runtime.categories, runtime.images,
                         canReview = false, canCreate = false, canStartSessions = true, pageSize = pageSize,
@@ -242,15 +245,24 @@ private fun DemoProfile(runtime: DemoRuntime) {
 private fun DemoSettings(runtime: DemoRuntime, onLanguageChanged: (String) -> Unit) {
     val display by runtime.preferences.display.collectAsLifecycleState()
     val language by runtime.preferences.language.collectAsLifecycleState()
+    val theme by runtime.preferences.theme.collectAsLifecycleState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(AppLayoutTokens.pageInsets),
         verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
         AppPageHeading(stringResource(SharedR.string.nav_settings))
-        AppLanguageChoices(language, onLanguageChanged)
-        AppThemePicker(runtime.preferences)
-        AppSwitchRow(stringResource(SharedR.string.preferences_compact), display.compact, {
-            runtime.preferences.setDisplay(display.copy(compact = it))
-        })
         ReadingComfortSettings(runtime.preferences, display)
+        AppSection(stringResource(SharedR.string.settings_appearance), subtitle = listOf(
+            themeLabel(theme),
+            stringResource(if (display.compact) SharedR.string.preferences_compact else SharedR.string.ui_spacing_standard),
+        ).joinToString(" · ")) {
+            AppSwitchRow(stringResource(SharedR.string.preferences_compact), display.compact, {
+                runtime.preferences.setDisplay(display.copy(compact = it))
+            })
+            AppSectionHeading(stringResource(SharedR.string.theme))
+            AppThemePicker(runtime.preferences)
+        }
+        AppSection(stringResource(SharedR.string.language), subtitle = appLanguageLabel(language)) {
+            AppLanguageChoices(language, onLanguageChanged)
+        }
     }
 }
 

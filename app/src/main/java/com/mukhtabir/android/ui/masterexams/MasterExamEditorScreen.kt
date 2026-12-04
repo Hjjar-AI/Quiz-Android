@@ -52,6 +52,8 @@ import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppRecoveryPanel
+import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.theme.AppTheme
 import com.mukhtabir.android.util.formatNumber
 
@@ -116,11 +118,14 @@ fun MasterExamEditorRoute(id: Long?, user: UserDto, service: MasterExamService, 
                 if (s.exam != null || id != null) AppOutlinedButton(vm::refresh, enabled = !s.busy) { Text(stringResource(R.string.refresh)) }
             }
             if (s.busy) AppLoadingIndicator()
-            storageError?.let { Text(stringResource(R.string.author_storage_failed)); ErrorState(throwable = it) }
+            storageError?.let {
+                    AppRecoveryPanel(message = stringResource(R.string.author_storage_failed), throwable = it)
+                }
             if (s.needsSync && s.exam == null) {
-                Text(stringResource(R.string.author_write_unknown))
-                AppOutlinedButton(vm::reviewCreation, enabled = !s.busy) { Text(stringResource(R.string.refresh)) }
-                if (s.plannedIds != null) AppOutlinedButton(vm::acknowledgeCreationReview, enabled = !s.busy) { Text(stringResource(R.string.tools_reviewed)) }
+                AppRecoveryPanel(message = stringResource(R.string.author_write_unknown), actions = {
+                    AppOutlinedButton(vm::reviewCreation, enabled = !s.busy) { Text(stringResource(R.string.refresh)) }
+                    if (s.plannedIds != null) AppOutlinedButton(vm::acknowledgeCreationReview, enabled = !s.busy) { Text(stringResource(R.string.tools_reviewed)) }
+                })
             }
             s.error?.let { ErrorState(throwable = it, onRetry = if (!s.busy && (s.exam != null || id != null)) vm::refresh else null,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
@@ -130,7 +135,7 @@ fun MasterExamEditorRoute(id: Long?, user: UserDto, service: MasterExamService, 
             if (s.loaded && s.exam?.canEditNow == false) Text(stringResource(R.string.exam_author_frozen))
             if (s.validation) AppStatus(stringResource(R.string.exam_author_invalid))
             if (s.conflict) {
-                Text(stringResource(R.string.exam_author_conflict))
+                AppStatus(stringResource(R.string.exam_author_conflict), kind = AppStatusKind.WARNING)
                 s.latest?.let { latest ->
                     Text(stringResource(R.string.exam_author_server_revision, formatNumber(latest.version)))
                     // Full server values remain inspectable before keeping or replacing the local draft.

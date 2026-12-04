@@ -28,6 +28,9 @@ import com.mukhtabir.android.ui.components.AppTextField
 import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppRecoveryPanel
+import com.mukhtabir.android.ui.components.AppStatus
+import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.theme.AppTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -285,19 +288,21 @@ fun ExamDraftLibraryRoute(user: UserDto, service: MasterExamService, categories:
             AppPageHeading(stringResource(R.string.exam_library_title))
             AppOutlinedButton(back, enabled = !s.busy) { Text(stringResource(R.string.back)) }
             if (s.busy) AppLoadingIndicator()
-            storageError?.let { Text(stringResource(R.string.author_storage_failed)); ErrorState(throwable = it) }
+            storageError?.let {
+                AppRecoveryPanel(message = stringResource(R.string.author_storage_failed), throwable = it)
+            }
             s.error?.let { ErrorState(throwable = it) }
             s.message?.let { Text(stringResource(it)) }
             if (s.denied) Text(stringResource(R.string.error_forbidden))
             if (s.invalid) DraftValidationSummary(validation)
             if (s.uncertain != null) {
-                Text(stringResource(R.string.exam_tools_uncertain))
+                AppStatus(stringResource(R.string.exam_tools_uncertain), kind = AppStatusKind.WARNING)
                 AppOutlinedButton(vm::reconcile, enabled = !s.busy) { Text(stringResource(R.string.refresh)) }
             }
         }
         if (s.selected != null) {
             if (s.review) item {
-                Text(stringResource(R.string.question_conflict_message))
+                AppStatus(stringResource(R.string.question_conflict_message), kind = AppStatusKind.WARNING)
                 s.latest?.let { ExamDraftFields(it.examDraftForm(), false, maxChoices, s.categories, true, change = { }) }
                 AppOutlinedButton({ vm.acceptLatest(false) }, enabled = !s.busy) { Text(stringResource(R.string.use_server_question)) }
                 AppOutlinedButton({ vm.acceptLatest(true) }, enabled = !s.busy) { Text(stringResource(R.string.keep_question_draft)) }

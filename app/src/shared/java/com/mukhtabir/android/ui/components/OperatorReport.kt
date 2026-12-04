@@ -40,12 +40,19 @@ fun OperatorReport(value: JsonObject, keys: List<String>, percentKeys: Set<Strin
                         key == "difficulty" -> difficultyLabel(element.content)
                         else -> element.content
                     }
-                    Text(stringResource(label) + ": " + content)
+                    val title = stringResource(label)
+                    if (key in setOf("question_text", "reason")) {
+                        AppSectionHeading(title)
+                        Text(content)
+                    } else {
+                        AppMetricRow(title, content)
+                    }
                 } else if (key == "distribution" && element is JsonObject) {
                     Text(stringResource(label))
                     element.forEach { (choice, count) -> Text(stringResource(R.string.report_choice_count, choice, (count as? JsonPrimitive)?.content.orEmpty())) }
                 } else if (element is JsonArray) {
-                    Text(stringResource(label) + ": " + element.mapNotNull { (it as? JsonPrimitive)?.content }.joinToString(", "))
+                    AppMetricRow(stringResource(label),
+                        element.mapNotNull { (it as? JsonPrimitive)?.content }.joinToString(", "))
                 }
             }
         }

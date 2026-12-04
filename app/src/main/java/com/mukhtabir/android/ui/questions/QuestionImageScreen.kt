@@ -46,6 +46,7 @@ import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.QuestionImage
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppRecoveryPanel
 import com.mukhtabir.android.ui.theme.AppTheme
 
 @Composable
@@ -106,7 +107,9 @@ fun QuestionImageRoute(questionId: Long, userId: Long, questions: QuestionServic
         AppTextButton(back,enabled=!s.busy){Text(stringResource(R.string.cancel))}
         Text(stringResource(R.string.question_image_policy))
         if(s.busy) AppLoadingIndicator()
-        s.storageError?.let { Text(stringResource(R.string.author_storage_failed)); if (s.error !== it) ErrorState(throwable = it) }
+        s.storageError?.let {
+            AppRecoveryPanel(message = stringResource(R.string.author_storage_failed), throwable = it.takeUnless { s.error === it })
+        }
         s.error?.let { ErrorState(throwable=it,onRetry=if(!s.busy && (s.question==null || s.needsReview)) vm::refresh else null) }
         if(s.needsReview) {
             Text(stringResource(R.string.question_image_review_required))

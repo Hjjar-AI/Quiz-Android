@@ -8,9 +8,13 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -18,6 +22,9 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mukhtabir.android.shared.R
@@ -63,5 +70,20 @@ fun AppLoadingIndicator(
                 center = Offset(center.x + direction * (index - 1) * 10f * unit, center.y - 2f * unit * pulse),
             )
         }
+    }
+}
+
+@Composable
+fun AppLoadingRow(label: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier.semantics(mergeDescendants = true) {
+            liveRegion = LiveRegionMode.Polite
+            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+        },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap),
+    ) {
+        AppLoadingIndicator(Modifier.clearAndSetSemantics { }, compact = true)
+        Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium)
     }
 }

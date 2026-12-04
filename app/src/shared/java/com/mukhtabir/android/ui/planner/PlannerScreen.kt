@@ -2,7 +2,6 @@ package com.mukhtabir.android.ui.planner
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -52,6 +51,7 @@ import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.ExactTagEditor
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppActionRow
 import com.mukhtabir.android.ui.theme.AppTheme
 import com.mukhtabir.android.ui.theme.appDataColors
 import java.time.format.DateTimeFormatter
@@ -166,7 +166,6 @@ fun PlannerRoute(service: LearnerPlanner, categoryService: LearnerCategories, qu
             state.optionsError?.let { ErrorState(throwable = it, onRetry = if (state.optionsLoading) null else vm::loadOptions) }
         }
         AppSection(stringResource(R.string.additional_tags)) {
-        Text(stringResource(R.string.additional_tags), modifier = Modifier.semantics { heading() })
         ExactTagEditor(state.tags, state.tagInput, { vm.update("tagInput", it) }, vm::addTag, vm::removeTag, enabled,
             validation = state.tagValidation?.let { stringResource(it) },
             suggestions = state.tagOptions.filter { it !in state.tags && it.contains(state.tagInput.trim(), ignoreCase = true) }.take(10),
@@ -175,7 +174,7 @@ fun PlannerRoute(service: LearnerPlanner, categoryService: LearnerCategories, qu
         PlannerDateField(R.string.start_date, state.startDate, state.serverToday, enabled, formatter, fieldError = state.validationError?.takeIf { it == PlannerValidationError.DATE || it == PlannerValidationError.DATE_ORDER }?.let { stringResource(if (it == PlannerValidationError.DATE_ORDER) R.string.planner_invalid_date_order else R.string.planner_invalid_date) }) { vm.update("start", it) }
         PlannerDateField(R.string.end_date, state.endDate, state.startDate.ifBlank { state.serverToday }, enabled, formatter, fieldError = state.validationError?.takeIf { it == PlannerValidationError.DATE || it == PlannerValidationError.DATE_ORDER }?.let { stringResource(if (it == PlannerValidationError.DATE_ORDER) R.string.planner_invalid_date_order else R.string.planner_invalid_date) }) { vm.update("end", it) }
         if (state.endDate.isNotBlank()) AppTextButton({ vm.update("end", "") }, enabled = enabled) { Text(stringResource(R.string.planner_clear_end)) }
-        Row(horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+        AppActionRow {
             AppButton(vm::save, enabled = canWrite) { Text(stringResource(R.string.save)) }
             AppDangerOutlinedButton({ confirmDelete = true }, enabled = state.planner != null && canWrite) { Text(stringResource(R.string.ux_delete_plan)) }
         }

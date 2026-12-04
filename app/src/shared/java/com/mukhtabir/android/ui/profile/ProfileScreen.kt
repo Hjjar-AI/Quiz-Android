@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -177,13 +176,7 @@ fun ProfileScreen(
                         modifier = Modifier.padding(AppLayoutTokens.cardInsets),
                     )
                     adminItems.forEach { (label, action) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = action)
-                                .heightIn(min = AppLayoutTokens.touchTarget)
-                                .padding(horizontal = AppLayoutTokens.cardPadding, vertical = AppLayoutTokens.denseCardVerticalPadding),
-                        ) {
+                        AppListRow(Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = action)) {
                             Text(label, style = MaterialTheme.typography.bodyLarge)
                         }
                     }

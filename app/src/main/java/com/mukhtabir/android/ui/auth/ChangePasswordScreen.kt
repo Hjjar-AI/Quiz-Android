@@ -1,17 +1,10 @@
 package com.mukhtabir.android.ui.auth
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,7 +30,8 @@ import com.mukhtabir.android.ui.components.AppPasswordField
 import com.mukhtabir.android.ui.components.AppStatus
 import com.mukhtabir.android.ui.components.BlockedBackHandler
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
-import com.mukhtabir.android.ui.theme.AppTheme
+import com.mukhtabir.android.ui.components.AppLaunchLayout
+import com.mukhtabir.android.ui.components.AppPageHeading
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -112,32 +106,11 @@ fun ChangePasswordScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(AppLayoutTokens.authInsets),
-        verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section),
-    ) {
-        if (forced) {
-            Text(
-                text = stringResource(R.string.must_change_password_title),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Text(
-                text = stringResource(R.string.must_change_password_message),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            Text(
-                text = stringResource(R.string.change_password_title),
-                style = MaterialTheme.typography.titleLarge,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(AppLayoutTokens.controlGap))
+    AppLaunchLayout(centerVertically = false) {
+        AppPageHeading(
+            stringResource(if (forced) R.string.must_change_password_title else R.string.change_password_title),
+            subtitle = if (forced) stringResource(R.string.must_change_password_message) else null,
+        )
 
         AppPasswordField(
             value = currentPassword,

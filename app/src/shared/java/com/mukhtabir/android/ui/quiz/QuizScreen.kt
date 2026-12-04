@@ -214,6 +214,7 @@ fun QuizRoute(
     val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
     val pinSetup = state.session == null && state.results == null && state.questionPage == null && state.setupLoaded &&
         maxHeight >= AppLayoutTokens.sessionPinnedMinHeight * scale
+    val pinResults = state.results != null && maxHeight >= AppLayoutTokens.sessionPinnedMinHeight * scale
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -253,7 +254,7 @@ fun QuizRoute(
                     SessionSyncStatus(state, viewModel)
                 }
             }
-            if (!sessionActive) Row(
+            if (!sessionActive && state.results == null) Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -362,13 +363,11 @@ fun QuizRoute(
                     reviewError = state.reviewError,
                     onRefreshReview = viewModel::refreshCompletedReview,
                     imageRepository = imageRepository,
-                    onNewSession = viewModel::returnToSetup,
                     maximum = state.maxQuizQuestions,
                     canPractice = !state.isLoading && !state.recoveryRequired && !state.finishStorageFailed && !state.syncing,
                     categories = state.categories.map { it.id }.toSet(),
                     onPractice = { mode, ids, label -> viewModel.practiceResults(com.mukhtabir.android.core.QuizPreset(mode, ids, label)) },
                     onCategory = viewModel::studyResultCategory,
-                    onDone = onBack,
                 )
                 state.questionPage != null -> QuizQuestionContent(state.copy(isLoading = state.isLoading || state.locallyFinished || state.recoveryRequired || state.pendingDraft != null || state.draftStorageFailed ||
                     (state.mode != TestMode.RECALL && !state.downloaded) ||
@@ -378,12 +377,14 @@ fun QuizRoute(
                     if (!pinSetup) QuizSetupActions(state, canUseBlueprint, viewModel)
                 }
             }
+            if (state.results != null && !pinResults) QuizResultActions(viewModel::returnToSetup, onBack)
         }
         if (state.isLoading && state.questionPage != null) {
             AppLoadingIndicator(Modifier.align(Alignment.TopEnd), compact = true)
         }
         }
         if (pinSetup) QuizSetupActions(state, canUseBlueprint, viewModel)
+        if (pinResults) QuizResultActions(viewModel::returnToSetup, onBack)
         if (sessionActive && state.questionPage != null) SessionNavigation(sessionUi, viewModel)
     }
     }

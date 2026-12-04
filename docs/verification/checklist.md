@@ -6,6 +6,16 @@ Current evidence and pending verification only. Reusable implementation guidance
 
 Exported the transparent **مُختبِر** calligraphy master with `python3 artwork/generate_launcher_icons.py`. Checked dimensions and alpha for the master, all seven launcher densities, and the foreground reference. The source manifest references the density-specific `@mipmap/ic_launcher` resources. APK packaging and device checks for launcher normalization and readability are pending.
 
+## Android screen design pass
+
+Updated the main and demo learner screens, startup forms, content readers, editors, reports, and admin feedback. Downloads keeps route-owned Back. Library has one Practice action per selection state. Quiz results and the two long editors use height-aware action panels. Setup and CSV exam selection use bounded or lazy lists. Help and Privacy expand search matches while retaining ordinary expansion state. Existing controllers still own permissions, draft preservation, and write recovery.
+
+Source checks passed for 47 changed Kotlin files using the Kotlin 1.9 PSI parser. Checked 1,120 referenced string keys, 38 new English/Arabic entries and placeholders, changed route callers, and diff whitespace. Compilation, automated tests, preview rendering, and device/accessibility checks remain pending.
+
+- In both apps, verify Library selection across pages, Downloads Back within and outside a collection, long quiz results, and retained ratings or review content after a failed read.
+- In the main app, verify Notices refresh after a successful empty load, Help/Privacy search and clear, editor Save with the keyboard open, and a long exam CSV list. Check localized permission labels and review controls using an authorized admin fixture.
+- Repeat the changed paths in English and Arabic RTL, at normal and 200% text, with narrow and wide layouts, Compact spacing, dark/high-contrast themes, reduced motion, and TalkBack.
+
 ## Android charts and visual review
 
 Source review covered seven Kotlin files, 87 string references in English and Arabic, and five changed or new labels with matching format placeholders. Shared display roles, chart tap geometry, exact daily values, and retained activity ranges were checked in source. The available demo APK predates the changes and the ADB daemon could not start in the workspace sandbox. Current builds, device rendering and TalkBack remain unverified.

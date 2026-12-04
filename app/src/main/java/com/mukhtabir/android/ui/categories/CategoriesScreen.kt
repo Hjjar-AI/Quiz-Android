@@ -26,6 +26,8 @@ import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.AppTextField
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppStatus
+import com.mukhtabir.android.ui.components.AppStatusKind
 import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -242,7 +244,8 @@ fun CategoriesRoute(service: CategoryService, canManage: Boolean, store: Session
             s.error?.let {ErrorState(throwable=it,onRetry=if(s.busy) null else vm::load)}
             s.actionError?.let {ErrorState(throwable=it)}
             if (s.draft.uncertain || s.conflict) {
-                Text(stringResource(if(s.terminalReceipt) R.string.recovery_target_gone else R.string.author_write_unknown))
+                AppStatus(stringResource(if (s.terminalReceipt) R.string.recovery_target_gone else R.string.author_write_unknown),
+                    kind = AppStatusKind.WARNING)
                 if (s.draft.uncertain && !s.terminalReceipt) AppOutlinedButton(vm::retryPending,enabled=!s.busy && !blocked) {Text(stringResource(R.string.retry_same_request))}
                 AppOutlinedButton(vm::reconcile,enabled=!s.busy && !blocked) {Text(stringResource(R.string.refresh))}
                 s.latest?.let { Text("${it.name} · ${it.color} · ${it.icon}") }

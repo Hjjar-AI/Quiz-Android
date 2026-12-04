@@ -50,6 +50,10 @@ import com.mukhtabir.android.ui.components.ExportArtifactActions
 import com.mukhtabir.android.ui.components.MarkdownText
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppLoadingRow
+import com.mukhtabir.android.ui.components.AppSectionHeading
+import com.mukhtabir.android.ui.components.AppStatus
+import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.theme.AppTheme
 import com.mukhtabir.android.util.formatNumber
 import kotlinx.coroutines.CancellationException
@@ -155,13 +159,13 @@ fun TransferRoute(service: TransferService, admin: com.mukhtabir.android.data.re
     LazyColumn(Modifier.padding(AppLayoutTokens.pageInsets), verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
         item {
             AppPageHeading(stringResource(R.string.transfer_title))
-            if (s.busy) { AppLoadingIndicator(); Text(stringResource(R.string.transfer_working)) }
+            if (s.busy) AppLoadingRow(stringResource(R.string.transfer_working))
             s.error?.takeUnless { error -> s.queue.any { it.error === error } }?.let { ErrorState(throwable = it) }
             s.message?.let { Text(stringResource(it)) }
-            if (validation) Text(stringResource(R.string.transfer_invalid))
-            if (shareError) Text(stringResource(R.string.transfer_share_error))
-            Text(stringResource(R.string.transfer_import))
-            if (s.importUnlockedUntil > 0) Text(stringResource(R.string.transfer_unlock_active))
+            if (validation) AppStatus(stringResource(R.string.transfer_invalid))
+            if (shareError) AppStatus(stringResource(R.string.transfer_share_error))
+            AppSectionHeading(stringResource(R.string.transfer_import))
+            if (s.importUnlockedUntil > 0) AppStatus(stringResource(R.string.transfer_unlock_active), kind = AppStatusKind.INFO)
             AppSection(stringResource(R.string.transfer_unlock_title)) {
                 Text(stringResource(R.string.transfer_unlock_hint))
                 AppPasswordField(importPassword, { importPassword = it }, enabled = !s.busy,
@@ -194,7 +198,7 @@ fun TransferRoute(service: TransferService, admin: com.mukhtabir.android.data.re
                 AppOutlinedButton({ runImport(true) }, enabled = !s.busy && s.file != null) { Text(stringResource(R.string.transfer_preview)) }
             }
             if (s.uncertain) {
-                Text(stringResource(R.string.transfer_uncertain))
+                AppStatus(stringResource(R.string.transfer_uncertain), kind = AppStatusKind.WARNING)
                 if (kind != "state" && s.queue.isEmpty()) {
                     Text(stringResource(R.string.transfer_simple_review))
                     AppOutlinedButton(vm::reviewSimple, enabled = !s.busy) { Text(stringResource(R.string.transfer_review)) }
@@ -233,7 +237,7 @@ fun TransferRoute(service: TransferService, admin: com.mukhtabir.android.data.re
                     }
                     if (entry.status == ImportStatus.Failed) Text(stringResource(R.string.ux_import_failed_next))
                     if (entry.status == ImportStatus.Uncertain) {
-                        Text(stringResource(R.string.transfer_uncertain))
+                        AppStatus(stringResource(R.string.transfer_uncertain), kind = AppStatusKind.WARNING)
                         Text(stringResource(R.string.transfer_simple_review))
                         AppOutlinedButton(vm::reviewSimple, enabled = !s.busy) { Text(stringResource(R.string.ux_review_import_outcome)) }
                         s.reviewQuestions.forEach { MarkdownText(it.question) }
@@ -268,7 +272,7 @@ fun TransferRoute(service: TransferService, admin: com.mukhtabir.android.data.re
         if (strategy == "review") conflicts.forEach { conflict -> item(key = "conflict-${conflict.jsonObject["uuid"]}") {
             val c = conflict.jsonObject
             val uuid = c.getValue("uuid").jsonPrimitive.content
-            Text(stringResource(R.string.transfer_conflict))
+            AppSectionHeading(stringResource(R.string.transfer_conflict))
             Text(stringResource(R.string.transfer_keep)); MarkdownText(c["local_question"]?.jsonPrimitive?.content.orEmpty())
             Text(stringResource(R.string.transfer_use)); MarkdownText(c["imported_question"]?.jsonPrimitive?.content.orEmpty())
             Text((c["changed_fields"] as? JsonArray).orEmpty().joinToString { it.jsonPrimitive.content.replace('_', ' ') })

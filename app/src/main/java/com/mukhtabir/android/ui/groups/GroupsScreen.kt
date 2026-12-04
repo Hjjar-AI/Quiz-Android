@@ -54,6 +54,7 @@ import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppSectionHeading
 import com.mukhtabir.android.ui.theme.AppTheme
 import com.mukhtabir.android.util.formatNumber
 import kotlinx.coroutines.CancellationException
@@ -243,9 +244,8 @@ fun GroupsRoute(service: GroupService, userId: Long) {
         }
         state.leaderboard?.takeIf { it.group.id == state.selected }?.let { board ->
             item {
-                Text(board.group.name, style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.semantics { heading() })
-                Text(stringResource(R.string.group_board_period,formatNumber(board.days)),style=MaterialTheme.typography.titleLarge)
+                AppSectionHeading(board.group.name,
+                    subtitle = stringResource(R.string.group_board_period, formatNumber(board.days)))
                 val visibilityLabel=stringResource(R.string.show_on_leaderboard)
                 AppSwitchRow(visibilityLabel, state.visible, vm::setVisible,
                     enabled = !busy && !state.boardLoading && !state.visibilityNeedsReview && state.error == null)

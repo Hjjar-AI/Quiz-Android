@@ -29,6 +29,11 @@ import com.mukhtabir.android.ui.components.*
 import com.mukhtabir.android.ui.components.AppButton
 import com.mukhtabir.android.ui.components.AppOutlinedButton
 import com.mukhtabir.android.ui.components.AppStatus
+import com.mukhtabir.android.ui.components.AppActionPanel
+import com.mukhtabir.android.ui.components.AppActionPanelStyle
+import com.mukhtabir.android.ui.components.AppActionRow
+import com.mukhtabir.android.ui.components.AppLoadingRow
+import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.util.formatNumber
 
 @Composable
@@ -39,13 +44,11 @@ internal fun QuizResultsContent(
     reviewError: String?,
     onRefreshReview: () -> Unit,
     imageRepository: LearnerImages,
-    onNewSession: () -> Unit,
     maximum: Int,
     canPractice: Boolean,
     categories: Set<Long>,
     onPractice: (TestMode, List<Long>, String) -> Unit,
     onCategory: (Long) -> Unit,
-    onDone: () -> Unit,
 ) {
     var practiceIds by remember { mutableStateOf<List<Long>?>(null) }
     practiceIds?.let { ids -> PracticeLauncher(stringResource(R.string.results), ids,
@@ -55,7 +58,8 @@ internal fun QuizResultsContent(
     AppPageHeading(stringResource(R.string.results))
     ResultsOverview(results)
     if (results.reviewWithheld) {
-        Text(stringResource(R.string.quiz_review_withheld))
+        AppStatus(stringResource(R.string.quiz_review_withheld), kind = AppStatusKind.INFO)
+        if (reviewLoading) AppLoadingRow(stringResource(R.string.quiz_review_loading))
         if (reviewFailed) AppStatus(reviewError ?: stringResource(R.string.quiz_review_read_failed))
         AppOutlinedButton(onClick = onRefreshReview, enabled = !reviewLoading,
             modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.quiz_refresh_review)) }
@@ -85,12 +89,6 @@ internal fun QuizResultsContent(
         }
     }
 
-    AppButton(onClick = onNewSession, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.new_session))
-    }
-    AppTextButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.done))
-    }
 }
 
 @Composable
@@ -172,6 +170,16 @@ private fun ResultReviewPanes(reviews: List<IndexedValue<SessionResultItemDto>>,
                     }
                 } }
             }
+        }
+    }
+}
+
+@Composable
+internal fun QuizResultActions(onNewSession: () -> Unit, onDone: () -> Unit) {
+    AppActionPanel(AppActionPanelStyle.ELEVATED) {
+        AppActionRow {
+            AppButton(onClick = onNewSession) { Text(stringResource(R.string.new_session)) }
+            AppTextButton(onClick = onDone) { Text(stringResource(R.string.done)) }
         }
     }
 }

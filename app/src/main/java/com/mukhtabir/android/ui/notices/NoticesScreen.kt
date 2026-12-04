@@ -41,6 +41,7 @@ import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.PullToRefresh
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.masterexams.MasterExamSummary
 import com.mukhtabir.android.ui.theme.AppTheme
 import java.time.LocalTime
@@ -49,7 +50,7 @@ import java.time.format.FormatStyle
 
 @Composable
 fun NoticesRoute(service: MasterExamService, reminders: StudyReminders, userId: Long,
-    onOpenExam: (Long) -> Unit, onBack: () -> Unit) {
+    onOpenExam: (Long) -> Unit) {
     val vm: NoticesViewModel = viewModel(key = "notices-$userId", factory = NoticesViewModel.Factory(service))
     val state by vm.state.collectAsLifecycleState()
     val context = LocalContext.current
@@ -76,7 +77,6 @@ fun NoticesRoute(service: MasterExamService, reminders: StudyReminders, userId: 
     PullToRefresh(state.busy,vm::refresh) {
     LazyColumn(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets), verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
         item { AppPageHeading(stringResource(R.string.notices_title)) }
-        item { AppOutlinedButton(onBack) { Text(stringResource(R.string.back)) } }
         item { AppCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(AppLayoutTokens.cardInsets), verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
             AppSectionHeading(stringResource(R.string.reminder_title))
             Text(stringResource(R.string.reminder_hint))
@@ -89,7 +89,7 @@ fun NoticesRoute(service: MasterExamService, reminders: StudyReminders, userId: 
                 else if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
             }) { Text(stringResource(if (enabled) R.string.reminder_disable else R.string.reminder_enable)) }
             if (!permitted) {
-                Text(stringResource(R.string.reminder_disabled_permission))
+                AppStatus(stringResource(R.string.reminder_disabled_permission), kind = AppStatusKind.WARNING)
                 AppOutlinedButton({
                     val settings = if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                         .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
@@ -103,7 +103,7 @@ fun NoticesRoute(service: MasterExamService, reminders: StudyReminders, userId: 
         item { AppOutlinedButton(vm::refresh, enabled = !state.busy) { Text(stringResource(R.string.refresh)) } }
         if (state.busy) item { AppLoadingIndicator() }
         state.error?.let { item { ErrorState(throwable=it, onRetry = if (state.busy) null else vm::refresh) } }
-        if (state.loaded && state.items.isEmpty()) item { EmptyState(stringResource(R.string.notices_empty)) }
+        if (state.loaded && !state.busy && state.error == null && state.items.isEmpty()) item { EmptyState(stringResource(R.string.notices_empty)) }
         items(state.items, key = { it.id }) { exam ->
             AppCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(AppLayoutTokens.cardInsets), verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
                 MasterExamSummary(exam, actions = {

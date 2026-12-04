@@ -35,6 +35,7 @@ import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppActionRow
 import com.mukhtabir.android.ui.theme.AppTheme
 import com.mukhtabir.android.util.formatNumber
 import java.text.NumberFormat
@@ -95,8 +96,12 @@ fun VerificationStatsRoute(service: AnalyticsService, userId: Long, canRead: Boo
     LazyColumn(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets), verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
         item {
             AppPageHeading(stringResource(R.string.verification_stats_title))
-            onExport?.let {open->AppOutlinedButton(open,enabled=!state.loading){Text(stringResource(R.string.transfer_export))}}
-            AppOutlinedButton(vm::refresh, enabled = !state.loading) { Text(stringResource(R.string.refresh)) }
+            AppActionRow {
+                onExport?.let { open ->
+                    AppOutlinedButton(open, enabled = !state.loading) { Text(stringResource(R.string.transfer_export)) }
+                }
+                AppOutlinedButton(vm::refresh, enabled = !state.loading) { Text(stringResource(R.string.refresh)) }
+            }
             if (state.loading) AppLoadingIndicator()
             state.error?.let { ErrorState(throwable = it, onRetry = if (state.loading) null else vm::refresh,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }

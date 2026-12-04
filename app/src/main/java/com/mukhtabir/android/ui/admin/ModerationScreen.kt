@@ -51,6 +51,7 @@ import com.mukhtabir.android.ui.components.MarkdownText
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppLoadingRow
 import com.mukhtabir.android.ui.theme.AppTheme
 
 @Composable
@@ -136,10 +137,10 @@ fun ModerationRoute(mode: ModerationMode, service: ModerationService, pageSize: 
         }
         if(s.loading || s.busy) item { AppLoadingIndicator() }
         s.error?.let { failure -> item { ErrorState(modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite },throwable=failure,onRetry=if(enabled) vm::retry else null) } }
-        if(s.ratingsLoading) item { Text(stringResource(R.string.moderation_ratings_loading)) }
+        if (s.ratingsLoading) item { AppLoadingRow(stringResource(R.string.moderation_ratings_loading)) }
         s.ratingsError?.let { failure -> item {
-            Text(stringResource(R.string.moderation_ratings_failed))
-            ErrorState(throwable=failure,onRetry=if(enabled && !s.ratingsLoading) vm::refreshRatings else null)
+            ErrorState(throwable = failure, title = stringResource(R.string.moderation_ratings_failed),
+                onRetry = if (enabled && !s.ratingsLoading) vm::refreshRatings else null)
         } }
         s.actionError?.let { failure -> item { ErrorState(modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite },throwable=failure) } }
         s.processed?.takeIf { !s.busy }?.let { count -> item { Text(stringResource(R.string.moderation_summary, com.mukhtabir.android.util.formatNumber(count), com.mukhtabir.android.util.formatNumber(s.submitted)),

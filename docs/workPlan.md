@@ -8,6 +8,8 @@
 
 ## Other Android work
 
+- Complete the pending [Android screen design verification](verification/checklist.md#android-screen-design-pass) on matching main and demo builds after approval.
+
 Application/device/API work remains in the [verification checklist](verification/checklist.md#remaining-checks). The [complete workflow audit](guides/workflow-audit.md) accounts for Aqaqeer 01–15 and Mukhtabir 00; source preparation grants no execution authorization.
 
 - Review/commit/push remaining source updates when requested. The optional hook is not activated. None of the 16 hosted definitions was dispatched by the agent; default-branch availability, setup/downloads/cache reuse/tasks/reports/media/API behavior still require selected runtime verification.

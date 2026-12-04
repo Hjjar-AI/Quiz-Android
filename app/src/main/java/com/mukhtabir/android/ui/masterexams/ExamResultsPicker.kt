@@ -14,6 +14,7 @@ import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
 import com.mukhtabir.android.ui.components.AppPageHeading
 import com.mukhtabir.android.ui.components.AppTextField
+import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.theme.AppTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -24,13 +25,14 @@ fun ExamResultsPicker(user: UserDto, service: MasterExamService, onOpen: (Long) 
     if (!canExportExamResults(user)) { Text(stringResource(R.string.error_forbidden)); return }
     var rows by remember(user.id) { mutableStateOf(emptyList<MasterExamDto>()) }
     var busy by remember(user.id) { mutableStateOf(false) }
+    var loaded by remember(user.id) { mutableStateOf(false) }
     var error by remember(user.id) { mutableStateOf<Throwable?>(null) }
     var id by remember(user.id) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val refresh: () -> Unit = { if (!busy) {
         busy = true; error = null
         scope.launch {
-            try { val response = service.list(); ensureActive(); rows = response.items }
+            try { val response = service.list(); ensureActive(); rows = response.items; loaded = true }
             catch (cancel: CancellationException) { throw cancel }
             catch (failure: Exception) { ensureActive(); error = failure }
             finally { busy = false }
@@ -47,6 +49,9 @@ fun ExamResultsPicker(user: UserDto, service: MasterExamService, onOpen: (Long) 
             AppOutlinedButton(refresh, enabled = !busy) { Text(stringResource(R.string.refresh)) }
             if (busy) AppLoadingIndicator()
             error?.let { ErrorState(throwable = it, onRetry = if (busy) null else refresh) }
+        }
+        if (loaded && !busy && error == null && rows.isEmpty()) {
+            item { EmptyState(stringResource(R.string.no_items)) }
         }
         items(rows, key = { it.id }) { exam -> AppCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(AppLayoutTokens.denseCardInsets)) {

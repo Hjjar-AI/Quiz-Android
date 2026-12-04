@@ -23,12 +23,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.text.HtmlCompat
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import com.mukhtabir.android.R
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppSection
 import com.mukhtabir.android.ui.components.AppTextField
 import com.mukhtabir.android.ui.components.alignReadingText
 import com.mukhtabir.android.ui.components.applyReadingStyle
+import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.theme.readingMaxWidth
 import com.mukhtabir.android.ui.theme.readingParagraphMargin
 import com.mukhtabir.android.ui.theme.readingTextStyle
@@ -51,14 +53,31 @@ internal fun FullContent(privacy: Boolean) {
         data = withContext(Dispatchers.IO) { context.assets.open("content/${if (privacy) "privacy" else "manual"}.$language.json").bufferedReader().use { Json.parseToJsonElement(it.readText()).jsonObject } }
     }
     val sectionRows = (data?.get("sections") as? JsonArray).orEmpty().map { it.jsonObject }
+    val sectionState = rememberSaveableStateHolder()
+    val search = query.trim()
+    val matches = sectionRows.filter { section ->
+        section["title"]?.jsonPrimitive?.content.orEmpty().contains(search, ignoreCase = true) ||
+            section["content"]?.jsonPrimitive?.content.orEmpty().contains(search, ignoreCase = true)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
         Text(stringResource(if (privacy) R.string.content_policy_note else R.string.content_manual_note))
         AppTextField(query, { query = it }, label = { Text(stringResource(R.string.search)) }, modifier = Modifier.fillMaxWidth())
         data?.get("lastUpdate")?.jsonPrimitive?.content?.let { Text(it) }
         listOf("introLead", "lead").forEach { key -> data?.get(key)?.jsonPrimitive?.content?.let { PolicyHtml(it) } }
-        sectionRows.filter { query.isBlank() || it["title"]?.jsonPrimitive?.content.orEmpty().contains(query, true) || it["content"]?.jsonPrimitive?.content.orEmpty().contains(query, true) }.forEach { section ->
-            AppSection(section["title"]?.jsonPrimitive?.content.orEmpty(), initiallyExpanded = query.isNotBlank()) {
-                PolicyHtml(section["content"]?.jsonPrimitive?.content.orEmpty())
+        if (search.isEmpty()) {
+            sectionRows.forEachIndexed { index, section ->
+                sectionState.SaveableStateProvider(index) {
+                    AppSection(section["title"]?.jsonPrimitive?.content.orEmpty()) {
+                        PolicyHtml(section["content"]?.jsonPrimitive?.content.orEmpty())
+                    }
+                }
+            }
+        } else {
+            if (data != null && matches.isEmpty()) EmptyState(stringResource(R.string.content_search_empty))
+            matches.forEach { section ->
+                AppSection(section["title"]?.jsonPrimitive?.content.orEmpty(), expandedOverride = true, enabled = false) {
+                    PolicyHtml(section["content"]?.jsonPrimitive?.content.orEmpty())
+                }
             }
         }
         (data?.get("summaryItems") as? JsonArray).orEmpty().forEach { PolicyHtml("• " + it.jsonPrimitive.content) }

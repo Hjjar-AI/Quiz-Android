@@ -86,7 +86,7 @@ fun SettingsRoute(preferences: AppPreferences, serverUrl: String, serverAddressH
             else androidx.compose.foundation.text.selection.SelectionContainer { Text(serverUrl, style = MaterialTheme.typography.bodyMedium) }
             Text(stringResource(R.string.server_saved_files_hint))
             savedServerFiles.forEach { file ->
-                Text(stringResource(R.string.server_saved_file_number, com.mukhtabir.android.util.formatNumber(file.slot)), style = MaterialTheme.typography.titleSmall)
+                AppSectionHeading(stringResource(R.string.server_saved_file_number, com.mukhtabir.android.util.formatNumber(file.slot)))
                 if (serverAddressHidden && activeFileSlot == file.slot) Text(stringResource(R.string.server_saved_file_current))
                 onSelectServerFile?.let { select ->
                     AppOutlinedButton({ select(file.slot) }) {

@@ -72,6 +72,7 @@ import com.mukhtabir.android.ui.components.QuestionLanguageSelector
 import com.mukhtabir.android.ui.components.QuestionTextCard
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppMetricRow
 import com.mukhtabir.android.ui.quiz.KeepSessionScreenOn
 import com.mukhtabir.android.ui.theme.AppTheme
 import com.mukhtabir.android.util.formatLocalDateTime
@@ -211,7 +212,7 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
                 if(s.status==null && s.result==null) {
                     item { MarkdownText(exam.description) }
                     if(exam.instructions.isNotBlank()) item { MarkdownText(exam.instructions) }
-                    item { Text(masterStatus(exam.status)); Text(stringResource(R.string.master_summary, com.mukhtabir.android.util.formatNumber(exam.questionCount), com.mukhtabir.android.util.formatNumber(exam.durationMinutes))); Text(stringResource(R.string.master_window,formatLocalDateTime(exam.opensAt),formatLocalDateTime(exam.closesAt))) }
+                    item { MasterExamSummary(exam, showName = false) }
                     item { Text(stringResource(R.string.master_time_rule)) }
                     if(!exam.hasAcknowledged) item {
                         AppButton(vm::acknowledge,enabled=!s.busy && !s.finishPending && !s.storageFailed && s.draft==null && !s.needsSync) { Text(stringResource(R.string.master_acknowledge)) }
@@ -243,11 +244,13 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
                 item {
                     LearningSaveStatus(LearningSaveState.SERVER)
                     LearningResultsSummary(result.correctCount, result.totalQuestions,
-                        result.answeredCount, result.accuracy)
+                        result.answeredCount, result.accuracy) {
+                        AppMetricRow(stringResource(R.string.report_weighted_score),
+                            com.mukhtabir.android.util.formatDecimal(result.weightedScore) + "%")
+                        Text(stringResource(R.string.master_result_dates, formatLocalDateTime(result.startedAt),
+                            result.finishedAt?.let(::formatLocalDateTime).orEmpty()))
+                    }
                 }
-                item { Text(stringResource(R.string.report_weighted_score) + ": " +
-                    com.mukhtabir.android.util.bidi(com.mukhtabir.android.util.formatDecimal(result.weightedScore) + "%")) }
-                item { Text(stringResource(R.string.master_result_dates,formatLocalDateTime(result.startedAt),result.finishedAt?.let(::formatLocalDateTime).orEmpty())) }
                 if(result.isMakeup) item { Text(stringResource(R.string.master_makeup)) }
                 if(result.forcedFinish) item { Text(stringResource(R.string.master_forced_finish)) }
             }

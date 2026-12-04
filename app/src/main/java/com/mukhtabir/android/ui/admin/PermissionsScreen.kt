@@ -53,6 +53,7 @@ import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppRecoveryPanel
 import com.mukhtabir.android.ui.theme.AppTheme
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
@@ -268,8 +269,9 @@ fun PermissionsRoute(service: AdminService, canManage: Boolean, actingUserId: Lo
         s.notice?.let { item { Text(stringResource(it), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } }
         if (s.saved) item { AppSuccessText(stringResource(R.string.saved)) }
         if (s.uncertain != null) item {
-            Text(stringResource(R.string.permissions_uncertain))
-            AppOutlinedButton(vm::reconcile, enabled = !s.loading) { Text(stringResource(R.string.refresh)) }
+            AppRecoveryPanel(message = stringResource(R.string.permissions_uncertain), actions = {
+                AppOutlinedButton(vm::reconcile, enabled = !s.loading) { Text(stringResource(R.string.refresh)) }
+            })
         }
         item { AppSection(stringResource(R.string.role_capabilities), initiallyExpanded = true) {
             AppActionRow() {
@@ -279,16 +281,14 @@ fun PermissionsRoute(service: AdminService, canManage: Boolean, actingUserId: Lo
             }
             groups.forEach { group -> AppSection(group.label) {
                 group.capabilities.distinct().forEach { cap ->
-                    val fullBank = cap == "tests.download_full_bank"
                     val allowed = cap in catalog?.roles?.get(s.role).orEmpty()
                     AppCheckboxRow(
                         checked = cap in s.selected,
                         onCheckedChange = { vm.toggle(cap) },
                         enabled = enabled,
-                        label = { Text(if (fullBank) stringResource(R.string.offline_bank_download) else cap) },
+                        label = { Text(permissionCapabilityLabel(cap)) },
                         supportingContent = {
-                            if (fullBank) Text(stringResource(R.string.offline_bank_capability_description),
-                                style = MaterialTheme.typography.bodySmall)
+                            PermissionCapabilityDetails(cap)
                             Text(stringResource(if (allowed) R.string.permissions_role_allow else R.string.permissions_role_deny),
                                 style = MaterialTheme.typography.bodySmall)
                         },
@@ -327,8 +327,8 @@ fun PermissionsRoute(service: AdminService, canManage: Boolean, actingUserId: Lo
                 Text("${com.mukhtabir.android.util.bidi("@${user.username}")} · ${com.mukhtabir.android.util.roleLabel(user.role, roles[user.role])}", style = MaterialTheme.typography.titleMedium)
                 groups.forEach { group -> AppSection(group.label) {
                     group.capabilities.distinct().forEach { cap ->
-                        Text(if(cap=="tests.download_full_bank") stringResource(R.string.offline_bank_download) else cap, style = MaterialTheme.typography.titleSmall)
-                        if(cap=="tests.download_full_bank") Text(stringResource(R.string.offline_bank_capability_description),style=MaterialTheme.typography.bodySmall)
+                        Text(permissionCapabilityLabel(cap), style = MaterialTheme.typography.titleSmall)
+                        PermissionCapabilityDetails(cap)
                         Text(stringResource(if (cap in user.resolved) R.string.permissions_effective_allow else R.string.permissions_effective_deny))
                         Text(stringResource(if (cap in user.roleCapabilities) R.string.permissions_role_allow else R.string.permissions_role_deny), style = MaterialTheme.typography.bodySmall)
                         AppActionRow() {
@@ -344,4 +344,58 @@ fun PermissionsRoute(service: AdminService, canManage: Boolean, actingUserId: Lo
             }
         } }
     }
+}
+
+
+@Composable
+private fun permissionCapabilityLabel(capability: String): String =
+    permissionCapabilityLabelResource(capability)?.let { stringResource(it) } ?: capability
+
+@Composable
+private fun PermissionCapabilityDetails(capability: String) {
+    if (capability == "tests.download_full_bank") {
+        Text(stringResource(R.string.offline_bank_capability_description), style = MaterialTheme.typography.bodySmall)
+    } else if (permissionCapabilityLabelResource(capability) != null) {
+        Text(com.mukhtabir.android.util.bidi(capability), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private fun permissionCapabilityLabelResource(capability: String): Int? = when (capability) {
+    "tests.download_full_bank" -> R.string.offline_bank_download
+    "admin.active_users" -> R.string.capability_admin_active_users
+    "admin.database" -> R.string.capability_admin_database
+    "admin.flags" -> R.string.capability_admin_flags
+    "admin.permissions" -> R.string.capability_admin_permissions
+    "admin.seed" -> R.string.capability_admin_seed
+    "admin.settings" -> R.string.capability_admin_settings
+    "admin.users" -> R.string.capability_admin_users
+    "admin.verification_stats" -> R.string.capability_admin_verification_stats
+    "analytics.view_all" -> R.string.capability_analytics_view_all
+    "categories.manage" -> R.string.capability_categories_manage
+    "master_exams.create" -> R.string.capability_master_exams_create
+    "master_exams.drafts_library" -> R.string.capability_master_exams_drafts_library
+    "master_exams.manage_any" -> R.string.capability_master_exams_manage_any
+    "master_exams.manage_own" -> R.string.capability_master_exams_manage_own
+    "master_exams.preview" -> R.string.capability_master_exams_preview
+    "master_exams.publish_to_bank" -> R.string.capability_master_exams_publish_to_bank
+    "master_exams.view_results_any" -> R.string.capability_master_exams_view_results_any
+    "master_exams.view_results_own" -> R.string.capability_master_exams_view_results_own
+    "questions.bulk_tag" -> R.string.capability_questions_bulk_tag
+    "questions.bulk_verify" -> R.string.capability_questions_bulk_verify
+    "questions.create" -> R.string.capability_questions_create
+    "questions.delete_any" -> R.string.capability_questions_delete_any
+    "questions.delete_own" -> R.string.capability_questions_delete_own
+    "questions.duplicate" -> R.string.capability_questions_duplicate
+    "questions.edit_any" -> R.string.capability_questions_edit_any
+    "questions.edit_case_stem_any" -> R.string.capability_questions_edit_case_stem_any
+    "questions.edit_case_stem_own" -> R.string.capability_questions_edit_case_stem_own
+    "questions.edit_own" -> R.string.capability_questions_edit_own
+    "questions.manage_tags" -> R.string.capability_questions_manage_tags
+    "questions.upload_image" -> R.string.capability_questions_upload_image
+    "questions.verify" -> R.string.capability_questions_verify
+    "tests.start" -> R.string.capability_tests_start
+    "tests.use_blueprint" -> R.string.capability_tests_use_blueprint
+    "tests.view_all_history" -> R.string.capability_tests_view_all_history
+    "tests.view_own_history" -> R.string.capability_tests_view_own_history
+    else -> null
 }

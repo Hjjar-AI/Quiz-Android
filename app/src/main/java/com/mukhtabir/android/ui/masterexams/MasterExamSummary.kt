@@ -18,11 +18,12 @@ import com.mukhtabir.android.util.formatNumber
 
 /** Shared summary body; clickable containers, capabilities and learner notices are caller-owned. */
 @Composable
-internal fun MasterExamSummary(exam: MasterExamDto,
+internal fun MasterExamSummary(exam: MasterExamDto, showName: Boolean = true,
     notices: @Composable ColumnScope.() -> Unit = {},
-    actions: @Composable ColumnScope.() -> Unit = {}) {
+    actions: @Composable ColumnScope.() -> Unit = {},
+) {
     Column(verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-        Text(exam.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        if (showName) Text(exam.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         Text(masterStatus(exam.status))
         notices()
         Text(stringResource(R.string.master_summary, formatNumber(exam.questionCount), formatNumber(exam.durationMinutes)))

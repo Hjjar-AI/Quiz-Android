@@ -47,6 +47,7 @@ import com.mukhtabir.android.ui.components.ReviewFilter
 import com.mukhtabir.android.ui.components.SessionResultReview
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.theme.AppTheme
+import com.mukhtabir.android.util.formatLocalDateTime
 
 @Composable
 fun HistoryRoute(
@@ -142,14 +143,20 @@ fun HistoryRoute(
                             Text(
                                 stringResource(
                                     R.string.completed_session,
-                                    item.mode,
+                                    when (item.mode.lowercase()) {
+                                        "study" -> stringResource(R.string.study)
+                                        "exam" -> stringResource(R.string.exam)
+                                        "recall" -> stringResource(R.string.recall)
+                                        "master", "master_exam" -> stringResource(R.string.master_exams_title)
+                                        else -> item.mode
+                                    },
                                     item.accuracy, com.mukhtabir.android.util.formatNumber(item.correctCount), com.mukhtabir.android.util.formatNumber(item.totalQuestions),
                                 ),
                             )
                             item.masterMetadata.weightedScore?.let { score ->
                                 Text(stringResource(R.string.report_weighted_score) + ": " + com.mukhtabir.android.util.formatDecimal(score) + "%")
                             }
-                            AppMetadataRow(listOf(item.completedAt))
+                            AppMetadataRow(listOf(formatLocalDateTime(item.completedAt)))
                             if (state.expandedId == item.id) {
                                 AppMetadataRow(listOfNotNull(
                                     item.tag?.let { stringResource(R.string.history_tag,it) },

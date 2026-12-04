@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,6 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -46,6 +49,7 @@ import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppRecoveryPanel
 import com.mukhtabir.android.ui.theme.AppTheme
 import com.mukhtabir.android.util.formatLocalDateTime
 
@@ -70,7 +74,17 @@ import com.mukhtabir.android.util.formatLocalDateTime
         confirmButton={AppTextButton({val secret=batchPassword;batchPassword="";batchAction=null;vm.batch(active,secret)},
             enabled=!s.loading && batchPassword.isNotBlank()){Text(stringResource(R.string.confirm))}},
         dismissButton={AppTextButton({batchAction=null;batchPassword=""}){Text(stringResource(R.string.cancel))}}) }
-    LazyColumn(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets), verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
+    val listState = rememberLazyListState()
+    var editTarget by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(editTarget, s.selected?.id) {
+        if (editTarget != null && editTarget == s.selected?.id) {
+            // Selecting a user clears feedback, leaving the heading and search above the form.
+            listState.scrollToItem(2)
+            editTarget = null
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets), state = listState,
+        verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
         item { AppPageHeading(stringResource(R.string.nav_admin_users)) }
         item { AppSearchRow(
             field = { fieldModifier -> AppTextField(s.search, { vm.field("search", it) },
@@ -81,10 +95,11 @@ import com.mukhtabir.android.util.formatLocalDateTime
         s.validation?.let { item { AppStatus(stringResource(it)) } }
         if(s.saved) item { AppSuccessText(stringResource(R.string.saved)) }
         if(s.needsReview || s.createUncertain) item {
-            Text(stringResource(R.string.admin_user_uncertain))
-            if(s.createUncertain) AppOutlinedButton(vm::acknowledgeCreateReview,enabled=!s.loading && s.listFresh && !s.needsReview) {
-                Text(stringResource(R.string.quiz_finish_review_done))
-            }
+            AppRecoveryPanel(message = stringResource(R.string.admin_user_uncertain), actions = {
+                if(s.createUncertain) AppOutlinedButton(vm::acknowledgeCreateReview,enabled=!s.loading && s.listFresh && !s.needsReview) {
+                    Text(stringResource(R.string.quiz_finish_review_done))
+                }
+            })
         }
         item { AppCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(AppLayoutTokens.denseCardInsets),verticalArrangement=Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
             AppSectionHeading(stringResource(if(s.selected==null) R.string.create_user else R.string.edit_user))
@@ -126,12 +141,13 @@ import com.mukhtabir.android.util.formatLocalDateTime
             }
             if(s.batchSuccess+s.batchFailed+s.batchUnknown.size>0) Text(stringResource(R.string.admin_batch_result, com.mukhtabir.android.util.formatNumber(s.batchSuccess), com.mukhtabir.android.util.formatNumber(s.batchFailed), com.mukhtabir.android.util.formatNumber(s.batchUnknown.size)))
             if(s.batchUnknown.isNotEmpty()) {
-                Text(stringResource(R.string.admin_batch_unknown))
-                Text(stringResource(if(s.batchDesired==true) R.string.admin_batch_activate else R.string.admin_batch_deactivate))
-                s.batchRows.forEach {row->Text(row.displayName+": "+stringResource(if(row.isActive) R.string.active else R.string.inactive))}
-                s.batchMissing.forEach {id->Text(com.mukhtabir.android.util.bidi("#${com.mukhtabir.android.util.formatNumber(id)}")+" · "+stringResource(R.string.no_items))}
-                AppOutlinedButton(vm::reviewBatch,enabled=!s.loading){Text(stringResource(R.string.refresh))}
-                AppTextButton(vm::acknowledgeBatch,enabled=!s.loading && s.batchReviewed){Text(stringResource(R.string.content_reviewed))}
+                AppRecoveryPanel(message = stringResource(R.string.admin_batch_unknown), actions = {
+                    Text(stringResource(if(s.batchDesired==true) R.string.admin_batch_activate else R.string.admin_batch_deactivate))
+                    s.batchRows.forEach {row->Text(row.displayName+": "+stringResource(if(row.isActive) R.string.active else R.string.inactive))}
+                    s.batchMissing.forEach {id->Text(com.mukhtabir.android.util.bidi("#${com.mukhtabir.android.util.formatNumber(id)}")+" · "+stringResource(R.string.no_items))}
+                    AppOutlinedButton(vm::reviewBatch,enabled=!s.loading){Text(stringResource(R.string.refresh))}
+                    AppTextButton(vm::acknowledgeBatch,enabled=!s.loading && s.batchReviewed){Text(stringResource(R.string.content_reviewed))}
+                })
             }
         }
         if(s.loading) item { AppLoadingIndicator() }
@@ -146,7 +162,10 @@ import com.mukhtabir.android.util.formatLocalDateTime
             Text(com.mukhtabir.android.util.accountIdentity("", u.username, u.id))
             Text("${com.mukhtabir.android.util.roleLabel(u.role)} · ${if(u.isActive) stringResource(R.string.active) else stringResource(R.string.inactive)}")
             AdminUserOverview(u)
-            AppOutlinedButton({vm.select(u)},enabled=!s.loading && s.batchUnknown.isEmpty()){Text(stringResource(R.string.edit_user))}
+            AppOutlinedButton({
+                editTarget = u.id
+                vm.select(u)
+            }, enabled = canManage && !s.loading && !s.needsReview && !s.createUncertain && s.batchUnknown.isEmpty()) { Text(stringResource(R.string.edit_user)) }
             onPermissions?.let {open->AppOutlinedButton({open(u.id)},enabled=!s.loading && s.batchUnknown.isEmpty()){Text(stringResource(R.string.nav_admin_permissions))}}
         } } }
         if(s.totalPages>1) item { AppPagination(s.page, s.totalPages, onPrevious = {vm.load(s.page-1)}, onNext = {vm.load(s.page+1)}, previousEnabled = !s.loading && s.page>1, nextEnabled = !s.loading && s.page<s.totalPages, modifier = Modifier.fillMaxWidth()) }

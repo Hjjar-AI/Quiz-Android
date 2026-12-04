@@ -178,11 +178,11 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
     }
     composable("more/sessions") {
         com.mukhtabir.android.ui.sessions.DeviceSessionsRoute(container.deviceSessionsService,user.id,
-            onBack={navController.popBackStack()},onBusy={questionActionBusy=it},onCurrentRevoked=onLocalSignOut)
+            onBusy={questionActionBusy=it},onCurrentRevoked=onLocalSignOut)
     }
     composable("more/notices") {
         com.mukhtabir.android.ui.notices.NoticesRoute(container.masterExamService, container.studyReminders, user.id,
-            onOpenExam = { id -> navController.navigate("more/master_exams/open/$id") }, onBack = { navController.popBackStack() })
+            onOpenExam = { id -> navController.navigate("more/master_exams/open/$id") })
     }
     composable("more/master_exams/open/{examId}", arguments = listOf(navArgument("examId") { type = NavType.LongType })) { entry ->
         com.mukhtabir.android.ui.masterexams.MasterExamsRoute(user.id, container.masterExamService, container.imageRepository, container.sessionDraftStore,
@@ -268,8 +268,8 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
             onQuestion = { id -> navController.navigateContent("more/questions/$id") }, onBank = { navController.navigate(AppRoutes.MORE_QUESTIONS) },
             onBusyChanged = { questionActionBusy = it })
     }
-    composable("more/help") { LearnerInformation(false) { navController.popBackStack() } }
-    composable("more/privacy") { LearnerInformation(true) { navController.popBackStack() } }
+    composable("more/help") { LearnerInformation(false) }
+    composable("more/privacy") { LearnerInformation(true) }
     composable(AppRoutes.MORE_QUESTIONS) {
         QuestionLibraryRoute(
             defaultDifficulty = displayPreferences.difficulty,
@@ -444,11 +444,11 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
     composable(AppRoutes.KNOWLEDGE_DETAIL,arguments=listOf(navArgument("knowledgeId") { type=NavType.LongType })) { entry ->
         KnowledgeDetailRoute(id=requireNotNull(entry.arguments?.getLong("knowledgeId")),userId=user.id,
             service=container.questionService,canStart=user.has("tests.start"),maxQuestions=publicConfig.maxQuizQuestions,
-            onBack={navController.popBackStack()},onOpenQuestion={id -> navController.navigateContent("more/questions/$id")},
+            onOpenQuestion={id -> navController.navigateContent("more/questions/$id")},
             onReview={ids,label -> startQuestions(TestMode.STUDY,ids,label)})
     }
     composable(AppRoutes.MORE_CASES) {
-        ClinicalCasesRoute(userId=user.id,service=container.questionService,pageSize=displayPreferences.perPage.takeIf {it>0} ?: publicConfig.itemsPerPage,onBack={navController.popBackStack()},
+        ClinicalCasesRoute(userId=user.id,service=container.questionService,pageSize=displayPreferences.perPage.takeIf {it>0} ?: publicConfig.itemsPerPage,
             onOpen={key -> navController.navigateContent("more/cases/${android.net.Uri.encode(key)}")})
     }
     composable(AppRoutes.CASE_DETAIL,arguments=listOf(navArgument("caseKey") { type=NavType.StringType })) { entry ->
@@ -456,7 +456,7 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
             service=container.questionService,canStart=user.has("tests.start"),maxQuestions=publicConfig.maxQuizQuestions,
             canEditStemAny=user.has("questions.edit_case_stem_any"),canEditStemOwn=user.has("questions.edit_case_stem_own"),
             onEditStem={navController.navigate("more/cases/${android.net.Uri.encode(requireNotNull(entry.arguments?.getString("caseKey")))}/stem")},
-            onBack={navController.popBackStack()},onOpenQuestion={id -> navController.navigateContent("more/questions/$id")},
+            onOpenQuestion={id -> navController.navigateContent("more/questions/$id")},
             onReview={ids,label -> startQuestions(TestMode.STUDY,ids,label)})
     }
     if(user.has("questions.manage_tags")) composable("more/admin/tag_management") {

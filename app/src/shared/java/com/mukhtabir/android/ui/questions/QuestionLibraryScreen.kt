@@ -56,6 +56,7 @@ import com.mukhtabir.android.ui.components.PullToRefresh
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.components.difficultyLabel
+import com.mukhtabir.android.ui.components.AppLoadingRow
 import com.mukhtabir.android.ui.theme.AppTheme
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -161,7 +162,7 @@ fun QuestionLibraryRoute(
                         if (canStartSessions && state.items.isNotEmpty()) AppTextButton(viewModel::selectPage, enabled = !state.isLoading) {
                             Text(stringResource(if (state.items.all { it.id in state.selectedIds }) R.string.deselect_page else R.string.select_page))
                         }
-                        if (canStartSessions && (state.items.isNotEmpty() || state.selectedIds.isNotEmpty())) {
+                        if (canStartSessions && state.items.isNotEmpty() && state.selectedIds.isEmpty()) {
                             AppButton({ showPractice = true }, enabled = canLaunch) { Text(stringResource(R.string.library_practice, com.mukhtabir.android.util.formatNumber(sessionIds.size))) }
                         }
                     }
@@ -195,10 +196,10 @@ fun QuestionLibraryRoute(
                     actionLabel = if (hasActiveFilters) stringResource(R.string.library_reset) else null,
                     onAction = if (hasActiveFilters) viewModel::resetFilters else null)
             }
-            if (ratings.loading) item { Text(stringResource(R.string.library_ratings_loading)) }
+            if (ratings.loading) item { AppLoadingRow(stringResource(R.string.library_ratings_loading)) }
             ratings.error?.let { failure -> item {
-                Text(stringResource(R.string.library_ratings_failed))
-                ErrorState(throwable = failure, onRetry = if (ratings.loading || ratings.savingId != null) null else ratingsVm::refresh)
+                ErrorState(throwable = failure, title = stringResource(R.string.library_ratings_failed),
+                    onRetry = if (ratings.loading || ratings.savingId != null) null else ratingsVm::refresh)
             } }
             items(state.items, key = { it.id }) { question ->
                 Column(Modifier.fillMaxWidth().then(if (detailId == question.id) Modifier.border(

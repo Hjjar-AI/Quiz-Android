@@ -2,17 +2,14 @@
 
 package com.mukhtabir.android.ui.knowledge
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
@@ -50,6 +47,7 @@ import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppActionRow
 import com.mukhtabir.android.ui.theme.AppTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -129,39 +127,38 @@ fun KnowledgeMapRoute(
     val state by vm.state.collectAsLifecycleState()
     val data = state.data
     val items = data?.items.orEmpty().filter { state.filter == "all" || it.status == state.filter }
-    Column(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets), verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
-        AppPageHeading(stringResource(R.string.nav_knowledge_map))
-        AppOutlinedButton(vm::load, enabled = !state.loading) { Text(stringResource(R.string.refresh)) }
-        data?.summary?.let { summary ->
-            Text(stringResource(R.string.knowledge_summary, com.mukhtabir.android.util.formatNumber(summary.masteredObjects), com.mukhtabir.android.util.formatNumber(summary.totalObjects), com.mukhtabir.android.util.formatNumber(summary.averageMastery)))
-            Text(stringResource(R.string.knowledge_started_count, com.mukhtabir.android.util.formatNumber(summary.startedObjects)))
-        }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap),
-        ) {
-            knowledgeFilters.forEach { filter ->
-                AppFilterChip(
-                    selected = state.filter == filter,
-                    onClick = { vm.filter(filter) },
-                    label = { Text(knowledgeStatusLabel(filter)) },
-                    modifier = Modifier.heightIn(min = AppLayoutTokens.touchTarget),
-                    leadingIcon = if (state.filter == filter) {
-                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                    } else null,
-                )
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = AppLayoutTokens.pageInsets,
+        verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
+        item {
+            AppPageHeading(stringResource(R.string.nav_knowledge_map))
+            AppOutlinedButton(vm::load, enabled = !state.loading) { Text(stringResource(R.string.refresh)) }
+            data?.summary?.let { summary ->
+                Text(stringResource(R.string.knowledge_summary, com.mukhtabir.android.util.formatNumber(summary.masteredObjects), com.mukhtabir.android.util.formatNumber(summary.totalObjects), com.mukhtabir.android.util.formatNumber(summary.averageMastery)))
+                Text(stringResource(R.string.knowledge_started_count, com.mukhtabir.android.util.formatNumber(summary.startedObjects)))
+            }
+            AppActionRow {
+                knowledgeFilters.forEach { filter ->
+                    AppFilterChip(
+                        selected = state.filter == filter,
+                        onClick = { vm.filter(filter) },
+                        label = { Text(knowledgeStatusLabel(filter)) },
+                        modifier = Modifier.heightIn(min = AppLayoutTokens.touchTarget),
+                        leadingIcon = if (state.filter == filter) {
+                            { Icon(Icons.Filled.Check, contentDescription = null) }
+                        } else null,
+                    )
+                }
+            }
+            if (state.loading) AppLoadingIndicator()
+            state.error?.let {
+                ErrorState(throwable = it, onRetry = vm::load,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            if (data != null && !state.loading && state.error == null && items.isEmpty()) {
+                EmptyState(stringResource(R.string.no_items))
             }
         }
-        if (state.loading) AppLoadingIndicator()
-        state.error?.let {
-            ErrorState(throwable = it, onRetry = vm::load,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        }
-        if (data != null && !state.loading && state.error == null && items.isEmpty()) {
-            EmptyState(stringResource(R.string.no_items))
-        }
-        if (items.isNotEmpty()) LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-            items.groupBy { it.categoryName?.takeIf(String::isNotBlank) }.forEach { (category, rows) ->
+        items.groupBy { it.categoryName?.takeIf(String::isNotBlank) }.forEach { (category, rows) ->
             item(key = "category-${category.orEmpty()}") { Text(category ?: stringResource(R.string.knowledge_uncategorized), modifier = Modifier.semantics { heading() }) }
             items(rows, key = { it.id }) { item ->
                 AppCard(Modifier.fillMaxWidth()) {
@@ -190,7 +187,6 @@ fun KnowledgeMapRoute(
                     }
                 }
             }
-        }
         }
     }
 }

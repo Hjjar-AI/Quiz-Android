@@ -54,6 +54,7 @@ import com.mukhtabir.android.ui.components.QuestionTextCard
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.components.editorRecoveryBlocked
+import com.mukhtabir.android.ui.components.ChoiceVisualState
 import com.mukhtabir.android.ui.theme.AppTheme
 
 @Composable
@@ -150,11 +151,12 @@ fun QuestionDetailRoute(
                 item { QuestionTextCard(display.question) }
                 item { QuestionImage(question.imageUrl, imageRepository) }
                 items(display.choices.withIndex().toList()) { (index, choice) ->
-                    QuestionChoiceCard {
+                    val correct = canReviewQuestion && !question.answersHidden && display.correctAnswer == index + 1
+                    QuestionChoiceCard(visualState = if (correct) ChoiceVisualState.CORRECT else ChoiceVisualState.PLAIN) {
                         Text("${com.mukhtabir.android.util.formatNumber(index + 1)}.")
                         Column(Modifier.weight(1f)) {
                             MarkdownText(choice)
-                            if(canReviewQuestion && display.correctAnswer==index+1) Text(stringResource(R.string.correct_answer))
+                            if (correct) Text(stringResource(R.string.correct_answer))
                         }
                     }
                 }

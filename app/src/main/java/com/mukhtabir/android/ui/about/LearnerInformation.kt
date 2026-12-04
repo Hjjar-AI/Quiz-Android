@@ -18,7 +18,7 @@ import com.mukhtabir.android.ui.theme.AppTheme
 
 /** Native app guidance; deployment-specific policy and account requests go to the administrator. */
 @Composable
-fun LearnerInformation(privacy: Boolean, onBack: () -> Unit) {
+fun LearnerInformation(privacy: Boolean, onBack: (() -> Unit)? = null) {
     val sections = if (privacy) listOf(
         R.string.privacy_account_title to R.string.privacy_account_body,
         R.string.privacy_device_title to R.string.privacy_device_body,
@@ -34,7 +34,7 @@ fun LearnerInformation(privacy: Boolean, onBack: () -> Unit) {
         R.string.help_files_title to R.string.help_files_body,
     )
     LazyColumn(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets), verticalArrangement=Arrangement.spacedBy(AppTheme.spacing.section)) {
-        item { AppOutlinedButton(onBack) { Text(stringResource(R.string.back)) } }
+        if (onBack != null) item { AppOutlinedButton(onBack) { Text(stringResource(R.string.back)) } }
         item { AppPageHeading(stringResource(if(privacy) R.string.privacy_title else R.string.help_title)) }
         sections.forEach { (title,body) ->
             item { AppSection(stringResource(title)) { Text(stringResource(body)) } }

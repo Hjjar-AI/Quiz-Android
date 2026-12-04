@@ -4,7 +4,6 @@ package com.mukhtabir.android.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,6 +33,8 @@ import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.components.editorRecoveryBlocked
+import com.mukhtabir.android.ui.components.AppActionRow
+import com.mukhtabir.android.ui.components.AppStatusKind
 
 @Composable
 fun AdminSettingsRoute(adminService: AdminService, serverUrl: String, canManageSystem: Boolean,
@@ -59,14 +60,14 @@ fun AdminSettingsRoute(adminService: AdminService, serverUrl: String, canManageS
                 AppTextField(d.duration,{vm.field(duration=it)},textStyle=com.mukhtabir.android.util.ltrInputStyle(),keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number),enabled=editable,label={Text(stringResource(R.string.exam_duration_minutes))},modifier=Modifier.fillMaxWidth())
                 AppButton(vm::save,enabled=editable) {Text(stringResource(R.string.save))}
                 if(d.pending || s.conflict) {
-                    Text(stringResource(R.string.author_write_unknown))
+                    AppStatus(stringResource(R.string.author_write_unknown), kind = AppStatusKind.WARNING)
                     s.latest?.let { latest ->
                         val values = listOf(latest.defaultExpiryDays, latest.defaultRenewalDays, latest.examDurationMinutes)
                         Text(values.joinToString(" · ") { value ->
                             value.toLongOrNull()?.let { com.mukhtabir.android.util.formatNumber(it) } ?: value
                         })
                     }
-                    if(s.reviewed && s.latest!=null) Row {
+                    if (s.reviewed && s.latest != null) AppActionRow {
                         AppOutlinedButton({vm.resolve(true)},enabled=!busy && !blocked) {Text(stringResource(R.string.keep_question_draft))}
                         AppOutlinedButton({vm.resolve(false)},enabled=!busy && !blocked) {Text(stringResource(R.string.use_server_question))}
                     }

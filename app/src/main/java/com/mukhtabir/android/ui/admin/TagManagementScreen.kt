@@ -33,6 +33,7 @@ import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.AppTextField
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppRecoveryPanel
 import com.mukhtabir.android.ui.theme.AppTheme
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
@@ -195,12 +196,18 @@ fun TagManagementRoute(service: ContentManagementService, questions: QuestionSer
             AppOutlinedButton(vm::refresh, enabled = !busy) { Text(stringResource(R.string.refresh)) }
             if (busy) AppLoadingIndicator()
             s.error?.let { ErrorState(throwable = it, onRetry = if (!busy) vm::refresh else null) }
-            s.countsError?.let { ErrorState(throwable = it, onRetry = if(!busy) vm::refresh else null); Text(stringResource(R.string.taxonomy_counts_stale)) }
+            s.countsError?.let {
+                ErrorState(throwable = it, title = stringResource(R.string.taxonomy_counts_stale),
+                    onRetry = if (!busy) vm::refresh else null)
+            }
             if (s.action == null || s.uncertain) s.actionError?.let { ErrorState(throwable = it) }
             if (s.saved) AppSuccessText(stringResource(R.string.saved))
             if (s.uncertain) {
-                Text(stringResource(R.string.content_unknown))
-                AppOutlinedButton(vm::acknowledge, enabled = !busy && s.reviewed) { Text(stringResource(R.string.content_reviewed)) }
+                AppRecoveryPanel(message = stringResource(R.string.content_unknown), actions = {
+                    AppOutlinedButton(vm::acknowledge, enabled = !busy && s.reviewed) {
+                        Text(stringResource(R.string.content_reviewed))
+                    }
+                })
             }
             Text(stringResource(R.string.moderation_selected, com.mukhtabir.android.util.formatNumber(s.selected.size)))
             AppButton({ vm.open("merge") }, enabled = enabled && s.selected.isNotEmpty()) { Text(stringResource(R.string.taxonomy_merge)) }

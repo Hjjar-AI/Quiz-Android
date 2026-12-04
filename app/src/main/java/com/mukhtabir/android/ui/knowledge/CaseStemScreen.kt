@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -21,6 +24,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.platform.LocalDensity
 import com.mukhtabir.android.R
 import com.mukhtabir.android.data.remote.QuestionService
 import com.mukhtabir.android.ui.components.AppConfirmationDialog
@@ -40,6 +44,9 @@ import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.components.editorRecoveryBlocked
+import com.mukhtabir.android.ui.components.AppActionPanel
+import com.mukhtabir.android.ui.components.AppActionPanelStyle
+import com.mukhtabir.android.ui.components.AppButton
 import com.mukhtabir.android.ui.theme.AppTheme
 
 @Composable
@@ -69,35 +76,48 @@ fun CaseStemRoute(key: String,userId: Long,service: QuestionService,canEditAny: 
         confirmButton={AppTextButton({confirming=false;vm.save()},enabled=enabled && s.dirty && !s.conflict && !s.needsReview) {
             Text(stringResource(R.string.confirm))
         }},dismissButton={AppTextButton({confirming=false}){Text(stringResource(R.string.cancel))}})
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(AppLayoutTokens.pageInsets),verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
-        EditorRecoveryControls(vm.recovery,s.busy || s.loading,vm::restore)
-        AppPageHeading(stringResource(R.string.case_stem_edit))
-        Text(key)
-        AppTextButton(back,enabled=!s.busy){Text(stringResource(R.string.back))}
-        Text(stringResource(R.string.case_stem_scope_hint))
-        AppOutlinedButton(vm::refresh,enabled=!s.busy && !s.loading){Text(stringResource(R.string.refresh))}
-        if(s.loading || s.busy) AppLoadingIndicator()
-        s.error?.let { ErrorState(throwable=it,onRetry=if(!s.busy && !s.loading) vm::refresh else null) }
-        s.actionError?.let { ErrorState(throwable=it) }
-        s.validation?.let { AppStatus(stringResource(it)) }
-        s.savedCount?.let { Text(stringResource(R.string.case_stem_saved, com.mukhtabir.android.util.formatNumber(it)),modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite }) }
-        if(s.needsReview) AppStatus(stringResource(R.string.case_stem_review_required), kind = AppStatusKind.WARNING)
-        if((s.loaded && !permitted) || (!canEditAny && !canEditOwn)) AppStatus(stringResource(R.string.error_forbidden))
-        if(s.loaded) {
-            if(s.conflict) {
-                ContentHeading(stringResource(R.string.case_stem_conflict))
-                Text(stringResource(R.string.case_stem_server))
-                if(s.data?.stem.isNullOrBlank()) Text(stringResource(R.string.none)) else MarkdownText(s.data?.stem.orEmpty())
-                AppOutlinedButton({vm.resolve(false)},enabled=enabled && !s.needsReview){Text(stringResource(R.string.case_stem_use_server))}
-                AppOutlinedButton({vm.resolve(true)},enabled=enabled && !s.needsReview){Text(stringResource(R.string.case_stem_keep_draft))}
-            }
-            MarkdownField(s.draft,vm::field,enabled=enabled,label=stringResource(R.string.editor_case_stem),
-                minLines=4,modifier=Modifier.fillMaxWidth())
-            Text(stringResource(R.string.case_stem_clear_hint))
-            if(s.draft.isNotBlank()) MarkdownText(s.draft)
-            AppOutlinedButton({confirming=true},enabled=enabled && s.dirty && !s.conflict && !s.needsReview) {
+    val saveAction: @Composable () -> Unit = {
+        AppActionPanel(AppActionPanelStyle.ELEVATED) {
+            AppButton({ confirming = true }, enabled = enabled && s.dirty && !s.conflict && !s.needsReview) {
                 Text(stringResource(R.string.case_stem_save_title))
             }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets)) {
+        val density = LocalDensity.current
+        val pinSave = maxHeight >= AppLayoutTokens.sessionPinnedMinHeight * density.fontScale.coerceAtLeast(1f) &&
+            WindowInsets.ime.getBottom(density) == 0
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
+                EditorRecoveryControls(vm.recovery,s.busy || s.loading,vm::restore)
+                AppPageHeading(stringResource(R.string.case_stem_edit))
+                Text(key)
+                Text(stringResource(R.string.case_stem_scope_hint))
+                AppOutlinedButton(vm::refresh,enabled=!s.busy && !s.loading){Text(stringResource(R.string.refresh))}
+                if(s.loading || s.busy) AppLoadingIndicator()
+                s.error?.let { ErrorState(throwable=it,onRetry=if(!s.busy && !s.loading) vm::refresh else null) }
+                s.actionError?.let { ErrorState(throwable=it) }
+                s.validation?.let { AppStatus(stringResource(it)) }
+                s.savedCount?.let { Text(stringResource(R.string.case_stem_saved, com.mukhtabir.android.util.formatNumber(it)),modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite }) }
+                if(s.needsReview) AppStatus(stringResource(R.string.case_stem_review_required), kind = AppStatusKind.WARNING)
+                if((s.loaded && !permitted) || (!canEditAny && !canEditOwn)) AppStatus(stringResource(R.string.error_forbidden))
+                if(s.loaded) {
+                    if(s.conflict) {
+                        AppStatus(stringResource(R.string.case_stem_conflict), kind = AppStatusKind.WARNING)
+                        Text(stringResource(R.string.case_stem_server))
+                        if(s.data?.stem.isNullOrBlank()) Text(stringResource(R.string.none)) else MarkdownText(s.data?.stem.orEmpty())
+                        AppOutlinedButton({vm.resolve(false)},enabled=enabled && !s.needsReview){Text(stringResource(R.string.case_stem_use_server))}
+                        AppOutlinedButton({vm.resolve(true)},enabled=enabled && !s.needsReview){Text(stringResource(R.string.case_stem_keep_draft))}
+                    }
+                    MarkdownField(s.draft,vm::field,enabled=enabled,label=stringResource(R.string.editor_case_stem),
+                        minLines=4,modifier=Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.case_stem_clear_hint))
+                    if(s.draft.isNotBlank()) MarkdownText(s.draft)
+                }
+                if (!pinSave && s.loaded) saveAction()
+            }
+            if (pinSave && s.loaded) saveAction()
         }
     }
 }

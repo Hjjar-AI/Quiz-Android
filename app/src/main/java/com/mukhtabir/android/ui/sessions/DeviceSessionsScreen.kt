@@ -34,11 +34,12 @@ import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppRecoveryPanel
 import com.mukhtabir.android.ui.theme.AppTheme
 import com.mukhtabir.android.util.formatLocalDateTime
 
 @Composable
-fun DeviceSessionsRoute(service: DeviceSessionsService,userId: Long,onBack: () -> Unit,
+fun DeviceSessionsRoute(service: DeviceSessionsService,userId: Long,
     onBusy: (Boolean) -> Unit,onCurrentRevoked: () -> Unit) {
     val vm: DeviceSessionsViewModel=viewModel(key="device-sessions-$userId",factory=DeviceSessionsViewModel.Factory(service))
     val s by vm.state.collectAsLifecycleState()
@@ -62,17 +63,20 @@ fun DeviceSessionsRoute(service: DeviceSessionsService,userId: Long,onBack: () -
     LazyColumn(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets),verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
         item {AppPageHeading(stringResource(R.string.device_sessions_title))}
         item {Text(stringResource(R.string.device_sessions_hint))}
-        item {AppOutlinedButton(onBack,enabled=!s.busy) {Text(stringResource(R.string.back))}}
         item {AppOutlinedButton(vm::refresh,enabled=!s.busy) {Text(stringResource(R.string.refresh))}}
         if(s.busy) item {AppLoadingIndicator()}
         s.error?.let {item {ErrorState(throwable=it,onRetry=if(s.busy) null else vm::refresh)}}
         s.message?.let {item {Text(stringResource(it))}}
         if(s.pending!=null) item {
-            Text(stringResource(R.string.device_session_uncertain))
-            if(s.reviewReady) {
-                Text(stringResource(if(s.items.any {it.id==s.pending}) R.string.device_session_still_active else R.string.device_session_absent))
-                AppOutlinedButton(vm::acknowledgeReview,enabled=!s.busy) {Text(stringResource(R.string.quiz_finish_review_done))}
-            }
+            AppRecoveryPanel(message = stringResource(R.string.device_session_uncertain), actions = {
+                if (s.reviewReady) {
+                    Text(stringResource(if (s.items.any { it.id == s.pending })
+                        R.string.device_session_still_active else R.string.device_session_absent))
+                    AppOutlinedButton(vm::acknowledgeReview, enabled = !s.busy) {
+                        Text(stringResource(R.string.quiz_finish_review_done))
+                    }
+                }
+            })
         }
         if(s.loaded && !s.busy && s.error==null && s.items.isEmpty()) item {EmptyState(stringResource(R.string.device_sessions_empty))}
         items(s.items,key={it.id}) {session -> AppCard(Modifier.fillMaxWidth()) {Column(Modifier.padding(AppLayoutTokens.denseCardInsets),verticalArrangement=Arrangement.spacedBy(AppLayoutTokens.controlGap)) {

@@ -43,6 +43,7 @@ import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppRecoveryPanel
 import com.mukhtabir.android.ui.theme.AppTheme
 
 @Composable
@@ -102,10 +103,11 @@ fun AdminAccountRoute(id: Long,actingUserId: Long,service: AdminService,canManag
             }
         }
         if(s.generatedUncertain) {
-            AppStatus(stringResource(R.string.account_generated_uncertain), kind = AppStatusKind.WARNING)
-            AppOutlinedButton(vm::acknowledgeGeneratedOutcome,enabled=!s.busy && !s.loading && !s.needsReview) {
-                Text(stringResource(R.string.account_generated_reviewed))
-            }
+            AppRecoveryPanel(message = stringResource(R.string.account_generated_uncertain), actions = {
+                AppOutlinedButton(vm::acknowledgeGeneratedOutcome, enabled = !s.busy && !s.loading && !s.needsReview) {
+                    Text(stringResource(R.string.account_generated_reviewed))
+                }
+            })
         }
         s.user?.let { user ->
             Text(user.displayName,style=MaterialTheme.typography.titleLarge)

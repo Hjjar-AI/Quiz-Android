@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -33,13 +34,18 @@ import com.mukhtabir.android.ui.components.AppLoadingIndicator
 import com.mukhtabir.android.ui.components.AppOutlinedButton
 import com.mukhtabir.android.ui.components.AppPageHeading
 import com.mukhtabir.android.ui.components.AppPagination
-import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.AppTextField
 import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.MarkdownText
 import com.mukhtabir.android.ui.components.PullToRefresh
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppCardBody
+import com.mukhtabir.android.ui.components.AppMetadataRow
+import com.mukhtabir.android.ui.components.AppSearchRow
+import com.mukhtabir.android.ui.components.AppStatus
+import com.mukhtabir.android.ui.components.AppStatusKind
+import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.theme.AppTheme
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
@@ -86,7 +92,7 @@ internal class CaseBrowserViewModel(private val service: QuestionService,private
 }
 
 @Composable
-fun ClinicalCasesRoute(userId: Long,service: QuestionService,pageSize: Int,onBack: () -> Unit,onOpen: (String) -> Unit) {
+fun ClinicalCasesRoute(userId: Long,service: QuestionService,pageSize: Int,onOpen: (String) -> Unit) {
     val vm: CaseBrowserViewModel=viewModel(key="case-browser-$userId-$pageSize",factory=CaseBrowserViewModel.Factory(service,userId,pageSize))
     val state by vm.state.collectAsLifecycleState()
     RefreshOnResume(vm::refresh)
@@ -94,24 +100,30 @@ fun ClinicalCasesRoute(userId: Long,service: QuestionService,pageSize: Int,onBac
     LazyColumn(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets),verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
         item {
             AppPageHeading(stringResource(R.string.explore_cases))
-            AppTextButton(onBack){Text(stringResource(R.string.back))}
-            AppTextField(state.draft,vm::draft,label={Text(stringResource(R.string.search))},singleLine=true,modifier=Modifier.fillMaxWidth())
-            AppOutlinedButton(vm::search,enabled=!state.loading){Text(stringResource(R.string.search))}
+            AppSearchRow(field = { modifier ->
+                AppTextField(state.draft, vm::draft, label = { Text(stringResource(R.string.search)) },
+                    singleLine = true, modifier = modifier)
+            }, action = {
+                AppOutlinedButton(vm::search, enabled = !state.loading) { Text(stringResource(R.string.search)) }
+            })
             AppOutlinedButton(vm::refresh,enabled=!state.loading){Text(stringResource(R.string.refresh))}
             if(state.loading) AppLoadingIndicator()
             state.error?.let { ErrorState(throwable=it,onRetry=if(state.loading) null else vm::retry) }
-            if(state.error!=null && state.data!=null) Text(stringResource(R.string.explore_stale))
+            if(state.error!=null && state.data!=null) AppStatus(stringResource(R.string.explore_stale), kind = AppStatusKind.WARNING)
             state.data?.let { data ->
                 Text(stringResource(R.string.editor_lookup_count, com.mukhtabir.android.util.formatNumber(data.items.size), com.mukhtabir.android.util.formatNumber(data.total)))
                 AppPagination(data.page, data.totalPages, onPrevious = {vm.page(data.page-1)}, onNext = {vm.page(data.page+1)}, previousEnabled = !state.loading, nextEnabled = !state.loading)
-                if(data.items.isEmpty() && !state.loading && state.error==null) Text(stringResource(R.string.no_items))
+                if(data.items.isEmpty() && !state.loading && state.error==null) EmptyState(stringResource(R.string.no_items))
             }
         }
         items(state.data?.items.orEmpty(),key={it.key ?: it.id.toString()}) { case ->
             AppCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(AppLayoutTokens.denseCardInsets),verticalArrangement=Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-                    Text(case.title?.takeIf(String::isNotBlank) ?: case.key.orEmpty())
-                    Text(case.key.orEmpty())
+                AppCardBody(dense = true) {
+                    val title = case.title?.takeIf(String::isNotBlank)
+                    Text(title ?: case.key.orEmpty(), style = MaterialTheme.typography.titleMedium)
+                    case.key?.takeIf { title != null && it.isNotBlank() && it != title }?.let {
+                        AppMetadataRow(listOf(it))
+                    }
                     AppOutlinedButton({case.key?.let(onOpen)},enabled=!case.key.isNullOrBlank() && !state.loading && state.error==null) {
                         Text(stringResource(R.string.explore_open_case))
                     }
@@ -125,7 +137,7 @@ fun ClinicalCasesRoute(userId: Long,service: QuestionService,pageSize: Int,onBac
 @Composable
 fun ClinicalCaseDetailRoute(key: String,userId: Long,service: QuestionService,canStart: Boolean,maxQuestions: Int,
     canEditStemAny: Boolean,canEditStemOwn: Boolean,onEditStem: () -> Unit,
-    onBack: () -> Unit,onOpenQuestion: (Long) -> Unit,onReview: (List<Long>,String) -> Unit) {
+    onOpenQuestion: (Long) -> Unit,onReview: (List<Long>,String) -> Unit) {
     val vm: ContentReader<ClinicalCaseDetailDto> = viewModel(key="case-detail-$userId-$key",
         factory=ContentReader.Factory { service.caseDetail(key) })
     val state by vm.state.collectAsLifecycleState()
@@ -139,11 +151,10 @@ fun ClinicalCaseDetailRoute(key: String,userId: Long,service: QuestionService,ca
     LazyColumn(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets),verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
         item {
             AppPageHeading(stringResource(R.string.explore_case_detail))
-            AppTextButton(onBack){Text(stringResource(R.string.back))}
             AppOutlinedButton(vm::refresh,enabled=!state.loading){Text(stringResource(R.string.refresh))}
             if(state.loading) AppLoadingIndicator()
             state.error?.let { ErrorState(throwable=it,onRetry=if(state.loading) null else vm::refresh) }
-            if(state.error!=null && data!=null) Text(stringResource(R.string.explore_stale))
+            if(state.error!=null && data!=null) AppStatus(stringResource(R.string.explore_stale), kind = AppStatusKind.WARNING)
         }
         data?.let { case ->
             item {
@@ -158,7 +169,7 @@ fun ClinicalCaseDetailRoute(key: String,userId: Long,service: QuestionService,ca
 
                 ContentHeading(stringResource(R.string.explore_linked_questions))
                 Text(stringResource(R.string.explore_visible_questions, com.mukhtabir.android.util.formatNumber(questions.size)))
-                if(questions.isEmpty() && state.error==null && !state.loading) Text(stringResource(R.string.no_questions_found))
+                if(questions.isEmpty() && state.error==null && !state.loading) EmptyState(stringResource(R.string.no_questions_found))
                 if(canStart && questions.isNotEmpty()) {
                     AppOutlinedButton({onReview(questions.take(limit).map { it.id },label)},enabled=!state.loading && state.error==null) {
                         Text(stringResource(R.string.review))

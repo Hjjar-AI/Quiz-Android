@@ -25,16 +25,18 @@ import com.mukhtabir.android.ui.components.AppLoadingIndicator
 import com.mukhtabir.android.ui.components.AppOutlinedButton
 import com.mukhtabir.android.ui.components.AppPageHeading
 import com.mukhtabir.android.ui.components.AppSection
-import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.MarkdownText
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppStatus
+import com.mukhtabir.android.ui.components.AppStatusKind
+import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.theme.AppTheme
 
 @Composable
 fun KnowledgeDetailRoute(id: Long,userId: Long,service: QuestionService,canStart: Boolean,maxQuestions: Int,
-    onBack: () -> Unit,onOpenQuestion: (Long) -> Unit,onReview: (List<Long>,String) -> Unit) {
+    onOpenQuestion: (Long) -> Unit,onReview: (List<Long>,String) -> Unit) {
     val vm: ContentReader<KnowledgeDetailDto> = viewModel(key="knowledge-detail-$userId-$id",
         factory=ContentReader.Factory { service.knowledgeDetail(id) })
     // The detail's question_count includes drafts. Use only public IDs returned by the mastery map.
@@ -49,11 +51,10 @@ fun KnowledgeDetailRoute(id: Long,userId: Long,service: QuestionService,canStart
     LazyColumn(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets),verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
         item {
             AppPageHeading(stringResource(R.string.explore_knowledge_detail))
-            AppTextButton(onBack){Text(stringResource(R.string.back))}
             AppOutlinedButton({vm.refresh();links.refresh()},enabled=!state.loading && !linked.loading){Text(stringResource(R.string.refresh))}
             if(state.loading) AppLoadingIndicator()
             state.error?.let { ErrorState(throwable=it,onRetry=vm::refresh) }
-            if(state.error!=null && data!=null) Text(stringResource(R.string.explore_stale))
+            if(state.error!=null && data!=null) AppStatus(stringResource(R.string.explore_stale), kind = AppStatusKind.WARNING)
         }
         data?.let { knowledge ->
             item {
@@ -86,8 +87,8 @@ fun KnowledgeDetailRoute(id: Long,userId: Long,service: QuestionService,canStart
                 Text(stringResource(R.string.explore_public_links))
                 if(linked.loading) AppLoadingIndicator()
                 linked.error?.let { ErrorState(throwable=it,onRetry=links::refresh) }
-                if(linked.error!=null && linked.data!=null) Text(stringResource(R.string.explore_stale))
-                if(linked.data!=null && ids.isEmpty() && linked.error==null && !linked.loading) Text(stringResource(R.string.no_questions_found))
+                if(linked.error!=null && linked.data!=null) AppStatus(stringResource(R.string.explore_stale), kind = AppStatusKind.WARNING)
+                if(linked.data!=null && ids.isEmpty() && linked.error==null && !linked.loading) EmptyState(stringResource(R.string.no_questions_found))
                 if(canStart && ids.isNotEmpty()) {
                     AppOutlinedButton({onReview(ids.take(limit),knowledge.title)},enabled=!state.loading && state.error==null && !linked.loading && linked.error==null) {
                         Text(stringResource(R.string.review))

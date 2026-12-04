@@ -23,6 +23,9 @@ import com.mukhtabir.android.ui.components.AppPasswordField
 import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppRecoveryPanel
+import com.mukhtabir.android.ui.components.AppStatus
+import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.theme.AppTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -128,13 +131,14 @@ fun OperatorToolsRoute(user: UserDto, service: OperatorService, onQuestion: (Lon
             AppPageHeading(stringResource(R.string.tools_title))
             if (s.busy) AppLoadingIndicator()
             s.error?.let { ErrorState(throwable = it) }
-            s.confirmed?.let { Text(stringResource(it)) }
+            s.confirmed?.let { AppStatus(stringResource(it), kind = AppStatusKind.SUCCESS) }
             s.result?.let { OperatorReport(it, listOf("scanned", "updated")) }
             if (user.has("admin.database")) AppOutlinedButton(vm::refresh, enabled = !s.busy) { Text(stringResource(R.string.refresh)) }
             if (s.unknown != null) {
-                Text(stringResource(R.string.tools_unknown))
-                AppOutlinedButton(onBank, enabled = !s.busy) { Text(stringResource(R.string.question_library)) }
-                AppOutlinedButton(vm::acknowledgeReview, enabled = !s.busy && (s.reviewed || s.unknown in setOf("ranks", "seed"))) { Text(stringResource(R.string.tools_reviewed)) }
+                AppRecoveryPanel(message = stringResource(R.string.tools_unknown), actions = {
+                    AppOutlinedButton(onBank, enabled = !s.busy) { Text(stringResource(R.string.question_library)) }
+                    AppOutlinedButton(vm::acknowledgeReview, enabled = !s.busy && (s.reviewed || s.unknown in setOf("ranks", "seed"))) { Text(stringResource(R.string.tools_reviewed)) }
+                })
             }
         }
         if (user.has("admin.database")) {

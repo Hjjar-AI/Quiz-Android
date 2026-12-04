@@ -2,13 +2,15 @@ package com.mukhtabir.android.ui.questions
 
 import com.mukhtabir.android.util.QuestionContentLimits
 import com.mukhtabir.android.util.contentLength
-
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,6 +31,7 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.platform.LocalDensity
 import com.mukhtabir.android.R
 import com.mukhtabir.android.data.remote.CategoryService
 import com.mukhtabir.android.data.remote.ClinicalCaseContextDto
@@ -59,6 +62,9 @@ import com.mukhtabir.android.ui.components.MarkdownField
 import com.mukhtabir.android.ui.components.MarkdownText
 import com.mukhtabir.android.ui.components.QuestionDraftPreview
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppActionPanel
+import com.mukhtabir.android.ui.components.AppActionPanelStyle
+import com.mukhtabir.android.ui.components.AppRecoveryPanel
 import com.mukhtabir.android.ui.theme.AppTheme
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -135,133 +141,148 @@ fun QuestionEditorRoute(
             }
     }
     val fieldError: (Boolean) -> String? = { invalid -> validationMessage.takeIf { invalid } }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(AppLayoutTokens.pageInsets),
-        verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
-        AppPageHeading(stringResource(if (questionId == null) R.string.create_question else R.string.edit_question))
-        AppTextButton(leave, enabled = !s.loading) { Text(stringResource(R.string.cancel)) }
-        if (s.loading) AppLoadingIndicator()
-        if (s.conflict) {
-            AppStatus(stringResource(R.string.question_conflict_message), kind = AppStatusKind.WARNING)
-            s.latest?.let { latest ->
-                Text(stringResource(R.string.server_question_version, latest.version), style = MaterialTheme.typography.titleMedium)
-                QuestionDraftPreview(latest.question, latest.choices, latest.correctAnswer, latest.explanation.orEmpty(), latest.case)
-                Text(stringResource(R.string.question_metadata_comparison,
-                    latest.tags.joinToString(" · "), latest.difficulty,
-                    s.categories.firstOrNull { it.id == latest.category }?.name ?: latest.category?.toString().orEmpty()))
-                QuestionExtendedPreview(latest)
-                AppSectionHeading(stringResource(R.string.your_question_draft))
-                QuestionDraftPreview(s.text, s.choices.map { it.text }, s.choices.indexOfFirst { it.id == s.correctChoiceId } + 1, s.explanation,
+    val saveAction: @Composable () -> Unit = {
+        AppActionPanel(AppActionPanelStyle.ELEVATED) {
+            AppButton(vm::save, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.save)) }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets)) {
+        val density = LocalDensity.current
+        val pinSave = maxHeight >= AppLayoutTokens.sessionPinnedMinHeight * density.fontScale.coerceAtLeast(1f) &&
+            WindowInsets.ime.getBottom(density) == 0
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
+                AppPageHeading(stringResource(if (questionId == null) R.string.create_question else R.string.edit_question))
+                AppTextButton(leave, enabled = !s.loading) { Text(stringResource(R.string.cancel)) }
+                if (s.loading) AppLoadingIndicator()
+                if (s.conflict) {
+                    AppStatus(stringResource(R.string.question_conflict_message), kind = AppStatusKind.WARNING)
+                    s.latest?.let { latest ->
+                        Text(stringResource(R.string.server_question_version, latest.version), style = MaterialTheme.typography.titleMedium)
+                        QuestionDraftPreview(latest.question, latest.choices, latest.correctAnswer, latest.explanation.orEmpty(), latest.case)
+                        Text(stringResource(R.string.question_metadata_comparison,
+                            latest.tags.joinToString(" · "), latest.difficulty,
+                            s.categories.firstOrNull { it.id == latest.category }?.name ?: latest.category?.toString().orEmpty()))
+                        QuestionExtendedPreview(latest)
+                        AppSectionHeading(stringResource(R.string.your_question_draft))
+                        QuestionDraftPreview(s.text, s.choices.map { it.text }, s.choices.indexOfFirst { it.id == s.correctChoiceId } + 1, s.explanation,
+                            ClinicalCaseContextDto(key = s.caseKey, stem = s.caseStem))
+                        Text(stringResource(R.string.question_metadata_comparison, s.tags.joinToString(" · "), s.difficulty,
+                            s.categories.firstOrNull { it.id == s.category }?.name ?: s.category?.toString().orEmpty()))
+                        QuestionExtendedPreview(QuestionDto(id=0,question=s.text,choices=s.choices.map { it.text },
+                            source=s.source,sourceDocument=s.sourceDocument,sourcePage=s.sourcePage.toIntOrNull(),
+                            knowledgeObject=s.knowledgeObject,knowledgeObjectTitle=s.knowledgeTitle,
+                            knowledgeObjectObjective=s.knowledgeObjective,
+                            case=ClinicalCaseContextDto(key=s.caseKey,stem=s.caseStem),caseOrder=s.caseOrder.toIntOrNull(),
+                            translations=translationPayload(s.translations,s.choices)))
+                        Text(stringResource(R.string.question_conflict_resolution))
+                        AppOutlinedButton({ vm.resolveConflict(false) }, enabled = !s.loading) { Text(stringResource(R.string.use_server_question)) }
+                        AppOutlinedButton({ vm.resolveConflict(true) }, enabled = !s.loading) { Text(stringResource(R.string.keep_question_draft)) }
+                    } ?: AppOutlinedButton(vm::fetchLatest, enabled = !s.loading) { Text(stringResource(R.string.retry)) }
+                }
+                storageError?.let {
+                    AppRecoveryPanel(message = stringResource(R.string.author_storage_failed), throwable = it)
+                }
+                if (s.needsReview) {
+                    AppStatus(stringResource(R.string.author_write_unknown), kind = AppStatusKind.WARNING)
+                    AppOutlinedButton(vm::reviewWrite, enabled = !s.loading) { Text(stringResource(R.string.refresh)) }
+                    if (s.receiptMissing) AppOutlinedButton(vm::retryCreateReceipt, enabled = !s.loading) { Text(stringResource(R.string.retry_same_request)) }
+                    s.reviewRows.forEach { row ->
+                        QuestionDraftPreview(row.question, row.choices, row.correctAnswer ?: 0, row.explanation.orEmpty(), row.case)
+                        AppOutlinedButton({ vm.useExisting(row.id) }, enabled = !s.loading) { Text(stringResource(R.string.author_use_existing)) }
+                    }
+                    if (s.reviewReady && questionId == null) AppOutlinedButton(vm::acknowledgeWrite, enabled = !s.loading) { Text(stringResource(R.string.tools_reviewed)) }
+                }
+                RevisedDateControl(s.revisedDate, enabled = s.loaded && !s.loading && !s.accessDenied && !s.conflict && !s.needsReview) { vm.field("revisedDate", it) }
+                AppFilterChip(selected = preview, onClick = { preview = !preview }, enabled = s.loaded && !s.loading,
+                    label = { Text(stringResource(R.string.question_markdown_preview)) })
+                if (preview) QuestionDraftPreview(s.text, s.choices.map { it.text },
+                    s.choices.indexOfFirst { it.id == s.correctChoiceId } + 1, s.explanation,
                     ClinicalCaseContextDto(key = s.caseKey, stem = s.caseStem))
-                Text(stringResource(R.string.question_metadata_comparison, s.tags.joinToString(" · "), s.difficulty,
-                    s.categories.firstOrNull { it.id == s.category }?.name ?: s.category?.toString().orEmpty()))
-                QuestionExtendedPreview(QuestionDto(id=0,question=s.text,choices=s.choices.map { it.text },
-                    source=s.source,sourceDocument=s.sourceDocument,sourcePage=s.sourcePage.toIntOrNull(),
-                    knowledgeObject=s.knowledgeObject,knowledgeObjectTitle=s.knowledgeTitle,
-                    knowledgeObjectObjective=s.knowledgeObjective,
-                    case=ClinicalCaseContextDto(key=s.caseKey,stem=s.caseStem),caseOrder=s.caseOrder.toIntOrNull(),
-                    translations=translationPayload(s.translations,s.choices)))
-                Text(stringResource(R.string.question_conflict_resolution))
-                AppOutlinedButton({ vm.resolveConflict(false) }, enabled = !s.loading) { Text(stringResource(R.string.use_server_question)) }
-                AppOutlinedButton({ vm.resolveConflict(true) }, enabled = !s.loading) { Text(stringResource(R.string.keep_question_draft)) }
-            } ?: AppOutlinedButton(vm::fetchLatest, enabled = !s.loading) { Text(stringResource(R.string.retry)) }
-        }
-        storageError?.let { Text(stringResource(R.string.author_storage_failed)); ErrorState(throwable = it) }
-        if (s.needsReview) {
-            Text(stringResource(R.string.author_write_unknown))
-            AppOutlinedButton(vm::reviewWrite, enabled = !s.loading) { Text(stringResource(R.string.refresh)) }
-            if (s.receiptMissing) AppOutlinedButton(vm::retryCreateReceipt, enabled = !s.loading) { Text(stringResource(R.string.retry_same_request)) }
-            s.reviewRows.forEach { row ->
-                QuestionDraftPreview(row.question, row.choices, row.correctAnswer ?: 0, row.explanation.orEmpty(), row.case)
-                AppOutlinedButton({ vm.useExisting(row.id) }, enabled = !s.loading) { Text(stringResource(R.string.author_use_existing)) }
-            }
-            if (s.reviewReady && questionId == null) AppOutlinedButton(vm::acknowledgeWrite, enabled = !s.loading) { Text(stringResource(R.string.tools_reviewed)) }
-        }
-        RevisedDateControl(s.revisedDate, enabled = s.loaded && !s.loading && !s.accessDenied && !s.conflict && !s.needsReview) { vm.field("revisedDate", it) }
-        AppFilterChip(selected = preview, onClick = { preview = !preview }, enabled = s.loaded && !s.loading,
-            label = { Text(stringResource(R.string.question_markdown_preview)) })
-        if (preview) QuestionDraftPreview(s.text, s.choices.map { it.text },
-            s.choices.indexOfFirst { it.id == s.correctChoiceId } + 1, s.explanation,
-            ClinicalCaseContextDto(key = s.caseKey, stem = s.caseStem))
-        validationMessage?.let { message ->
-            AppStatus(message,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        }
-        s.error?.let {
-            ErrorState(throwable=it,onRetry=if(!s.loaded && !s.loading) vm::load else null)
-        }
-        AppSection(stringResource(R.string.section_question_content), initiallyExpanded = true, revealRequest = s.validationAttempt, revealError = s.validationError in setOf(QuestionEditorValidationError.INVALID_FORM, QuestionEditorValidationError.TOO_MANY_CHOICES, QuestionEditorValidationError.TEXT_TOO_LONG, QuestionEditorValidationError.CHOICE_TOO_LONG, QuestionEditorValidationError.DUPLICATE_CHOICES)) {
-            MarkdownField(s.text, { vm.field("text", it) }, enabled = enabled,
-                label = stringResource(R.string.question_text), error = fieldError(s.text.isBlank() || s.text.contentLength() > QuestionContentLimits.QUESTION), minLines = 3, modifier = Modifier.fillMaxWidth())
-            Text(stringResource(R.string.maximum_choices, com.mukhtabir.android.util.formatNumber(s.maxChoices)))
-            s.choices.forEachIndexed { index, choice ->
-                key(choice.id) {
-                    AuthoringChoiceEditor(index + 1, choice.text, s.correctChoiceId == choice.id, enabled,
-                        onTextChange = { vm.choice(choice.id, it) }, onSelectCorrect = { vm.selectCorrect(choice.id) },
-                        onMoveUp = { vm.moveChoice(choice.id, -1) }, onMoveDown = { vm.moveChoice(choice.id, 1) },
-                        onRemove = { vm.removeChoice(choice.id) }, canMoveUp = index > 0,
-                        canMoveDown = index < s.choices.lastIndex, canRemove = s.choices.size > 2,
-                        error = fieldError(choice.text.isBlank() || choice.text.contentLength() > QuestionContentLimits.CHOICE || s.choices.count { it.text.trim().equals(choice.text.trim(), ignoreCase = true) } > 1),
-                        correctModifier = Modifier.semantics { if (validationMessage != null && s.correctChoiceId == null) error(validationMessage) })
+                validationMessage?.let { message ->
+                    AppStatus(message,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 }
-            }
-            AppOutlinedButton(vm::addChoice, enabled = enabled && s.choices.size < s.maxChoices) { Text(stringResource(R.string.add_choice)) }
-        }
-        AppSection(stringResource(R.string.explanation), initiallyExpanded = true, revealRequest = s.validationAttempt, revealError = validationMessage != null && s.explanation.contentLength() > QuestionContentLimits.EXPLANATION) {
-            MarkdownField(s.explanation, { vm.field("explanation", it) }, enabled = enabled,
-                label = stringResource(R.string.explanation), error = fieldError(s.explanation.contentLength() > QuestionContentLimits.EXPLANATION), minLines = 2, modifier = Modifier.fillMaxWidth())
-        }
-        AppSection(stringResource(R.string.section_reference), revealRequest = s.validationAttempt, revealError = s.validationError in setOf(QuestionEditorValidationError.INVALID_SOURCE_PAGE, QuestionEditorValidationError.SOURCE_TOO_LONG)) {
-            AppTextField(s.source,{vm.field("source",it)},enabled=enabled,
-                label={Text(stringResource(R.string.question_source))},isError=fieldError(s.source.length > 200)!=null, supportingText=fieldError(s.source.length > 200)?.let { message -> { Text(message) } },modifier=Modifier.fillMaxWidth())
-            AppTextField(s.sourceDocument,{vm.field("sourceDocument",it)},enabled=enabled,
-                label={Text(stringResource(R.string.editor_source_document))},isError=fieldError(s.sourceDocument.length > 500)!=null, supportingText=fieldError(s.sourceDocument.length > 500)?.let { message -> { Text(message) } },modifier=Modifier.fillMaxWidth())
-            AppTextField(s.sourcePage,{vm.field("sourcePage",it)},enabled=enabled,
-                label={Text(stringResource(R.string.editor_source_page))},isError=fieldError(s.validationError == QuestionEditorValidationError.INVALID_SOURCE_PAGE)!=null, supportingText=fieldError(s.validationError == QuestionEditorValidationError.INVALID_SOURCE_PAGE)?.let { message -> { Text(message) } },modifier=Modifier.fillMaxWidth())
-        }
-        AppSection(stringResource(R.string.section_associations), revealRequest = s.validationAttempt, revealError = s.validationError == QuestionEditorValidationError.INVALID_ASSOCIATION) {
-            Text(stringResource(R.string.editor_image_after_save))
-            QuestionAssociationFields(s,vm,enabled)
-        }
-        AppSection(stringResource(R.string.editor_translations), revealRequest = s.validationAttempt, revealError = s.validationError in setOf(QuestionEditorValidationError.INVALID_LOCALE, QuestionEditorValidationError.TRANSLATION_REQUIRED, QuestionEditorValidationError.TRANSLATION_CHOICES) || (validationMessage != null && s.translations.values.any { it.question.contentLength() > QuestionContentLimits.QUESTION || it.explanation.contentLength() > QuestionContentLimits.EXPLANATION || it.choices.values.any { text -> text.contentLength() > QuestionContentLimits.CHOICE } })) {
-            Text(stringResource(R.string.editor_translation_hint))
-            AppTextField(localeInput,{localeInput=it},enabled=enabled,
-                label={Text(stringResource(R.string.editor_translation_locale))},isError=s.validationError==QuestionEditorValidationError.INVALID_LOCALE, supportingText=fieldError(s.validationError==QuestionEditorValidationError.INVALID_LOCALE)?.let { message -> { Text(message) } },modifier=Modifier.fillMaxWidth(),singleLine=true)
-            AppOutlinedButton({vm.addTranslation(localeInput)},enabled=enabled && localeInput.isNotBlank()) { Text(stringResource(R.string.editor_translation_add)) }
-            s.translations.forEach { (locale,translation) ->
-                key(locale) {
-                    Text(locale,style=MaterialTheme.typography.titleMedium)
-                    MarkdownField(translation.question,{vm.translationField(locale,"question",it)},enabled=enabled,
-                        label=stringResource(R.string.question_text),error=fieldError((s.validationError==QuestionEditorValidationError.TRANSLATION_REQUIRED && translation.question.isBlank()) || translation.question.contentLength() > QuestionContentLimits.QUESTION),minLines=2,modifier=Modifier.fillMaxWidth())
-                    s.choices.forEachIndexed { index,choice ->
-                        MarkdownField(translation.choices[choice.id].orEmpty(),{vm.translationChoice(locale,choice.id,it)},enabled=enabled,
-                            label=stringResource(R.string.choice_number, com.mukhtabir.android.util.formatNumber(index+1)),error=fieldError((s.validationError==QuestionEditorValidationError.TRANSLATION_CHOICES && translation.choices[choice.id].isNullOrBlank()) || translation.choices[choice.id].orEmpty().contentLength() > QuestionContentLimits.CHOICE),modifier=Modifier.fillMaxWidth())
+                s.error?.let {
+                    ErrorState(throwable=it,onRetry=if(!s.loaded && !s.loading) vm::load else null)
+                }
+                AppSection(stringResource(R.string.section_question_content), initiallyExpanded = true, revealRequest = s.validationAttempt, revealError = s.validationError in setOf(QuestionEditorValidationError.INVALID_FORM, QuestionEditorValidationError.TOO_MANY_CHOICES, QuestionEditorValidationError.TEXT_TOO_LONG, QuestionEditorValidationError.CHOICE_TOO_LONG, QuestionEditorValidationError.DUPLICATE_CHOICES)) {
+                    MarkdownField(s.text, { vm.field("text", it) }, enabled = enabled,
+                        label = stringResource(R.string.question_text), error = fieldError(s.text.isBlank() || s.text.contentLength() > QuestionContentLimits.QUESTION), minLines = 3, modifier = Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.maximum_choices, com.mukhtabir.android.util.formatNumber(s.maxChoices)))
+                    s.choices.forEachIndexed { index, choice ->
+                        key(choice.id) {
+                            AuthoringChoiceEditor(index + 1, choice.text, s.correctChoiceId == choice.id, enabled,
+                                onTextChange = { vm.choice(choice.id, it) }, onSelectCorrect = { vm.selectCorrect(choice.id) },
+                                onMoveUp = { vm.moveChoice(choice.id, -1) }, onMoveDown = { vm.moveChoice(choice.id, 1) },
+                                onRemove = { vm.removeChoice(choice.id) }, canMoveUp = index > 0,
+                                canMoveDown = index < s.choices.lastIndex, canRemove = s.choices.size > 2,
+                                error = fieldError(choice.text.isBlank() || choice.text.contentLength() > QuestionContentLimits.CHOICE || s.choices.count { it.text.trim().equals(choice.text.trim(), ignoreCase = true) } > 1),
+                                correctModifier = Modifier.semantics { if (validationMessage != null && s.correctChoiceId == null) error(validationMessage) })
+                        }
                     }
-                    if(translation.extraChoices.isNotEmpty()) {
-                        AppStatus(stringResource(R.string.editor_translation_extra))
-                        translation.extraChoices.forEach { MarkdownText(it) }
-                        AppOutlinedButton({alignTranslation=locale},enabled=enabled) { Text(stringResource(R.string.editor_translation_align)) }
+                    AppOutlinedButton(vm::addChoice, enabled = enabled && s.choices.size < s.maxChoices) { Text(stringResource(R.string.add_choice)) }
+                }
+                AppSection(stringResource(R.string.explanation), initiallyExpanded = true, revealRequest = s.validationAttempt, revealError = validationMessage != null && s.explanation.contentLength() > QuestionContentLimits.EXPLANATION) {
+                    MarkdownField(s.explanation, { vm.field("explanation", it) }, enabled = enabled,
+                        label = stringResource(R.string.explanation), error = fieldError(s.explanation.contentLength() > QuestionContentLimits.EXPLANATION), minLines = 2, modifier = Modifier.fillMaxWidth())
+                }
+                AppSection(stringResource(R.string.section_reference), revealRequest = s.validationAttempt, revealError = s.validationError in setOf(QuestionEditorValidationError.INVALID_SOURCE_PAGE, QuestionEditorValidationError.SOURCE_TOO_LONG)) {
+                    AppTextField(s.source,{vm.field("source",it)},enabled=enabled,
+                        label={Text(stringResource(R.string.question_source))},isError=fieldError(s.source.length > 200)!=null, supportingText=fieldError(s.source.length > 200)?.let { message -> { Text(message) } },modifier=Modifier.fillMaxWidth())
+                    AppTextField(s.sourceDocument,{vm.field("sourceDocument",it)},enabled=enabled,
+                        label={Text(stringResource(R.string.editor_source_document))},isError=fieldError(s.sourceDocument.length > 500)!=null, supportingText=fieldError(s.sourceDocument.length > 500)?.let { message -> { Text(message) } },modifier=Modifier.fillMaxWidth())
+                    AppTextField(s.sourcePage,{vm.field("sourcePage",it)},enabled=enabled,
+                        label={Text(stringResource(R.string.editor_source_page))},isError=fieldError(s.validationError == QuestionEditorValidationError.INVALID_SOURCE_PAGE)!=null, supportingText=fieldError(s.validationError == QuestionEditorValidationError.INVALID_SOURCE_PAGE)?.let { message -> { Text(message) } },modifier=Modifier.fillMaxWidth())
+                }
+                AppSection(stringResource(R.string.section_associations), revealRequest = s.validationAttempt, revealError = s.validationError == QuestionEditorValidationError.INVALID_ASSOCIATION) {
+                    Text(stringResource(R.string.editor_image_after_save))
+                    QuestionAssociationFields(s,vm,enabled)
+                }
+                AppSection(stringResource(R.string.editor_translations), revealRequest = s.validationAttempt, revealError = s.validationError in setOf(QuestionEditorValidationError.INVALID_LOCALE, QuestionEditorValidationError.TRANSLATION_REQUIRED, QuestionEditorValidationError.TRANSLATION_CHOICES) || (validationMessage != null && s.translations.values.any { it.question.contentLength() > QuestionContentLimits.QUESTION || it.explanation.contentLength() > QuestionContentLimits.EXPLANATION || it.choices.values.any { text -> text.contentLength() > QuestionContentLimits.CHOICE } })) {
+                    Text(stringResource(R.string.editor_translation_hint))
+                    AppTextField(localeInput,{localeInput=it},enabled=enabled,
+                        label={Text(stringResource(R.string.editor_translation_locale))},isError=s.validationError==QuestionEditorValidationError.INVALID_LOCALE, supportingText=fieldError(s.validationError==QuestionEditorValidationError.INVALID_LOCALE)?.let { message -> { Text(message) } },modifier=Modifier.fillMaxWidth(),singleLine=true)
+                    AppOutlinedButton({vm.addTranslation(localeInput)},enabled=enabled && localeInput.isNotBlank()) { Text(stringResource(R.string.editor_translation_add)) }
+                    s.translations.forEach { (locale,translation) ->
+                        key(locale) {
+                            Text(locale,style=MaterialTheme.typography.titleMedium)
+                            MarkdownField(translation.question,{vm.translationField(locale,"question",it)},enabled=enabled,
+                                label=stringResource(R.string.question_text),error=fieldError((s.validationError==QuestionEditorValidationError.TRANSLATION_REQUIRED && translation.question.isBlank()) || translation.question.contentLength() > QuestionContentLimits.QUESTION),minLines=2,modifier=Modifier.fillMaxWidth())
+                            s.choices.forEachIndexed { index,choice ->
+                                MarkdownField(translation.choices[choice.id].orEmpty(),{vm.translationChoice(locale,choice.id,it)},enabled=enabled,
+                                    label=stringResource(R.string.choice_number, com.mukhtabir.android.util.formatNumber(index+1)),error=fieldError((s.validationError==QuestionEditorValidationError.TRANSLATION_CHOICES && translation.choices[choice.id].isNullOrBlank()) || translation.choices[choice.id].orEmpty().contentLength() > QuestionContentLimits.CHOICE),modifier=Modifier.fillMaxWidth())
+                            }
+                            if(translation.extraChoices.isNotEmpty()) {
+                                AppStatus(stringResource(R.string.editor_translation_extra))
+                                translation.extraChoices.forEach { MarkdownText(it) }
+                                AppOutlinedButton({alignTranslation=locale},enabled=enabled) { Text(stringResource(R.string.editor_translation_align)) }
+                            }
+                            MarkdownField(translation.explanation,{vm.translationField(locale,"explanation",it)},enabled=enabled,
+                                label=stringResource(R.string.explanation),error=fieldError(translation.explanation.contentLength() > QuestionContentLimits.EXPLANATION),minLines=2,modifier=Modifier.fillMaxWidth())
+                            if(preview) QuestionDraftPreview(translation.question,translatedChoices(translation,s.choices),
+                                s.choices.indexOfFirst { it.id==s.correctChoiceId }+1,translation.explanation,
+                                ClinicalCaseContextDto(key = s.caseKey, stem = s.caseStem))
+                            AppDangerOutlinedButton({removeTranslation=locale},enabled=enabled) { Text(stringResource(R.string.editor_translation_remove)) }
+                        }
                     }
-                    MarkdownField(translation.explanation,{vm.translationField(locale,"explanation",it)},enabled=enabled,
-                        label=stringResource(R.string.explanation),error=fieldError(translation.explanation.contentLength() > QuestionContentLimits.EXPLANATION),minLines=2,modifier=Modifier.fillMaxWidth())
-                    if(preview) QuestionDraftPreview(translation.question,translatedChoices(translation,s.choices),
-                        s.choices.indexOfFirst { it.id==s.correctChoiceId }+1,translation.explanation,
-                        ClinicalCaseContextDto(key = s.caseKey, stem = s.caseStem))
-                    AppDangerOutlinedButton({removeTranslation=locale},enabled=enabled) { Text(stringResource(R.string.editor_translation_remove)) }
                 }
-            }
-        }
-        AppSection(stringResource(R.string.section_organization), revealRequest = s.validationAttempt, revealError = s.validationError==QuestionEditorValidationError.INVALID_FORM && s.difficulty !in listOf("easy", "medium", "hard")) {
-            QuestionTagFields(s,vm,enabled)
-            Text(stringResource(R.string.difficulty))
-            AppActionRow() {
-                listOf("easy" to R.string.difficulty_easy, "medium" to R.string.difficulty_medium, "hard" to R.string.difficulty_hard).forEach { (value, label) ->
-                    AppFilterChip(selected = s.difficulty == value, onClick = { vm.field("difficulty", value) },
-                        enabled = enabled, label = { Text(stringResource(label)) })
+                AppSection(stringResource(R.string.section_organization), revealRequest = s.validationAttempt, revealError = s.validationError==QuestionEditorValidationError.INVALID_FORM && s.difficulty !in listOf("easy", "medium", "hard")) {
+                    QuestionTagFields(s,vm,enabled)
+                    Text(stringResource(R.string.difficulty))
+                    AppActionRow() {
+                        listOf("easy" to R.string.difficulty_easy, "medium" to R.string.difficulty_medium, "hard" to R.string.difficulty_hard).forEach { (value, label) ->
+                            AppFilterChip(selected = s.difficulty == value, onClick = { vm.field("difficulty", value) },
+                                enabled = enabled, label = { Text(stringResource(label)) })
+                        }
+                    }
+                    AppCategoryField(s.categories, s.category, vm::category, enabled = enabled)
                 }
+                if (!pinSave) saveAction()
             }
-            AppCategoryField(s.categories, s.category, vm::category, enabled = enabled)
+            if (pinSave) saveAction()
         }
-        AppButton(vm::save, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.save)) }
     }
 }
 

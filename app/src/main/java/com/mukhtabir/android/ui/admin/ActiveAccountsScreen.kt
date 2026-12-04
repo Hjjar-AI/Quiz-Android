@@ -32,6 +32,8 @@ import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.AppStatus
+import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.theme.AppTheme
 import java.text.DateFormat
 import java.util.Date
@@ -89,7 +91,7 @@ fun ActiveAccountsRoute(service: AdminService,userId: Long,canView: Boolean,canM
         if(s.loading) item { AppLoadingIndicator() }
         s.error?.let { failure -> item {
             ErrorState(throwable=failure,onRetry=if(!s.loading) vm::refresh else null)
-            if(s.loaded) Text(stringResource(R.string.active_accounts_stale))
+            if (s.loaded) AppStatus(stringResource(R.string.active_accounts_stale), kind = AppStatusKind.WARNING)
         } }
         if(s.loaded && !s.loading && s.error==null && s.items.isEmpty()) item { EmptyState(stringResource(R.string.active_accounts_empty)) }
         items(s.items,key={it.id}) { row ->

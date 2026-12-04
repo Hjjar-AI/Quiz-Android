@@ -49,6 +49,7 @@ import com.mukhtabir.android.ui.components.AppStatus
 import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.AppTextField
 import com.mukhtabir.android.ui.components.appLanguageLabel
+import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.theme.AppTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -170,35 +171,38 @@ fun ServerSetupScreen(settings: ServerSettings, initialUrl: String, onSaved: (Bo
             Text(stringResource(R.string.server_saved_files_hint))
             (1..3).forEach { slot ->
                 val saved = savedFiles.firstOrNull { it.slot == slot }
-                Column(verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-                    Text(stringResource(R.string.server_saved_file_number, com.mukhtabir.android.util.formatNumber(slot)))
-                    if (saved != null) {
-                        if (settings.activeImportedSlot() == slot) {
-                            Text(stringResource(R.string.server_saved_file_current))
-                        }
-                        if (usingFile && selectedSlot == slot) {
-                            Text(stringResource(R.string.server_saved_file_selected))
+                AppCard(Modifier.fillMaxWidth()) {
+                    AppCardBody(dense = true) {
+                        AppSectionHeading(stringResource(R.string.server_saved_file_number,
+                            com.mukhtabir.android.util.formatNumber(slot)))
+                        if (saved != null) {
+                            if (settings.activeImportedSlot() == slot) {
+                                AppStatus(stringResource(R.string.server_saved_file_current), kind = AppStatusKind.INFO)
+                            }
+                            if (usingFile && selectedSlot == slot) {
+                                AppStatus(stringResource(R.string.server_saved_file_selected), kind = AppStatusKind.SUCCESS)
+                            }
+                            AppOutlinedButton({
+                                if (!busy) {
+                                    fileUrl = saved.address
+                                    selectedSlot = slot
+                                    usingFile = true
+                                    input = ""
+                                    sameServer = false
+                                    pendingUrl = null
+                                    error = null
+                                }
+                            }, enabled = !busy) { Text(stringResource(R.string.server_use_saved_file, com.mukhtabir.android.util.formatNumber(slot))) }
                         }
                         AppOutlinedButton({
                             if (!busy) {
-                                fileUrl = saved.address
-                                selectedSlot = slot
-                                usingFile = true
-                                input = ""
-                                sameServer = false
-                                pendingUrl = null
-                                error = null
+                                uploadSlot = slot
+                                try { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+                                catch (_: Exception) { uploadSlot = null; error = R.string.server_file_invalid }
                             }
-                        }, enabled = !busy) { Text(stringResource(R.string.server_use_saved_file, com.mukhtabir.android.util.formatNumber(slot))) }
-                    }
-                    AppOutlinedButton({
-                        if (!busy) {
-                            uploadSlot = slot
-                            try { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
-                            catch (_: Exception) { uploadSlot = null; error = R.string.server_file_invalid }
+                        }, enabled = !busy) {
+                            Text(stringResource(if (saved == null) R.string.server_add_file_slot else R.string.server_replace_file_slot, com.mukhtabir.android.util.formatNumber(slot)))
                         }
-                    }, enabled = !busy) {
-                        Text(stringResource(if (saved == null) R.string.server_add_file_slot else R.string.server_replace_file_slot, com.mukhtabir.android.util.formatNumber(slot)))
                     }
                 }
             }
