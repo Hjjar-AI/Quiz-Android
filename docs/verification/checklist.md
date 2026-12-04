@@ -33,6 +33,12 @@ Checked production Kotlin syntax, resource references, bilingual demo keys, sour
 
 The Android JVM tests now follow module ownership. Seven existing classes moved to the shared module, main-app integration tests still exercise the production routes and storage, and six standalone demo cases cover isolation, persistence and simulated recovery. Workflow 03 collects separate reports for `app`, `shared`, and `demo` on the `jvm` and `all` selections. Test compilation and execution are pending on GitHub.
 
+## 2026-12-04 Android workflow enhancements
+
+Workflow 07 now builds main/demo once, verifies current-run APK receipts and requires terminal capture and cleanup evidence across selected APIs. It includes API 23 and checks rendered demo heading growth after font-scale relaunch. Workflow 08 adds API 23 startup from the inspected release APK. Workflows 10/11 verify published Release state, source and asset digests after creation. Workflow 03 separates debug compilation, release compilation and JVM reports.
+
+The local policy and repository checks, Python/YAML/shell parsing and whitespace checks passed. Offline probes accepted matching APK receipts and rejected changed APKs, incomplete captures and mismatched Release digests. Mocked read-back covered a tagless draft and a tagged prerelease. Hosted workflows, Gradle, suites, emulators and actual publication were not run. [Remaining hosted and publication checks](../workPlan.md).
+
 ## 2026-11-24 standalone demo and hosted workflows
 
 The user built the demo debug APK locally. APK metadata reports `com.mukhtabir.android.demo`, version `0.1.14.20261023` (code 15). The Desktop copy matches the build output byte for byte. The shared Gradle export now includes demo APKs under `Mukhtabir/demo/<variant>/`; the new task wiring still needs a build to verify.

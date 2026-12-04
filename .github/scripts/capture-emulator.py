@@ -1,20 +1,21 @@
 """Capture startup/demo on an owned hosted AVD; no instrumentation suite invocation."""
 
-import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import tempfile
 import time
 import xml.etree.ElementTree as ET
 
+from emulator_evidence import BUNDLE, PACKAGES, RECEIPT, origin, read_receipt, sha256
+
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / 'ci-output/emulator'
 SERIAL = 'emulator-5554'
-MAIN_PACKAGE = 'com.mukhtabir.android'
-DEMO_PACKAGE = 'com.mukhtabir.android.demo'
+HIERARCHY_FILE = '/sdcard/mukhtabir-ci-window.xml'
 
 
 def adb(*arguments, check=True, timeout=30):
@@ -26,22 +27,38 @@ def owned_device():
     if (os.environ.get('GITHUB_ACTIONS') != 'true'
             or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted'):
         raise RuntimeError('Refusing a local or non-hosted device')
+    api = adb('shell', 'getprop', 'ro.build.version.sdk').stdout.decode().strip()
+    avd = adb('emu', 'avd', 'name').stdout.decode().splitlines()
     if (adb('shell', 'getprop', 'ro.kernel.qemu').stdout.strip() != b'1'
-            or adb('shell', 'am', 'get-current-user').stdout.strip() != b'0'
-            or adb('shell', 'getprop', 'ro.build.version.sdk').stdout.decode().strip() != os.environ['CI_EXPECTED_API']
-            or adb('emu', 'avd', 'name').stdout.decode().splitlines()[0].strip() != os.environ['CI_AVD_NAME']):
+            or api != os.environ['CI_EXPECTED_API']
+            or not avd or avd[0].strip() != os.environ['CI_AVD_NAME']):
         raise RuntimeError('Owned AVD identity mismatch')
+    if api == '23':
+        # Android 6 has no am get-current-user. Require user 0 as the sole
+        # registered and running user. splitlines handles legacy shell CRLF.
+        output = adb('shell', 'pm', 'list', 'users').stdout.decode()
+        lines = [line.strip() for line in output.splitlines() if line.strip()]
+        if (len(lines) != 2 or lines[0] != 'Users:'
+                or not re.fullmatch(r'UserInfo\{0:[^\r\n]*\}\s+running', lines[1])):
+            raise RuntimeError('Android 6 requires user 0 as the sole registered running user')
+    elif adb('shell', 'am', 'get-current-user').stdout.strip() != b'0':
+        raise RuntimeError('Owned AVD must be running user 0')
 
 
 def identity(package):
     details = adb('shell', 'dumpsys', 'package', package).stdout.decode()
     values = {}
-    for key in ('userId', 'codePath', 'firstInstallTime', 'lastUpdateTime'):
-        matches = set(re.findall(r'^\s*' + key + r'=([^\r\n]+)', details, re.M))
+    # The UID field is named appId on newer Android builds. User 0 was already verified.
+    fields = {'userId': r'(?:userId|appId)', 'codePath': 'codePath',
+              'firstInstallTime': 'firstInstallTime', 'lastUpdateTime': 'lastUpdateTime'}
+    for key, expression in fields.items():
+        matches = {value.strip() for value in re.findall(
+            r'^[ \t]*' + expression + r'=([^\r\n]+)', details, re.M)}
         if len(matches) != 1:
-            raise RuntimeError('Missing/ambiguous installed package identity')
-        values[key] = matches.pop().strip()
-    if not values['userId'].isdigit() or int(values['userId']) < 10000 or not values['codePath'].startswith('/data/app/'):
+            raise RuntimeError(f'Missing or ambiguous installed package identity: {key}')
+        values[key] = matches.pop()
+    if (not values['userId'].isdigit() or not 10000 <= int(values['userId']) < 100000
+            or not values['codePath'].startswith('/data/app/')):
         raise RuntimeError('Unexpected installed identity')
     return values
 
@@ -53,10 +70,19 @@ def screenshot(output, name):
     (output / f'{name}.png').write_bytes(data)
 
 
+def remove_remote_file(path):
+    # Legacy adb shell does not reliably propagate the command's exit status.
+    quoted = shlex.quote(path)
+    result = adb('shell', f'rm -f {quoted} && [ ! -e {quoted} ] && echo absent')
+    if result.stdout.strip() != b'absent':
+        raise RuntimeError('Owned capture file removal unconfirmed')
+
+
 def hierarchy():
-    # A fresh, owned AVD contains no account/server configuration or credentials.
-    adb('shell', 'uiautomator', 'dump', '/sdcard/mukhtabir-ci-window.xml')
-    raw = adb('exec-out', 'cat', '/sdcard/mukhtabir-ci-window.xml').stdout
+    # Remove stale output before reading a new hierarchy from the owned AVD.
+    remove_remote_file(HIERARCHY_FILE)
+    adb('shell', 'uiautomator', 'dump', HIERARCHY_FILE)
+    raw = adb('exec-out', 'cat', HIERARCHY_FILE).stdout
     return raw, ET.fromstring(raw)
 
 
@@ -70,47 +96,189 @@ def labels(key, source='shared'):
     return found
 
 
-def wait_for(package, label_values):
+def wait_for(package, label_values, node_class=None):
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
-        raw, tree = hierarchy()
+        try:
+            raw, tree = hierarchy()
+        except (ET.ParseError, subprocess.CalledProcessError):
+            # The accessibility hierarchy can be unavailable while an activity starts.
+            time.sleep(1)
+            continue
         for node in tree.iter('node'):
             text = node.get('text', '')
-            if node.get('package') == package and text in label_values:
+            if (node.get('package') == package and text in label_values
+                    and (node_class is None or node.get('class') == node_class)):
                 return raw, node
         time.sleep(1)
     raise RuntimeError('Expected startup/demo content not observed; no pass claimed')
 
 
+def text_bounds(node):
+    match = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.get('bounds', ''))
+    if match is None:
+        raise RuntimeError('Text node has no usable bounds')
+    left, top, right, bottom = map(int, match.groups())
+    if right <= left or bottom <= top:
+        raise RuntimeError('Text node has empty bounds')
+    return left, top, right, bottom
+
+
+def tap_node(node):
+    left, top, right, bottom = text_bounds(node)
+    adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
+
+
+def select_android6_font(scale):
+    settings = 'com.android.settings'
+    adb('shell', 'am', 'start', '-W', '-a', 'android.settings.DISPLAY_SETTINGS')
+    _, row = wait_for(settings, {'Font size'})
+    tap_node(row)
+    option = 'Normal' if scale == 1.0 else 'Huge'
+    _, choice = wait_for(settings, {option}, node_class='android.widget.CheckedTextView')
+    tap_node(choice)
+    wait_for(settings, {'Font size'})
+
+
+def observe_font_scale(scale, report):
+    legacy = report['api'] == '23'
+    deadline = time.monotonic() + 15
+    observations = []
+    settled = 0
+    while time.monotonic() < deadline:
+        provider = adb('shell', 'settings', 'get', 'system', 'font_scale', check=False, timeout=5)
+        value = provider.stdout.decode().strip()
+        number = float(value) if re.fullmatch(r'[0-9]+(?:\.[0-9]+)?', value) else None
+        observation = dict(provider=number, providerDefault=value == 'null',
+                           providerExitCode=provider.returncode)
+        matches = provider.returncode == 0 and (number == scale or legacy and value == 'null')
+        if legacy:
+            # Android 6 exposes the effective global configuration in this dump.
+            # Keep only the numeric value, never the process dump itself.
+            config = adb('shell', 'dumpsys', 'activity', 'processes', check=False, timeout=5)
+            scales = set(re.findall(rb'^\s*mConfiguration: \{([0-9]+(?:\.[0-9]+)?)\s',
+                                    config.stdout, re.M))
+            effective = float(next(iter(scales))) if len(scales) == 1 else None
+            observation.update(effectiveScale=effective, configurationExitCode=config.returncode)
+            matches = matches and config.returncode == 0 and effective == scale
+        observations.append(observation)
+        settled = settled + 1 if matches else 0
+        if settled == 2:
+            return observations
+        time.sleep(0.5)
+    raise RuntimeError(f'Font scale {scale} did not settle: {observations}')
+
+
+def set_font_scale(scale, report):
+    if report['api'] == '23':
+        # Selecting an unchanged default may skip applying it on Android 6.
+        select_android6_font(1.3 if scale == 1.0 else 1.0)
+        select_android6_font(scale)
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    else:
+        adb('shell', 'settings', 'put', 'system', 'font_scale', str(scale))
+    return observe_font_scale(scale, report)
+
+
+def wait_for_text_geometry(package, label, evidence, normal=None):
+    previous = None
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        try:
+            raw, tree = hierarchy()
+        except (ET.ParseError, subprocess.CalledProcessError):
+            previous = None
+            time.sleep(1)
+            continue
+        evidence.write_bytes(raw)
+        matches = [node for node in tree.iter('node')
+                   if node.get('package') == package and node.get('text') == label]
+        if len(matches) == 1:
+            left, top, right, bottom = text_bounds(matches[0])
+            size = dict(width=right - left, height=bottom - top)
+            enlarged = normal is None or all(size[key] * 100 >= normal[key] * 115 for key in size)
+            bounds = left, top, right, bottom
+            if enlarged and bounds == previous:
+                return size
+            previous = bounds if enlarged else None
+        else:
+            previous = None
+        time.sleep(1)
+    raise RuntimeError('Rendered demo heading did not settle at the expected size')
+
+
+def process_ids(name, api):
+    legacy = api == '23'
+    result = adb('shell', 'ps' if legacy else 'pidof', *([] if legacy else [name]), check=False)
+    if legacy:
+        lines = [line.split() for line in result.stdout.decode().splitlines() if line.strip()]
+        if result.returncode or not lines or 'PID' not in lines[0] or lines[0][-1] != 'NAME':
+            raise RuntimeError('Android 6 process table could not be read')
+        index = lines[0].index('PID')
+        return [fields[index] for fields in lines[1:] if len(fields) > index
+                and fields[-1].rsplit('/', 1)[-1] == name and fields[index].isdigit()]
+    pids = result.stdout.decode().split()
+    if result.returncode not in (0, 1) or not all(pid.isdigit() for pid in pids):
+        raise RuntimeError('Process lookup failed')
+    return pids
+
+
+def process_command(pid):
+    result = adb('exec-out', 'cat', f'/proc/{pid}/cmdline', check=False)
+    return result.stdout.split(b'\0') if result.returncode == 0 else []
+
+
+def application_process(package, api):
+    pids = process_ids(package, api)
+    if len(pids) != 1 or process_command(pids[0])[:1] != [package.encode()]:
+        raise RuntimeError('Expected one identifiable release application process')
+    return pids[0]
+
+
+def record_report(output, report):
+    checkpoint = output / 'provenance.tmp'
+    checkpoint.write_text(json.dumps(report, indent=2) + '\n')
+    checkpoint.replace(output / 'provenance.json')
+
+
 def capture(kind, demo=False):
-    owned_device()
-    package = DEMO_PACKAGE if demo else MAIN_PACKAGE
+    app = 'demo' if demo else 'main'
+    package = PACKAGES[app]
     activity = '.DemoActivity' if demo else '.MainActivity'
-    artifact = 'demo-apk' if demo else f'{kind}-apk'
-    output = OUTPUT / ('demo' if demo else 'main')
+    output = OUTPUT / app
     output.mkdir(parents=True, exist_ok=True)
-    report = dict(api=os.environ['CI_EXPECTED_API'], avd=os.environ['CI_AVD_NAME'], serial=SERIAL,
-                  package=package, sourceCommit=os.environ['GITHUB_SHA'], run=os.environ['GITHUB_RUN_ID'],
-                  attempt=os.environ['GITHUB_RUN_ATTEMPT'], kind=kind, phase='prepare', captures=[], cleanupErrors=[])
+    report = dict(origin(), api=os.environ['CI_EXPECTED_API'], avd=os.environ['CI_AVD_NAME'], serial=SERIAL,
+                  package=package, kind=kind, phase='prepare', captures=[], cleanupErrors=[], inProgress=True)
+    record_report(output, report)
+    ownership_verified = False
+    font_changed = False
     installed = None
     installation_started = False
     recorder = None
     recorder_log = None
     signing_workspace = None
-    remote = f'/sdcard/mukhtabir-ci-{os.environ["GITHUB_RUN_ID"]}-{os.environ["GITHUB_RUN_ATTEMPT"]}.mp4'
+    remote = f'/sdcard/mukhtabir-ci-{report["run"]}-{report["attempt"]}-{app}.mp4'
     try:
+        owned_device()
+        ownership_verified = True
         probe = adb('shell', 'pm', 'path', package, check=False)
         if probe.returncode not in (0, 1) or probe.stdout.strip() or probe.stderr.strip():
             raise RuntimeError('Existing package found; refusing replacement or data clearing')
-        paths = list((ROOT / 'ci-output' / artifact).glob('*.apk'))
-        if len(paths) != 1:
-            raise RuntimeError('Expected one fresh application APK')
-        apk = paths[0]
         tools = Path(os.environ['ANDROID_HOME']) / 'build-tools/34.0.0'
-        if kind == 'release':
-            source_hash = hashlib.sha256(apk.read_bytes()).hexdigest()
-            inspection = json.loads((ROOT / 'ci-output/release-apk/inspection.json').read_text())
-            if inspection['apkSha256'] != source_hash or inspection['sourceCommit'] != os.environ['GITHUB_SHA']:
+        if kind == 'debug':
+            apk = BUNDLE / f'{app}.apk'
+            if apk.is_symlink() or sha256(apk) != read_receipt(BUNDLE / RECEIPT)[app]:
+                raise RuntimeError('APK does not match the current producer receipt')
+        else:
+            release_dir = ROOT / 'ci-output/release-apk'
+            paths = list(release_dir.glob('*.apk'))
+            if len(paths) != 1:
+                raise RuntimeError('Expected one inspected release APK')
+            apk = paths[0]
+            source_hash = sha256(apk)
+            inspection = json.loads((release_dir / 'inspection.json').read_text())
+            if (apk.is_symlink() or inspection['apkSha256'] != source_hash
+                    or any(inspection.get(key) != value for key, value in origin().items())):
                 raise RuntimeError('Inspected release provenance mismatch')
             report['unsignedSourceSha256'] = source_hash
             # This throwaway signer is used only on this fresh hosted AVD. It is
@@ -131,7 +299,7 @@ def capture(kind, demo=False):
                             '--v4-signing-enabled', 'false', '--out', str(signed), str(apk)],
                            env=environment, capture_output=True, check=True, timeout=60)
             apk = signed
-        report['apkSha256'] = hashlib.sha256(apk.read_bytes()).hexdigest()
+        report['apkSha256'] = sha256(apk)
         for executable, arguments in (
                 ('aapt', ['dump', 'badging', str(apk)]),
                 ('apksigner', ['verify', '--print-certs', str(apk)])):
@@ -153,17 +321,26 @@ def capture(kind, demo=False):
             raise RuntimeError('Unexpected installed APK path')
         copy = Path(os.environ['RUNNER_TEMP']) / 'mukhtabir-installed.apk'
         adb('pull', installed_path.removeprefix('package:'), str(copy))
-        if hashlib.sha256(copy.read_bytes()).hexdigest() != report['apkSha256']:
+        if sha256(copy) != report['apkSha256']:
             raise RuntimeError('Installed APK differs from verified artifact')
         report['installedBytesMatch'] = True
         report['phase'] = 'disable network radios'
         adb('shell', 'svc', 'wifi', 'disable')
         adb('shell', 'svc', 'data', 'disable')
-        report['network'] = {
-            name: adb('shell', 'settings', 'get', 'global', name).stdout.decode().strip()
-            for name in ('wifi_on', 'mobile_data')}
-        if any(value != '0' for value in report['network'].values()):
-            raise RuntimeError('Network-radio disablement was not confirmed')
+        deadline = time.monotonic() + 15
+        while True:
+            report['network'] = {
+                name: adb('shell', 'settings', 'get', 'global', name).stdout.decode().strip()
+                for name in ('wifi_on', 'mobile_data')}
+            if all(value == '0' for value in report['network'].values()):
+                break
+            if time.monotonic() >= deadline:
+                raise RuntimeError('Network-radio disablement was not confirmed')
+            time.sleep(1)
+        if demo:
+            report['phase'] = 'normal font configuration'
+            font_changed = True
+            font = report['fontScaleEvidence'] = dict(normalScale=set_font_scale(1.0, report))
         recorder_log = (output / 'recorder.log').open('wb')
         recorder = subprocess.Popen(['adb', '-s', SERIAL, 'shell', 'screenrecord', '--size', '360x640',
                                      '--bit-rate', '1000000', '--time-limit', '45', remote],
@@ -171,54 +348,70 @@ def capture(kind, demo=False):
         report['phase'] = 'startup'
         launch = adb('shell', 'am', 'start', '-W', '-n', package + '/' + activity)
         (output / 'launch.txt').write_bytes(launch.stdout + launch.stderr)
-        label = (labels('home_intro') if demo
-                 else labels('launch_connect_server') | labels('server_setup_title'))
-        raw, _ = wait_for(package, label)
-        name = 'demo' if demo else 'startup'
-        (output / f'{name}.xml').write_bytes(raw)
-        screenshot(output, name)
-        report['captures'].append(name)
         if demo:
+            wait_for(package, labels('home_intro'))
             wait_for(package, labels('demo_launcher_name', 'demo'))
-            adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3')
-            if adb('shell', 'settings', 'get', 'system', 'font_scale').stdout.strip() != b'1.3':
-                raise RuntimeError('Large-text setting did not apply')
-            wait_for(package, label)
+            _, heading = wait_for(package, labels('study_now_title'))
+            heading_text = heading.get('text')
+            font['normalBounds'] = wait_for_text_geometry(package, heading_text, output / 'demo.xml')
+            screenshot(output, 'demo')
+            font['normalPngSha256'] = sha256(output / 'demo.png')
+            report['captures'].append('demo')
+            report['phase'] = 'large font configuration'
+            font['largeScale'] = set_font_scale(1.3, report)
+            owned_device()
+            if identity(package) != installed:
+                raise RuntimeError('Installation identity changed before font-scale relaunch')
+            adb('shell', 'am', 'force-stop', package)
+            launch = adb('shell', 'am', 'start', '-W', '-n', package + '/' + activity)
+            (output / 'launch-large-text.txt').write_bytes(launch.stdout + launch.stderr)
+            font['afterRelaunch'] = observe_font_scale(1.3, report)
+            font['largeBounds'] = wait_for_text_geometry(
+                package, heading_text, output / 'demo-large-text.xml', font['normalBounds'])
             screenshot(output, 'demo-large-text')
+            font['largePngSha256'] = sha256(output / 'demo-large-text.png')
+            if font['normalPngSha256'] == font['largePngSha256']:
+                raise RuntimeError('Large-text capture is identical to the normal capture')
+            font['effectiveAfterRelaunch'] = True
             report['captures'].append('demo-large-text')
+        else:
+            raw, _ = wait_for(package, labels('launch_connect_server') | labels('server_setup_title'))
+            (output / 'startup.xml').write_bytes(raw)
+            screenshot(output, 'startup')
+            report['captures'].append('startup')
         if kind == 'release':
-            pid = adb('shell', 'pidof', package).stdout.strip()
-            if not re.fullmatch(rb'\d+', pid):
-                raise RuntimeError('Expected one release application process')
+            pid = application_process(package, report['api'])
             for _ in range(3):
                 time.sleep(10)
-                if adb('shell', 'pidof', package).stdout.strip() != pid:
-                    raise RuntimeError('Minified release process exited/restarted during observation')
+                if application_process(package, report['api']) != pid:
+                    raise RuntimeError('Minified release process exited or restarted during observation')
             report['releaseProcessSurvivalSeconds'] = 30
         report['phase'] = 'capture completed'
     except Exception as error:
         report['failure'] = type(error).__name__ + ': ' + str(error)
-        try:
-            screenshot(output, 'failure')
-            log = adb('logcat', '-d', '-t', '1500', check=False)
-            (output / 'failure-logcat.txt').write_bytes(log.stdout + log.stderr)
-        except Exception:
-            report['cleanupErrors'].append('Failure capture unavailable')
+        if ownership_verified:
+            try:
+                owned_device()
+                screenshot(output, 'failure')
+                log = adb('logcat', '-d', '-t', '1500', check=False)
+                (output / 'failure-logcat.txt').write_bytes(log.stdout + log.stderr)
+            except Exception:
+                report['cleanupErrors'].append('Failure capture unavailable')
         raise
     finally:
         if recorder is not None:
             try:
                 owned_device()
-                for pid in adb('shell', 'pidof', 'screenrecord', check=False).stdout.decode().split():
-                    if pid.isdigit():
-                        command = adb('shell', 'cat', f'/proc/{pid}/cmdline', check=False).stdout
-                        if b'screenrecord' in command and remote.encode() in command:
-                            adb('shell', 'kill', '-INT', pid)
+                for pid in process_ids('screenrecord', report['api']):
+                    command = process_command(pid)
+                    if command and command[0].rsplit(b'/', 1)[-1] == b'screenrecord' and remote.encode() in command:
+                        adb('shell', 'kill', '-INT', pid)
                 recorder.wait(timeout=10)
                 adb('pull', remote, str(output / 'launch.mp4'))
                 if (output / 'launch.mp4').stat().st_size == 0:
                     raise RuntimeError('Empty recording')
-                adb('shell', 'rm', '-f', remote)
+                remove_remote_file(remote)
+                report['recordingRetained'] = True
             except Exception:
                 report['cleanupErrors'].append('Recording missing/incomplete or recorder cleanup failed')
             finally:
@@ -229,16 +422,28 @@ def capture(kind, demo=False):
                     except subprocess.TimeoutExpired:
                         recorder.kill()
                         recorder.wait(timeout=5)
-                recorder_log.close()
+        if recorder_log is not None:
+            recorder_log.close()
         if installed is not None:
             try:
                 owned_device()
                 if identity(package) != installed:
                     raise RuntimeError('Installation identity changed; refusing cleanup')
                 adb('shell', 'am', 'force-stop', package)
-                adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0')
+                if font_changed:
+                    try:
+                        font = report.setdefault('fontScaleEvidence', {})
+                        font['restoredScale'] = set_font_scale(1.0, report)
+                        font['restored'] = True
+                    except Exception:
+                        report['cleanupErrors'].append('Normal font configuration reset unconfirmed')
+                try:
+                    remove_remote_file(HIERARCHY_FILE)
+                except Exception:
+                    report['cleanupErrors'].append('Owned hierarchy file removal unconfirmed')
                 adb('uninstall', package)
-                if adb('shell', 'pm', 'path', package, check=False).stdout.strip():
+                probe = adb('shell', 'pm', 'path', package, check=False)
+                if probe.returncode not in (0, 1) or probe.stdout.strip() or probe.stderr.strip():
                     raise RuntimeError('Owned package cleanup not confirmed')
                 report['ownedPackageCleanup'] = 'absent'
             except Exception:
@@ -250,7 +455,8 @@ def capture(kind, demo=False):
                 signing_workspace.cleanup()
             except OSError:
                 report['cleanupErrors'].append('Throwaway signing workspace cleanup unconfirmed')
-        (output / 'provenance.json').write_text(json.dumps(report, indent=2) + '\n')
+        report['inProgress'] = False
+        record_report(output, report)
         text = ('## Emulator visual capture\n\n' + f'{kind} build; API {report["api"]}; last phase: {report["phase"]}.\n'
                 + f'Captured: {", ".join(report["captures"]) or "none"}. Cleanup/capture limitations: {len(report["cleanupErrors"])}.\n\n'
                 'Startup/demo evidence only. No instrumentation suite, functional-regression, accessibility or human visual acceptance claim.\n'

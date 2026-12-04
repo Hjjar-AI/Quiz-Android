@@ -4,9 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Options: false = skip; true = authorize release build/inspection and fresh API 35 emulator main-app startup capture with a throwaway signer. Default: false. Stored version preserved; no production signing or publication."
+        description: "Options: false = skip; true = authorize release build/inspection and fresh selected emulator main-app startup capture with a throwaway signer. Default: false. Stored version preserved; no production signing or publication."
         type: boolean
         default: false
+      api:
+        description: 'Options: 35 = Android 15; 23 = Android 6; both = API 23 and 35 serially. Default: 35.'
+        type: choice
+        options: ['35', '23', both]
+        default: '35'
 
 permissions:
   contents: read
@@ -37,10 +42,10 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-apk-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          name: release-apk-unsigned-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: ci-output/release-apk/
           retention-days: 1
-          if-no-files-found: warn
+          if-no-files-found: error
 
   startup:
     needs: check
@@ -50,6 +55,11 @@ jobs:
     permissions:
       contents: read
       actions: read
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        api: ${{ fromJSON(inputs.api == 'both' && '[23,35]' || inputs.api == '23' && '[23]' || inputs.api == '35' && '[35]' || 'invalid-api-selection') }}
     steps:
       - name: Check out capture tooling
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -66,7 +76,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh run download "$GITHUB_RUN_ID" --name "release-apk-unsigned-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --dir ci-output/release-apk
+        run: gh run download "$GITHUB_RUN_ID" --name "release-apk-unsigned-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_SHA" --dir ci-output/release-apk
       - name: Enable hosted KVM
         shell: bash
         run: |
@@ -77,15 +87,15 @@ jobs:
       - name: Capture inspected minified release startup on the owned AVD
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         env:
-          CI_EXPECTED_API: '35'
-          CI_AVD_NAME: mukhtabir-release-ci-api35
+          CI_EXPECTED_API: ${{ matrix.api }}
+          CI_AVD_NAME: mukhtabir-release-ci-api${{ matrix.api }}
           CI_CAPTURE_KIND: release
         with:
-          api-level: 35
+          api-level: ${{ matrix.api }}
           target: default
           arch: x86_64
           profile: pixel_2
-          avd-name: mukhtabir-release-ci-api35
+          avd-name: mukhtabir-release-ci-api${{ matrix.api }}
           emulator-port: 5554
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
@@ -94,7 +104,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: release-startup-${{ github.run_id }}-${{ github.run_attempt }}
+          name: release-startup-api${{ matrix.api }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: ci-output/emulator/
           retention-days: 1
           if-no-files-found: warn

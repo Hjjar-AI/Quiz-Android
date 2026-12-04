@@ -15,8 +15,20 @@ DEBUG_MATRIX = {
     'kind': """${{ fromJSON(inputs.application == 'both' && '["debug","demo"]' || inputs.application == 'main' && '["debug"]' || inputs.application == 'demo' && '["demo"]' || 'invalid-application') }}""",
 }
 EMULATOR_MATRIX = {
-    'api': """${{ fromJSON(inputs.api == 'both' && '[29,35]' || inputs.api == '29' && '[29]' || inputs.api == '35' && '[35]' || 'invalid-api-selection') }}""",
+    'api': """${{ fromJSON(inputs.api == 'both' && '[29,35]' || inputs.api == '23' && '[23]' || inputs.api == '29' && '[29]' || inputs.api == '35' && '[35]' || 'invalid-api-selection') }}""",
 }
+RELEASE_MATRIX = {
+    'api': """${{ fromJSON(inputs.api == 'both' && '[23,35]' || inputs.api == '23' && '[23]' || inputs.api == '35' && '[35]' || 'invalid-api-selection') }}""",
+}
+VERIFICATION_MATRIX = {
+    'operation': ' '.join((
+        """${{ fromJSON(inputs.operation == 'all' && '["compile-debug","compile-release","jvm"]'""",
+        """|| inputs.operation == 'compile-debug' && '["compile-debug"]'""",
+        """|| inputs.operation == 'compile-release' && '["compile-release"]'""",
+        """|| inputs.operation == 'jvm' && '["jvm"]' || 'invalid-operation') }}""",
+    )),
+}
+READ_ARTIFACTS = {'contents': 'read', 'actions': 'read'}
 SIGNING_FILES = {'sign-debug.yml', 'sign-release.yml'}
 PUBLICATION_CONFIRMED = CONFIRMED[:-3] + " && inputs.publication != 'artifact' }}"
 
@@ -84,11 +96,21 @@ def main():
             need(choice['type'] == 'choice' and choice['options'] == ['main', 'demo', 'both']
                  and choice['default'] == 'main',
                  f'{name}: explicit main/demo/both selection with main default required')
-        if name == 'emulator.yml':
+        if name in {'emulator.yml', 'release.yml'}:
             choice = data['on']['workflow_dispatch']['inputs']['api']
-            need(choice['type'] == 'choice' and choice['options'] == ['both', '29', '35']
-                 and choice['default'] == 'both',
-                 f'{name}: explicit API 29/35 choices with both as default required')
+            options, default = (['both', '23', '29', '35'], 'both') if name == 'emulator.yml' else (
+                ['35', '23', 'both'], '35')
+            need(choice['type'] == 'choice' and choice['options'] == options and choice['default'] == default,
+                 f'{name}: explicit API choices and default required')
+        if name == 'emulator.yml':
+            need(set(data['jobs']) == {'build', 'emulator', 'summary'},
+                 f'{name}: expected APK producer, emulator consumers and verdict')
+        if name == 'verification.yml':
+            choice = data['on']['workflow_dispatch']['inputs']['operation']
+            need(choice['type'] == 'choice' and choice['default'] == 'compile-debug'
+                 and choice['options'] == ['compile-debug', 'compile-release', 'jvm', 'all']
+                 and set(data['jobs']) == {'check'},
+                 f'{name}: explicit standalone or combined operations required')
         for job_id, job in data['jobs'].items():
             dependencies = job.get('needs', [])
             dependencies = [dependencies] if isinstance(dependencies, str) else dependencies
@@ -97,11 +119,18 @@ def main():
             guard = PUBLIC if name == 'repository.yml' else CONFIRMED
             if name in SIGNING_FILES and job_id == 'publish':
                 guard = PUBLICATION_CONFIRMED
+            if name == 'emulator.yml' and job_id == 'summary':
+                guard = CONFIRMED.replace('inputs.confirm', '!cancelled() && inputs.confirm')
             need(job['if'] == guard,
                  f'{name}: public/default-branch/confirmation guard required')
             need(job['runs-on'] == 'ubuntu-24.04', f'{name}: standard Ubuntu runner required')
             need(type(job['timeout-minutes']) is int and 0 < job['timeout-minutes'] <= 60,
                  f'{name}: bounded timeout required')
+            artifact_reader = (name == 'emulator.yml' and job_id in {'emulator', 'summary'}
+                               or name == 'release.yml' and job_id == 'startup')
+            if artifact_reader:
+                need(job.get('permissions') == READ_ARTIFACTS,
+                     f'{name}/{job_id}: read-only artifact access required')
             if 'permissions' in job:
                 allowed = name == 'security.yml' and job['permissions'] == {'contents': 'read', 'security-events': 'write'}
                 if name in SIGNING_FILES:
@@ -111,8 +140,8 @@ def main():
                     allowed = job_id == 'cleanup' and job['permissions'] == {'contents': 'read', 'actions': 'write'}
                 if name == 'cleanup-debug.yml':
                     allowed = job_id == 'cleanup' and job['permissions'] == {'contents': 'write'}
-                if name == 'release.yml':
-                    allowed = job_id == 'startup' and job['permissions'] == {'contents': 'read', 'actions': 'read'}
+                if artifact_reader:
+                    allowed = job['permissions'] == READ_ARTIFACTS
                 need(allowed,
                      f'{name}: unexpected job permissions')
             if name in SIGNING_FILES and job_id == 'sign':
@@ -130,18 +159,38 @@ def main():
             matrix = None
             if name in DEBUG_APK_FILES and job_id != 'publish':
                 matrix = DEBUG_MATRIX
-            if name == 'emulator.yml':
+            if name == 'emulator.yml' and job_id == 'emulator':
                 matrix = EMULATOR_MATRIX
+            if name == 'release.yml' and job_id == 'startup':
+                matrix = RELEASE_MATRIX
+            if name == 'verification.yml':
+                matrix = VERIFICATION_MATRIX
             if matrix:
                 strategy = job.get('strategy', {})
                 need(strategy.get('max-parallel') == 1 and strategy.get('fail-fast') is False
                      and strategy.get('matrix') == matrix,
                      f'{name}/{job_id}: explicit serial selection matrix required')
-            if name == 'emulator.yml':
-                runners = [step for step in job['steps'] if step.get('uses', '').startswith('reactivecircus/android-emulator-runner@')]
-                need(len(runners) == 1 and runners[0].get('with', {}).get('emulator-port') == 5554
-                     and runners[0].get('with', {}).get('script') == 'python3 .github/scripts/capture-emulator.py',
-                     f'{name}: owned fixed-port capture helper required')
+            if name == 'emulator.yml' and job_id in {'emulator', 'summary'}:
+                need(not any(step.get('uses') == './.github/actions/setup-android' for step in job['steps']),
+                     f'{name}/{job_id}: APK consumers and verdict must not set up Gradle')
+                if job_id == 'summary':
+                    need(dependencies == ['build', 'emulator'] and any(
+                        step.get('run') == 'python3 .github/scripts/emulator_evidence.py summarize'
+                        for step in job['steps']), f'{name}: final verdict must observe both upstream jobs')
+                else:
+                    runners = [step for step in job['steps']
+                               if step.get('uses', '').startswith('reactivecircus/android-emulator-runner@')]
+                    need(dependencies == ['build'] and len(runners) == 1
+                         and runners[0].get('with', {}).get('emulator-port') == 5554
+                         and runners[0].get('with', {}).get('api-level') == '${{ matrix.api }}'
+                         and runners[0].get('with', {}).get('script') == 'python3 .github/scripts/capture-emulator.py'
+                         and any('python3 .github/scripts/emulator_evidence.py verify' in step.get('run', '')
+                                 for step in job['steps'][:job['steps'].index(runners[0])]),
+                         f'{name}: verify producer APKs before owned fixed-port capture')
+            if name == 'verification.yml':
+                need(any(step.get('env', {}).get('CI_OPERATION') == '${{ matrix.operation }}'
+                         and step.get('run') == 'python3 .github/scripts/hosted-android.py "$CI_OPERATION"'
+                         for step in job['steps']), f'{name}: each job must run only its selected operation')
             if name == 'cleanup-evidence.yml':
                 inputs = data['on']['workflow_dispatch']['inputs']
                 need(inputs['dry_run']['type'] == 'boolean' and inputs['dry_run']['default'] is True
@@ -163,6 +212,7 @@ def main():
                 runners = [step for step in job['steps'] if step.get('uses', '').startswith('reactivecircus/android-emulator-runner@')]
                 need(job.get('needs') == 'check' and len(runners) == 1
                      and runners[0].get('env', {}).get('CI_CAPTURE_KIND') == 'release'
+                     and runners[0].get('with', {}).get('api-level') == '${{ matrix.api }}'
                      and runners[0].get('with', {}).get('emulator-port') == 5554,
                      f'{name}: inspected-release dependency and owned release AVD required')
             if any(step.get('uses') == './.github/actions/setup-android' for step in job['steps']):

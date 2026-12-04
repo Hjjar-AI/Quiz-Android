@@ -22,7 +22,6 @@ OPERATIONS = {
     'compile-debug': DEBUG_COMPILATION,
     'compile-release': RELEASE_COMPILATION,
     'jvm': JVM_TASKS,
-    'all': [*DEBUG_COMPILATION, *RELEASE_COMPILATION, *JVM_TASKS],
     'lint': ['--continue', '-I', '.github/production-lint.init.gradle',
              *[f':{module}:lintDebug' for module in MODULES]],
     'debug-apk': [':app:assembleDebug'],
@@ -153,7 +152,7 @@ def run(operation):
     # Keep the reports for each module separate.
     details = ''
     reports_ok = True
-    if operation in ('jvm', 'all', 'lint'):
+    if operation in ('jvm', 'lint'):
         folders = ('reports',) if operation == 'lint' else ('reports', 'test-results')
         for module in MODULES:
             for folder in folders:

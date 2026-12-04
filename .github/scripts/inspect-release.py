@@ -79,7 +79,8 @@ def main(apk):
     subprocess.run([str(tools / 'zipalign'), '-c', '4', str(apk)], capture_output=True, check=True, timeout=30)
     receipt = dict(package=manifest.get('package'), versionCode=int(version['versionCode']),
                    versionName=version['versionName'], apkSha256=hashlib.sha256(apk.read_bytes()).hexdigest(),
-                   sourceCommit=os.environ['GITHUB_SHA'], publicAssetsChecked=checked,
+                   sourceCommit=os.environ['GITHUB_SHA'], run=os.environ['GITHUB_RUN_ID'],
+                   attempt=os.environ['GITHUB_RUN_ATTEMPT'], publicAssetsChecked=checked,
                    permissions=sorted(permissions), nativeLibraries=native,
                    signature='not established: this is the unsigned inspection build')
     (output / 'inspection.json').write_text(json.dumps(receipt, indent=2) + '\n')

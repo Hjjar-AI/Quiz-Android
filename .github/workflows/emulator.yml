@@ -8,9 +8,9 @@ on:
         type: boolean
         default: false
       api:
-        description: 'Options: both = run API 29 and 35 serially; 29 = run Android 10 only; 35 = run Android 15 only. Default: both.'
+        description: 'Options: both = run API 29 and 35 serially; 23 = run Android 6 only; 29 = run Android 10 only; 35 = run Android 15 only. Default: both.'
         type: choice
-        options: [both, '29', '35']
+        options: [both, '23', '29', '35']
         default: both
 
 permissions:
@@ -21,28 +21,77 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  emulator:
+  build:
     if: ${{ inputs.confirm && github.event.repository.private == false && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        api: ${{ fromJSON(inputs.api == 'both' && '[29,35]' || inputs.api == '29' && '[29]' || inputs.api == '35' && '[35]' || 'invalid-api-selection') }}
+    timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Prepare evidence directory
-        run: mkdir -p ci-output/emulator
       - name: Set up Android tooling
         uses: ./.github/actions/setup-android
       - name: Build the current application without reserving a version
         run: python3 .github/scripts/hosted-android.py debug-apk
       - name: Build the standalone demo APK
         run: python3 .github/scripts/hosted-android.py demo-apk
+      - name: Prepare the APK bundle and receipt
+        run: python3 .github/scripts/emulator_evidence.py prepare
+      - name: Retain producer diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: emulator-build-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: |
+            ci-output/debug-apk/gradle*.log
+            ci-output/demo-apk/gradle*.log
+          retention-days: 1
+          if-no-files-found: warn
+      - name: Upload the APK bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: emulator-apks-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: ci-output/emulator-apks/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Upload the receipt separately for the final summary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: emulator-receipt-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: ci-output/emulator-apks/apk-receipt.json
+          retention-days: 1
+          if-no-files-found: error
+
+  emulator:
+    needs: build
+    if: ${{ inputs.confirm && github.event.repository.private == false && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        api: ${{ fromJSON(inputs.api == 'both' && '[29,35]' || inputs.api == '23' && '[23]' || inputs.api == '29' && '[29]' || inputs.api == '35' && '[35]' || 'invalid-api-selection') }}
+    steps:
+      - name: Check out capture tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Ensure APK inspection tools
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0"'
+      - name: Download and verify this run's APK bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name "emulator-apks-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_SHA" --dir ci-output/emulator-apks
+          python3 .github/scripts/emulator_evidence.py verify
       - name: Enable KVM on the ephemeral hosted runner
         shell: bash
         run: |
@@ -65,14 +114,56 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: python3 .github/scripts/capture-emulator.py
-      - name: Retain visual evidence and failure diagnostics for one day
+      - name: Retain capture diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: emulator-diagnostics-api${{ matrix.api }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: |
+            ci-output/emulator/
+            !ci-output/emulator/**/*.png
+            !ci-output/emulator/**/*.mp4
+          retention-days: 1
+          if-no-files-found: warn
+      - name: Retain screenshots and recordings
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: emulator-evidence-api${{ matrix.api }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: emulator-media-api${{ matrix.api }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: |
-            ci-output/emulator/
-            ci-output/debug-apk/gradle*.log
-            ci-output/demo-apk/gradle*.log
+            ci-output/emulator/**/*.png
+            ci-output/emulator/**/*.mp4
+          retention-days: 1
+          if-no-files-found: error
+
+  summary:
+    needs: [build, emulator]
+    if: ${{ !cancelled() && inputs.confirm && github.event.repository.private == false && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out reporting tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify selected capture results against the producer receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CI_API_SELECTION: ${{ inputs.api }}
+          CI_BUILD_RESULT: ${{ needs.build.result }}
+          CI_EMULATOR_RESULT: ${{ needs.emulator.result }}
+        run: python3 .github/scripts/emulator_evidence.py summarize
+      - name: Retain final evidence verdict
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: emulator-summary-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: |
+            ci-output/emulator-summary/results.json
+            ci-output/emulator-summary/results.md
           retention-days: 1
           if-no-files-found: error

@@ -64,15 +64,26 @@ def main(kind):
     tag = (f'android-v{version}-code-{receipt["versionCode"]}' if kind == 'release'
            else f'debug-{os.environ["GITHUB_RUN_ID"]}-{os.environ["GITHUB_RUN_ATTEMPT"]}')
     repository = os.environ['GITHUB_REPOSITORY']
-    # List successfully before writing; a network/auth failure is never treated
-    # as evidence that the intended draft/tag is absent.
+    source = receipt['sourceCommit']
+    ref = f'refs/tags/{tag}'
+    releases = f'repos/{repository}/releases?per_page=100'
+    refs = f'repos/{repository}/git/matching-refs/tags/{tag}'
+
+    # Failure while reading is never evidence that a Release or tag is absent.
     def pages(endpoint):
         response = subprocess.run(['gh', 'api', '--paginate', '--slurp', endpoint],
-                                  capture_output=True, text=True, check=True)
+                                  capture_output=True, text=True, check=True, timeout=60)
         return [item for page in json.loads(response.stdout) for item in page]
-    if any(item['tag_name'] == tag for item in pages(f'repos/{repository}/releases?per_page=100')):
+
+    def matching_releases():
+        return [item for item in pages(releases) if item['tag_name'] == tag]
+
+    def matching_tags():
+        return [item['object'] for item in pages(refs) if item['ref'] == ref]
+
+    if matching_releases():
         raise ValueError('Release/draft already exists; preserve it')
-    if any(item['ref'] == 'refs/tags/' + tag for item in pages(f'repos/{repository}/git/matching-refs/tags/{tag}')):
+    if matching_tags():
         raise ValueError('Tag already exists; preserve it')
     output = Path('ci-output/publication')
     output.mkdir(exist_ok=False)
@@ -88,20 +99,41 @@ def main(kind):
         with notes.open('a') as stream:
             stream.write(f'\n<!-- mukhtabir-debug-distribution:v1 run={os.environ["GITHUB_RUN_ID"]} '
                          f'attempt={os.environ["GITHUB_RUN_ATTEMPT"]} source={os.environ["GITHUB_SHA"]} -->\n')
+    draft = mode == 'draft'
+    prerelease = mode == 'prerelease' or (draft and kind == 'debug')
     command = ['gh', 'release', 'create', tag, *(str(path) for path, _ in files.values()), str(manifest),
-               '--target', os.environ['GITHUB_SHA'], '--title', f'Mukhtabir {version} ({kind}, code {receipt["versionCode"]})',
+               '--target', source, '--title', f'Mukhtabir {version} ({kind}, code {receipt["versionCode"]})',
                '--notes-file', str(notes)]
     command.append('--latest' if kind == 'release' and mode == 'release' else '--latest=false')
-    if mode == 'draft':
+    if draft:
         command.append('--draft')
-    if mode == 'prerelease' or (mode == 'draft' and kind == 'debug'):
+    if prerelease:
         command.append('--prerelease')
-    # Creation fails if already present; no edit/upload/clobber/delete path.
-    subprocess.run(command, check=True)
+    # Read back once after creation. Ambiguous outcomes never trigger another write.
+    subprocess.run(command, check=True, timeout=300)
+    matches = matching_releases()
+    if len(matches) != 1 or matches[0]['draft'] is not draft or matches[0]['prerelease'] is not prerelease:
+        raise ValueError('Release identity or state unconfirmed')
+    release = matches[0]
+    tags = matching_tags()
+    if tags or not draft:
+        if len(tags) != 1 or tags[0]['type'] != 'commit' or tags[0]['sha'] != source:
+            raise ValueError('Release tag does not point directly to the selected source')
+    elif release['target_commitish'] != source:
+        raise ValueError('Draft target does not match the selected source')
+
+    expected = {name: f'sha256:{digest}' for name, (_, digest) in files.items()}
+    expected[manifest.name] = 'sha256:' + hashlib.sha256(manifest.read_bytes()).hexdigest()
+    assets = pages(f'repos/{repository}/releases/{release["id"]}/assets?per_page=100')
+    uploaded = {asset['name']: asset.get('digest') for asset in assets if asset['state'] == 'uploaded'}
+    if len(uploaded) != len(assets) or uploaded != expected:
+        raise ValueError('Uploaded asset names or digests differ from the signed bundle')
+    with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a') as summary:
+        summary.write(f'Verified {mode} `{tag}` at `{source}` and {len(expected)} uploaded asset digests.\n')
 
 
 if __name__ == '__main__':
     try:
         main(sys.argv[1])
     except Exception:
-        sys.exit('Release creation incomplete; inspect GitHub before any retry. No automatic replay or overwrite.')
+        sys.exit('Release publication unconfirmed; inspect GitHub before any retry. No automatic replay or overwrite.')
