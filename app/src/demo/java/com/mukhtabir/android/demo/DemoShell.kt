@@ -57,6 +57,7 @@ private enum class Destination(val route: String, val label: Int) {
     CONNECTION("connection", R.string.demo_connection_title),
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLanguageChanged: (String) -> Unit) {
     val nav = rememberNavController()
