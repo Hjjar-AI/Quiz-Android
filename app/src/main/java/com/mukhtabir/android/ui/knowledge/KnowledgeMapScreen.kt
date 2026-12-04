@@ -111,6 +111,7 @@ class KnowledgeViewModel(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun KnowledgeMapRoute(
     service: QuestionService,

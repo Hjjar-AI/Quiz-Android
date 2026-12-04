@@ -17,7 +17,8 @@ MODULES = ('app', 'shared', 'demo')
 JVM_TASKS = [f':{module}:testDebugUnitTest' for module in MODULES]
 DEBUG_COMPILATION = [':app:compileDebugSources', ':demo:compileDebugSources']
 RELEASE_COMPILATION = [':app:compileReleaseSources']
-RETRYABLE_OPERATIONS = {'compile-debug', 'compile-release', 'debug-apk', 'demo-apk', 'release-apk'}
+COMPILE_OPERATIONS = {'compile-debug', 'compile-release'}
+RETRYABLE_OPERATIONS = COMPILE_OPERATIONS | {'debug-apk', 'demo-apk', 'release-apk'}
 OPERATIONS = {
     'compile-debug': DEBUG_COMPILATION,
     'compile-release': RELEASE_COMPILATION,
@@ -58,24 +59,38 @@ def prepare():
         stream.write(f'MUKHTABIR_DESKTOP_DIR={namespace / "exports"}\n')
 
 
-def preflight():
+def available_memory_mib():
     memory = Path('/proc/meminfo').read_text()
-    available = int(re.search(r'^MemAvailable:\s+(\d+)', memory, re.M)[1])
-    if available < 2 * 1024 * 1024:
+    return int(re.search(r'^MemAvailable:\s+(\d+)', memory, re.M)[1]) // 1024
+
+
+def gradle_resources(operation, cpus, available):
+    if operation in COMPILE_OPERATIONS and available >= 8192:
+        return (2 if cpus >= 4 and available >= 10240 else 1), 4
+    return 1, 2
+
+
+def preflight(operation):
+    available = available_memory_mib()
+    cpus = len(os.sched_getaffinity(0))
+    if available < 2048:
         raise ValueError('Less than 2 GiB available RAM; do not start another Gradle operation')
     for entry in Path('/proc').iterdir():
         if not entry.name.isdecimal():
             continue
         try:
             command = (entry / 'cmdline').read_bytes().replace(b'\0', b' ')
-        except (OSError, ProcessLookupError):
+        except (FileNotFoundError, ProcessLookupError):
             continue
+        except PermissionError as error:
+            raise ValueError('Cannot inspect active processes; defer this Gradle operation') from error
         if any(marker in command for marker in (
             b'org.gradle.launcher.GradleMain', b'GradleWrapperMain',
             b'GradleWorkerMain', b'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler',
         )):
             raise ValueError('An active build/compiler is already present; operation skipped')
-    print(f'Hosted preflight: {available // 1024} MiB available RAM; no competing build launcher/worker observed.')
+    workers, heap_gib = gradle_resources(operation, cpus, available)
+    return workers, heap_gib, cpus, available
 
 
 def dependency_rate_limit(output):
@@ -107,7 +122,8 @@ def dependency_rate_limit(output):
     return True
 
 
-def run_gradle(command, directory, version, retryable):
+def run_gradle(operation, project_cache, directory, version):
+    retryable = operation in RETRYABLE_OPERATIONS
     original = hashlib.sha256(version.read_bytes()).digest()
     log = directory / 'gradle.log'
     max_attempts = 3 if retryable else 1
@@ -117,10 +133,26 @@ def run_gradle(command, directory, version, retryable):
             print(f'Dependency resolution returned HTTP 429. Attempt {attempt}/{max_attempts} after {delay}s.',
                   flush=True)
             time.sleep(delay)
-        preflight()
+        workers, heap_gib, cpus, available = preflight(operation)
+        resource_flags = [f'--max-workers={workers}']
+        if heap_gib == 4:
+            resource_flags.append('-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8')
+        command = [str(ROOT / 'gradlew'), '--project-cache-dir', str(project_cache),
+                   '--no-daemon', '--no-parallel', '--console=plain', '--no-configuration-cache',
+                   '-Pmukhtabir.autoVersion=false', '-Pkotlin.compiler.execution.strategy=in-process',
+                   *resource_flags, *OPERATIONS[operation]]
+        profile = (f'Attempt {attempt}: {cpus} logical CPUs, {available} MiB available RAM, '
+                   f'{workers} Gradle worker(s), {heap_gib} GiB Gradle heap.')
+        print(profile, flush=True)
         attempt_log = directory / f'gradle-attempt-{attempt}.log' if retryable else log
+        start = time.monotonic()
         with attempt_log.open('wb') as stream:
             result = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT)
+        diagnostic = (f'{profile} Elapsed: {time.monotonic() - start:.1f}s. '
+                      f'Available RAM after: {available_memory_mib()} MiB.')
+        print(diagnostic, flush=True)
+        with (directory / 'runner-resources.log').open('a', encoding='utf-8') as stream:
+            stream.write(diagnostic + '\n')
         if retryable:
             with log.open('ab' if attempt > 1 else 'wb') as combined, attempt_log.open('rb') as source:
                 combined.write(f'\n--- Gradle attempt {attempt} ---\n'.encode())
@@ -143,12 +175,8 @@ def run(operation):
     directory = ROOT / 'ci-output' / operation
     directory.mkdir(parents=True, exist_ok=True)
     version = ROOT / 'gradle/app-version.properties'
-    command = [str(ROOT / 'gradlew'), '--project-cache-dir', str(cache),
-               '--no-daemon', '--no-parallel', '--max-workers=1', '--console=plain',
-               '--no-configuration-cache', '-Pmukhtabir.autoVersion=false',
-               '-Pkotlin.compiler.execution.strategy=in-process', *OPERATIONS[operation]]
     print('Hosted operation:', operation, flush=True)
-    exit_code, attempts = run_gradle(command, directory, version, operation in RETRYABLE_OPERATIONS)
+    exit_code, attempts = run_gradle(operation, cache, directory, version)
     # Keep the reports for each module separate.
     details = ''
     reports_ok = True

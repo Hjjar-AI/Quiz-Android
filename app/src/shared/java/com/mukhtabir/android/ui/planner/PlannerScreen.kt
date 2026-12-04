@@ -59,6 +59,7 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import kotlinx.coroutines.flow.update
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PlannerRoute(service: LearnerPlanner, categoryService: LearnerCategories, questionService: LearnerQuestions, userId: Long,
     store: com.mukhtabir.android.core.LearnerStorage, onBack: () -> Unit, onBusy: (Boolean) -> Unit) {

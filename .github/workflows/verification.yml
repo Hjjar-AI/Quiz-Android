@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
       operation:
-        description: "Options: compile-debug = main and demo production debug compilation; compile-release = main production release compilation; jvm = JVM suites for the main, shared, and demo modules; all = both compilation selections and the JVM suites in separate serial jobs. Default: compile-debug."
+        description: "Options: compile-debug = main and demo production debug compilation; compile-release = main production release compilation; jvm = JVM suites for the main, shared, and demo modules; all = both compilation selections and the JVM suites in separate jobs, at most two at a time. Default: compile-debug."
         type: choice
         options: [compile-debug, compile-release, jvm, all]
         default: compile-debug
@@ -16,9 +16,8 @@ on:
 permissions:
   contents: read
 
-# Serialize Android work across all hosted workflow files, without cancellation.
 concurrency:
-  group: mukhtabir-hosted-android
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -29,7 +28,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 2
       matrix:
         operation: >-
           ${{ fromJSON(inputs.operation == 'all' && '["compile-debug","compile-release","jvm"]'

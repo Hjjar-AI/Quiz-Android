@@ -30,6 +30,8 @@ VERIFICATION_MATRIX = {
 }
 READ_ARTIFACTS = {'contents': 'read', 'actions': 'read'}
 SIGNING_FILES = {'sign-debug.yml', 'sign-release.yml'}
+INDEPENDENT_ANDROID_WORKFLOWS = {'verification.yml', 'emulator.yml'}
+WORKFLOW_REF_CONCURRENCY = '${{ github.workflow }}-${{ github.ref }}'
 PUBLICATION_CONFIRMED = CONFIRMED[:-3] + " && inputs.publication != 'artifact' }}"
 
 
@@ -87,6 +89,9 @@ def main():
         need(set(data['on']) == {'workflow_dispatch'}, f'{name}: only manual dispatch allowed')
         need(data['permissions'] == {'contents': 'read'}, f'{name}: read-only workflow token required')
         need(data['concurrency']['cancel-in-progress'] is False, f'{name}: non-cancelling concurrency required')
+        if name in INDEPENDENT_ANDROID_WORKFLOWS:
+            need(data['concurrency']['group'] == WORKFLOW_REF_CONCURRENCY,
+                 f'{name}: same-workflow/ref runs must serialize independently')
         if name != 'repository.yml':
             confirm = data['on']['workflow_dispatch']['inputs']['confirm']
             need(confirm['type'] == 'boolean' and confirm['default'] is False,
@@ -167,9 +172,10 @@ def main():
                 matrix = VERIFICATION_MATRIX
             if matrix:
                 strategy = job.get('strategy', {})
-                need(strategy.get('max-parallel') == 1 and strategy.get('fail-fast') is False
+                max_parallel = 2 if name in INDEPENDENT_ANDROID_WORKFLOWS else 1
+                need(strategy.get('max-parallel') == max_parallel and strategy.get('fail-fast') is False
                      and strategy.get('matrix') == matrix,
-                     f'{name}/{job_id}: explicit serial selection matrix required')
+                     f'{name}/{job_id}: explicit selection and max-parallel={max_parallel} required')
             if name == 'emulator.yml' and job_id in {'emulator', 'summary'}:
                 need(not any(step.get('uses') == './.github/actions/setup-android' for step in job['steps']),
                      f'{name}/{job_id}: APK consumers and verdict must not set up Gradle')
@@ -215,9 +221,10 @@ def main():
                      and runners[0].get('with', {}).get('api-level') == '${{ matrix.api }}'
                      and runners[0].get('with', {}).get('emulator-port') == 5554,
                      f'{name}: inspected-release dependency and owned release AVD required')
-            if any(step.get('uses') == './.github/actions/setup-android' for step in job['steps']):
+            if name not in INDEPENDENT_ANDROID_WORKFLOWS and any(
+                    step.get('uses') == './.github/actions/setup-android' for step in job['steps']):
                 need(data['concurrency']['group'] == 'mukhtabir-hosted-android',
-                     f'{name}: serialize hosted Android work across workflows')
+                     f'{name}: retain the shared hosted Android concurrency group')
             steps(job['steps'], f'{name}/{job_id}')
     for error in errors:
         print(error)

@@ -71,7 +71,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Ensure signing/inspection tools
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0"'
+        run: bash .github/scripts/ensure-android-sdk.sh build-tools
       - name: Download this run and attempt inspection artifact
         env:
           GH_TOKEN: ${{ github.token }}

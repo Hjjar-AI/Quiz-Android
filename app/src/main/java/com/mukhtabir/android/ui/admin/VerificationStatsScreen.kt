@@ -83,6 +83,7 @@ private class VerificationStatsViewModel(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun VerificationStatsRoute(service: AnalyticsService, userId: Long, canRead: Boolean,onExport: (() -> Unit)? = null) {
     if (!canRead) {

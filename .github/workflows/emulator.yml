@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
       api:
-        description: 'Options: both = run API 29 and 35 serially; 23 = run Android 6 only; 29 = run Android 10 only; 35 = run Android 15 only. Default: both.'
+        description: 'Options: both = run API 29 and 35 on separate hosted runners; 23 = run Android 6 only; 29 = run Android 10 only; 35 = run Android 15 only. Default: both.'
         type: choice
         options: [both, '23', '29', '35']
         default: both
@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mukhtabir-hosted-android
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -73,7 +73,7 @@ jobs:
       actions: read
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 2
       matrix:
         api: ${{ fromJSON(inputs.api == 'both' && '[29,35]' || inputs.api == '23' && '[23]' || inputs.api == '29' && '[29]' || inputs.api == '35' && '[35]' || 'invalid-api-selection') }}
     steps:
@@ -82,7 +82,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Ensure APK inspection tools
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0"'
+        run: bash .github/scripts/ensure-android-sdk.sh build-tools
       - name: Download and verify this run's APK bundle
         env:
           GH_TOKEN: ${{ github.token }}

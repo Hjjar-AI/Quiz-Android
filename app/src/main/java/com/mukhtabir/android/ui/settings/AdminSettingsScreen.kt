@@ -36,6 +36,7 @@ import com.mukhtabir.android.ui.components.editorRecoveryBlocked
 import com.mukhtabir.android.ui.components.AppActionRow
 import com.mukhtabir.android.ui.components.AppStatusKind
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun AdminSettingsRoute(adminService: AdminService, serverUrl: String, canManageSystem: Boolean,
     store: com.mukhtabir.android.core.SessionDraftStore, userId: Long, onBusyChanged: (Boolean) -> Unit) {

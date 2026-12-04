@@ -174,6 +174,7 @@ private fun ResultReviewPanes(reviews: List<IndexedValue<SessionResultItemDto>>,
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun QuizResultActions(onNewSession: () -> Unit, onDone: () -> Unit) {
     AppActionPanel(AppActionPanelStyle.ELEVATED) {
