@@ -108,7 +108,7 @@ def report_status(report, api, app, digest):
 
 def summarize():
     output = OUTPUT / 'emulator-summary'
-    output.mkdir(exist_ok=False)
+    output.mkdir(parents=True, exist_ok=False)
     context = origin()
     upstream = {job: os.environ[f'CI_{job.upper()}_RESULT'] for job in ('build', 'emulator')}
     apis = API_SELECTIONS[os.environ['CI_API_SELECTION']]
