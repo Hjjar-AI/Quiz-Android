@@ -38,7 +38,7 @@ WORKFLOW_REF_CONCURRENCY = '${{ github.workflow }}-${{ github.ref }}'
 ANDROID_BUILD_CONCURRENCY = 'mukhtabir-hosted-android'
 DEPENDENCY_CACHE_PREFIX = 'mukhtabir-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.dependency-scope }}--'
 DEPENDENCY_SCOPES = {
-    'android.yml': 'unsigned-${{ matrix.kind }}',
+    'android.yml': 'unsigned-debug',
     'build-tooling.yml': 'build-tooling',
     'dependencies.yml': 'dependency-inventory',
     'emulator.yml': 'emulator-debug',

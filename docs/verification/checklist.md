@@ -35,7 +35,7 @@ Pinned Gradle 8.14.8, AGP 8.5.2, Kotlin/Compose compiler/serialization 2.4.21, a
 
 ### Hosted verification of the fixes
 
-The table records completed runs on `main` commit `b33d7248596f5748efa87e220959e6c4f4f6babc`, `confirm=true`, all attempt 1. Workflows 04–08 await a passing compile before dispatch.
+The table records completed runs on `main` commit `b33d7248596f5748efa87e220959e6c4f4f6babc`, `confirm=true`, all attempt 1.
 
 | Run | Other inputs | Dispatch UTC | Result |
 | --- | --- | --- | --- |
@@ -44,7 +44,28 @@ The table records completed runs on `main` commit `b33d7248596f5748efa87e220959e
 | [12 Build tooling](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47526512997) | — | 13:43:06 | Passed. Gradle reused the configuration cache, completed the packaging dry-run, and preserved the app version. |
 | [15 Actionlint proposal](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47526519322) | — | 13:43:10 | Passed. The retained report shows current and upstream `1.7.12`. The proposed patch is empty. |
 
-Corrected both compiler diagnostics in shared production source. Error display calls `stringResource` directly for its mapped resource IDs. Markdown highlights declare the common `CharacterStyle` span type. A fresh hosted compilation and JVM run still needs to confirm both changes.
+Corrected both compiler diagnostics in shared production source at `28c8b14317b5249a8d9722f947ea763779c6386d`. Error display calls `stringResource` directly for its mapped resource IDs. Markdown highlights declare the common `CharacterStyle` span type. Source checks confirmed 21 English and Arabic resource references and repository integrity.
+
+#### Runs on the corrected Kotlin source
+
+All runs below finished on `main` commit `28c8b14317b5249a8d9722f947ea763779c6386d`, `confirm=true`, attempt 1.
+
+| Run | Other inputs | Dispatch UTC | Result |
+| --- | --- | --- | --- |
+| [03 Compilation and JVM](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47527419412) | `operation=all` | 13:53:10 | Debug and release compilation passed on their first Gradle attempts. JVM passed 290/293 main, 69/69 shared and 9/9 demo, with zero skipped. Stored app version preserved. |
+| [04 Production lint](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47527901841) | — | 13:58:44 | Failed. The lint analyzer logged a Kotlin metadata mismatch (expects 2.0.0, receives 2.4.0) and reported four `RememberReturnType` errors. Main had 19 warnings, shared 20 and demo four. |
+| [05 CodeQL](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47527904678) | — | 13:58:46 | Passed. Java/Kotlin, Python and Actions SARIF each contained zero results. |
+| [06 Debug APKs](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47527907567) | `application=both` | 13:58:49 | Main passed and uploaded its APK. The demo runner failed to resolve `org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21` during configuration. Both apps packaged in 07 at the same SHA. |
+| [07 Emulator](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47527899002) | `api=both` (29/35) | 13:58:42 | Passed. The uploaded verdict and four terminal reports match the producer receipt and installed APK hashes. Cleanup passed. Demo headings grew from 293 × 120 to 375 × 156 on both APIs with different screenshot hashes and restoration to font scale 1.0. |
+| [08 Release inspection and startup](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47527910210) | `api=both` (23/35) | 13:58:51 | R8 failed during minification because Tink references missing `com.google.errorprone.annotations.Immutable`. APK inspection and both emulator startup jobs were skipped. |
+
+The main JVM reports contain a Robolectric null-pointer failure in the `NetworkMonitorTest` validation/loss case and two 5-second `QuizEngineTest` timeouts, one in blueprint revocation and one in stale source-book filters. The four lint errors point to `remember` calls in `FullContent.kt`, `PagedLearningQuestions.kt`, `QuestionLibraryScreen.kt`, and `Theme.kt`. The inspected calls each return a value in source. Workflow 07's evidence covers debug startup, demo rendering and font-scale restoration. Device functionality, accessibility and live API checks remain open.
+
+#### Follow-up fixes
+
+- Workflow 06 attempt 2 retried only demo at `17:16:49 UTC` on `28c8b14`. It restored the same older `unsigned-demo` cache and again failed during Kotlin plugin resolution. Workflow 06 now shares `unsigned-debug` for both apps. The main and demo APK artifacts retain their separate scopes.
+- The Robolectric fixture now marks the default network inactive before `onLost`. The two quiz cases advance the test scheduler through the count debounce and retain their state and request assertions.
+- Lint selects the 8.13.2 analyzer through AGP's lint override. The release shrinker applies Tink's narrow rule for the optional Error Prone `Immutable` annotation. GitHub checks still need to confirm the changes. [Lint override](https://developer.android.com/develop/ui/compose/tooling/lint) · [Tink rule](https://github.com/tink-crypto/tink-java/issues/7).
 
 ## 2026-12-05 Android regression sources
 

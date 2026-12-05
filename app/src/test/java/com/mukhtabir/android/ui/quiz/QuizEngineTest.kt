@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.MockResponse
@@ -173,7 +174,7 @@ class QuizEngineTest : HttpViewModelTest() {
         assertEquals(recallSession, pause.bodyObject().getValue("session_id").jsonPrimitive.content)
     }
 
-    @Test fun `revoking blueprint use cancels its selection but preserves ordinary setup filters`() {
+    @Test fun `revoking blueprint use cancels its selection but preserves ordinary setup filters`() = runTest {
         val vm = ready(canUseBlueprint = true) { request -> when (request.requestUrl?.encodedPath) {
             "/api/v1/exam/blueprints/" -> envelope("""{"items":[{"id":5,"name":"Active","is_active":true},{"id":6,"name":"Inactive"}]}""")
             else -> null
@@ -184,11 +185,13 @@ class QuizEngineTest : HttpViewModelTest() {
         assertNull(vm.state.value.selectedBlueprintId)
         vm.selectBlueprint(5)
         vm.setDifficulty("hard")
+        testScheduler.advanceUntilIdle()
         await(vm.state) { !it.isCountLoading && it.availableCount == 2 }
         val blueprintCount = requests.last { it.requestUrl?.encodedPath == "/api/v1/questions/available-count/" }
         assertEquals("5", blueprintCount.requestUrl?.queryParameter("blueprint_id"))
         vm.configureBlueprintPermission(false)
         vm.selectBlueprint(5)
+        testScheduler.advanceUntilIdle()
         await(vm.state) { !it.isCountLoading && it.source == QuizSource.BOOK && it.availableCount == 2 }
         assertNull(vm.state.value.selectedBlueprintId)
         assertTrue(vm.state.value.blueprints.isEmpty())
@@ -198,7 +201,7 @@ class QuizEngineTest : HttpViewModelTest() {
         assertEquals("hard", ordinaryCount.requestUrl?.queryParameter("difficulty"))
     }
 
-    @Test fun `changing the selected book invalidates the first in flight filter response`() {
+    @Test fun `changing the selected book invalidates the first in flight filter response`() = runTest {
         val firstArrival = CountDownLatch(1)
         val releaseFirst = CountDownLatch(1)
         val vm = ready { request ->
@@ -228,6 +231,7 @@ class QuizEngineTest : HttpViewModelTest() {
         }
         vm.toggleCategory(2)
         vm.toggleTag("new")
+        testScheduler.advanceUntilIdle()
         await(vm.state) { !it.isCountLoading && it.availableCount == 2 }
         assertEquals(listOf(2L), vm.state.value.bookCategories.map { it.id })
         assertEquals(setOf(2L), vm.state.value.selectedCategoryIds)

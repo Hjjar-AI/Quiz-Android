@@ -1,6 +1,6 @@
 # Remaining repository work
 
-The [2026-12-05 GitHub run results](verification/checklist.md#2026-12-05-github-run-handoff) record the failed batch and local source fixes. Verify fresh main-app compilation with Gradle 8.14.8 before rerunning affected JVM, lint, CodeQL, APK and emulator checks.
+The [current GitHub results](verification/checklist.md#runs-on-the-corrected-kotlin-source) confirm debug/release compilation, CodeQL and debug emulator capture on Gradle 8.14.8. JVM, lint, the standalone demo build in workflow 06, and release minification still have failures.
 
 ## Git, API and Android test follow-up
 
@@ -15,7 +15,7 @@ The [2026-12-05 GitHub run results](verification/checklist.md#2026-12-05-github-
 - Verify the reviewed bank after a demo build. Check the 547-question Library, seven source titles and counts, source-filtered practice and downloads, Arabic question display in both locales, and upgrade handling for completed history, offline packs and retired sample sessions.
 - Verify both debug APKs side by side and check the merged demo manifest. Confirm that the standalone demo opens on Home and that the main app still reaches server setup, sign-in, and saved downloads.
 - Verify that the next local demo assemble exports the versioned APK to `Desktop/Mukhtabir/demo/debug/`.
-- Verify Arabic/English, large text, restoration, failure recovery and upload deduplication. Workflow 06 built and uploaded the demo APK. Verify the main APK after fixing the compile blocker.
+- Verify Arabic/English, large text, restoration, failure recovery and upload deduplication. Workflow 06 uploaded its main APK. Verify the standalone demo job after the shared debug dependency-cache change. Workflow 07 built and verified the debug APKs for both apps.
 
 ## Other Android work
 
@@ -23,10 +23,10 @@ The [2026-12-05 GitHub run results](verification/checklist.md#2026-12-05-github-
 
 Application/device/API work remains in the [verification checklist](verification/checklist.md#remaining-checks). The [complete workflow audit](guides/workflow-audit.md) accounts for Aqaqeer 01–15 and Mukhtabir 00; source preparation grants no execution authorization.
 
-- Review, commit, and push remaining source updates when requested. The optional hook is not activated. After approval, confirm the final workflow 07 verdict with `api=both` for API 29 and 35. Check the producer receipt, both apps’ terminal evidence and cleanup, demo heading growth and different screenshot hashes, and the uploaded verdict. The [hosted handoff](verification/checklist.md#hosted-handoff) records the completed API 23 verdict and the earlier API 29/35 captures.
+- Review, commit, and push remaining source updates when requested. The optional hook is not activated. Functional and accessibility follow-up remains open after workflow 07's API 29/35 startup and visual evidence passed.
 - User will add keys later: configure the separate signing environments, four secrets and fingerprint in each, then their repository readiness variables using the [signing setup](guides/git-and-github.md#signing-setup-for-later). Verify workflow 10 with `application=both` and `publication=artifact` after signing setup, including separate package/checksum receipts and installed-update continuity. Publication defaults to artifacts. After separate publication approval, verify an authorized draft’s saved commit target and exact uploaded asset digests. Stored versions stay unchanged; authorize any intended production version increase separately.
-- Recheck workflow 03 debug/release compilation and all JVM module reports after the Kotlin 2.4 source fixes. Check retained lint, APK or compile attempt logs if a qualifying dependency HTTP 429 occurs. Instrumentation coverage and workflow 07 behavioral regression coverage require separately explicit test-file scope. See the [07 scope](guides/git-and-github.md#workflow-07-scope).
-- Verify workflow 08 with `api=both` after approval. Check actual merged manifest/resources/permissions/assets/alignment and confirm API 23/35 use the same inspected APK, reach minified main-app startup, retain one process for 30 seconds and complete owned cleanup.
+- Verify the three JVM fixture corrections and lint analyzer upgrade on GitHub. Instrumentation coverage and workflow 07 behavioral regression coverage require separately explicit test-file scope. See the [07 scope](guides/git-and-github.md#workflow-07-scope).
+- Verify the Tink shrinker rule with workflow 08, `api=both`. Check actual merged manifest/resources/permissions/assets/alignment and confirm API 23/35 use the same inspected APK, reach minified main-app startup, retain one process for 30 seconds and complete owned cleanup.
 - Cleanup previews for 09 and 14 passed. Before any authorized deletion, review the [cleanup scope](guides/git-and-github.md#workflow-09-scope) and retain needed evidence. Automatic deletion remains disabled.
 - Confirm Actions/code-scanning and CODEOWNERS eligibility when needed. Visibility, default branch, selected security protections and default workflow permissions were verified through GitHub. [Hosted controls](guides/git-and-github.md#hosted-controls)
 - Keep backend/Vue work deferred; the [Git review](guides/git-and-github.md#deferred-backend-and-vue-work) records their evidenced ignore/link gaps and proposed adaptations.

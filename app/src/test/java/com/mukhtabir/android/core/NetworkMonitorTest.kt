@@ -37,7 +37,8 @@ class NetworkMonitorTest {
         assertTrue(monitor.isOnline.value)
         assertTrue(NetworkMonitor(context).isOnline.value)
 
-        shadow.setActiveNetworkInfo(null)
+        shadow.setDefaultNetworkActive(false)
+        assertNull(manager.activeNetwork)
         callback.onLost(network)
         assertFalse(monitor.isOnline.value)
     }

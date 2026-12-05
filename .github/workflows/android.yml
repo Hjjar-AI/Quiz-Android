@@ -40,7 +40,7 @@ jobs:
       - name: Set up Android tooling
         uses: ./.github/actions/setup-android
         with:
-          dependency-scope: unsigned-${{ matrix.kind }}
+          dependency-scope: unsigned-debug
       - name: Run selected operation
         env:
           CI_OPERATION: ${{ matrix.kind }}-apk
