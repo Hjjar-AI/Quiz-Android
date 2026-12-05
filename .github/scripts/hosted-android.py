@@ -18,7 +18,7 @@ JVM_TASKS = [f':{module}:testDebugUnitTest' for module in MODULES]
 DEBUG_COMPILATION = [':app:compileDebugSources', ':demo:compileDebugSources']
 RELEASE_COMPILATION = [':app:compileReleaseSources']
 COMPILE_OPERATIONS = {'compile-debug', 'compile-release'}
-RETRYABLE_OPERATIONS = COMPILE_OPERATIONS | {'debug-apk', 'demo-apk', 'release-apk'}
+RETRYABLE_OPERATIONS = COMPILE_OPERATIONS | {'debug-apk', 'demo-apk', 'release-apk', 'lint'}
 OPERATIONS = {
     'compile-debug': DEBUG_COMPILATION,
     'compile-release': RELEASE_COMPILATION,
@@ -103,6 +103,9 @@ def dependency_rate_limit(output):
         return False
 
     for failure in failures:
+        # Gradle lists dependency consumers alongside the actual nested causes.
+        failure = re.sub(r'^( +)Required by:\n(?:\1 {4}(?:root )?project\b[^\n]*\n)+',
+                         '', failure, flags=re.M)
         lines = [line for line in failure.splitlines() if line.strip()]
         if len(lines) < 2 or not lines[0].startswith('Execution failed for task '):
             return False

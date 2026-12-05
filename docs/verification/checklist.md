@@ -14,7 +14,7 @@ Source checks passed for 47 Kotlin files, 1,120 referenced strings, and 38 new E
 
 ### Hosted handoff
 
-All runs below target `Hjjar-AI/Quiz-Android`, ref `main`, source `a4e123dd2cbbc5c6e2ea829a91a4962e5ba0e385`, attempt 1, with `confirm=true`.
+The first three runs below target `Hjjar-AI/Quiz-Android`, ref `main`, source `a4e123dd2cbbc5c6e2ea829a91a4962e5ba0e385`, attempt 1, with `confirm=true`.
 
 | Run | Input | Dispatch UTC | Result |
 | --- | --- | --- | --- |
@@ -24,7 +24,17 @@ All runs below target `Hjjar-AI/Quiz-Android`, ref `main`, source `a4e123dd2cbbc
 
 The workflow 07 summary failed with `FileNotFoundError` because the fresh runner lacked the `ci-output` parent. The verdict upload consequently found no files. The [reporting helper](../../.github/scripts/emulator_evidence.py#L109) now creates missing parents and still rejects an existing summary directory. Offline review matched all four terminal reports to the producer APK receipt and confirmed installed-byte matching, recorded startup and demo captures, and package cleanup. Both demo reports recorded heading growth from 293 × 120 to 375 × 156 pixels at font scale 1.3, different screenshot hashes, and restoration to 1.0. The hosted verdict remains incomplete. This evidence covers startup and visual capture. Functional device, accessibility, and live API checks remain pending.
 
-Local checks for the summary fix passed for missing-parent creation, rejection of an existing summary directory, workflow policy, repository links, and diff whitespace. Hosted verification of the fix remains pending.
+Local checks for the summary fix passed for missing-parent creation, rejection of an existing summary directory, workflow policy, repository links, and diff whitespace.
+
+The following runs used `main` at `13c1f50167a3cc337bde4298d4a0f3eeb93f98f3`, attempt 1, with `confirm=true`.
+
+| Run | Dispatch UTC | Result |
+| --- | --- | --- |
+| [04 Production lint](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47428242345) | `2026-12-04T21:24:01Z` | Maven Central returned HTTP 429 while Gradle resolved lint tooling for `:shared:extractDebugAnnotations` and `:shared:lintAnalyzeDebug`. All three module reports were missing. |
+| [07 Emulator, API 23](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47428248442) | `2026-12-04T21:24:04Z` | APK producer, emulator job, and final verdict passed. The retained verdict confirmed terminal capture for main and demo at API 23. |
+| [05 CodeQL](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47428556270) | `2026-12-04T21:25:58Z` | All three jobs passed. The retained GitHub Actions, Java/Kotlin, and Python SARIF reports each contained zero results. |
+
+Production lint now shares the bounded dependency retry used for hosted compile and packaging. The retry recognizes Gradle’s `Required by:` dependency chains in the retained log. Hosted verification of the lint change and of the final API 29/35 verdict remains pending.
 
 - In both apps, verify Library selection across pages, Downloads Back within and outside a collection, long quiz results, and retained ratings or review content after a failed read.
 - In the main app, verify Notices refresh after a successful empty load, Help/Privacy search and clear, editor Save with the keyboard open, and a long exam CSV list. Check localized permission labels and review controls using an authorized admin fixture.
