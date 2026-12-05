@@ -42,6 +42,7 @@ import io.noties.markwon.ext.tables.TableAwareMovementMethod
 import io.noties.markwon.movement.MovementMethodPlugin
 import io.noties.markwon.simple.ext.SimpleExtPlugin
 import android.text.style.BackgroundColorSpan
+import android.text.style.CharacterStyle
 import android.text.style.ForegroundColorSpan
 import io.noties.markwon.core.spans.HeadingSpan
 import androidx.compose.ui.geometry.Rect
@@ -86,7 +87,7 @@ fun MarkdownText(
             .usePlugin(StrikethroughPlugin.create())
             .usePlugin(SimpleExtPlugin.create { plugin ->
                 plugin.addExtension(2, '=') { _, _ ->
-                    arrayOf(BackgroundColorSpan(highlight), ForegroundColorSpan(highlightText))
+                    arrayOf<CharacterStyle>(BackgroundColorSpan(highlight), ForegroundColorSpan(highlightText))
                 }
             })
             .usePlugin(TablePlugin.create(TableTheme.buildWithDefaults(context).tableBorderColor(border)

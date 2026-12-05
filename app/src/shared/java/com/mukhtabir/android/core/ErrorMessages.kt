@@ -20,7 +20,6 @@ import java.net.UnknownHostException
  */
 @Composable
 fun Throwable.userMessage(): String {
-    val fallback = stringResource(R.string.error_unknown)
     val api = this as? ApiException
     val apiMessage = api?.let { error ->
         val reason = apiMessageResource(error.reason, error.statusCode)?.let { stringResource(it) } ?: error.summary
@@ -56,7 +55,7 @@ fun Throwable.userMessage(): String {
     // If the API also carried a message, prefer it even for network
     // failures where the backend envelope exists — that message is
     // the more specific description.
-    return apiMessage ?: runCatching { stringResource(resId) }.getOrDefault(fallback)
+    return apiMessage ?: stringResource(resId)
 }
 
 /**

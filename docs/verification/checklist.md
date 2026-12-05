@@ -33,6 +33,19 @@ Removed the duplicate synchronization annotation while retaining the lock. Workf
 
 Pinned Gradle 8.14.8, AGP 8.5.2, Kotlin/Compose compiler/serialization 2.4.21, and R8 9.1.57. Raised affected buildscript dependencies to patched versions, including aligned Netty and Bouncy Castle releases, and added the settings classpath to the inventory. OSV returned zero matches for the 19 checked replacement coordinates. Python syntax, policy for 16 workflows, 86 local links, and diff whitespace passed. The full resolved scan, compilation, JVM, lint, packaging, and device checks await verification. App version, SDK levels and JVM target were preserved. The already installed Gradle distribution under `/opt/android-shared` has a completion marker and an archive that matches the wrapper checksum.
 
+### Hosted verification of the fixes
+
+The table records completed runs on `main` commit `b33d7248596f5748efa87e220959e6c4f4f6babc`, `confirm=true`, all attempt 1. Workflows 04–08 await a passing compile before dispatch.
+
+| Run | Other inputs | Dispatch UTC | Result |
+| --- | --- | --- | --- |
+| [02 Dependency review](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47526489256) | — | 13:42:49 | Passed. OSV found zero advisories across 259 resolved Maven coordinates. |
+| [03 Compilation and JVM](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47526504393) | `operation=all` | 13:43:01 | Shared Kotlin compilation failed in both variants. All three diagnostics artifacts were retained. No JVM module reports were generated. |
+| [12 Build tooling](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47526512997) | — | 13:43:06 | Passed. Gradle reused the configuration cache, completed the packaging dry-run, and preserved the app version. |
+| [15 Actionlint proposal](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47526519322) | — | 13:43:10 | Passed. The retained report shows current and upstream `1.7.12`. The proposed patch is empty. |
+
+Corrected both compiler diagnostics in shared production source. Error display calls `stringResource` directly for its mapped resource IDs. Markdown highlights declare the common `CharacterStyle` span type. A fresh hosted compilation and JVM run still needs to confirm both changes.
+
 ## 2026-12-05 Android regression sources
 
 Added 46 test methods in 13 Kotlin files covering the selected transport and offline behavior, foundations, and quiz-engine scenarios. Updated stale demo test fixtures to use IDs from the packaged bank. Inspected coverage and verified locale placeholders, Help/Privacy section identity, and fixture shape against current source. Kotlin parsing and diff whitespace are source checks. The focused run and its Kotlin compilation still require approval. [Coverage and run command](../../app/src/test/README.md#android-transport-foundations-and-quiz-follow-up)
