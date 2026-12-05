@@ -1,6 +1,8 @@
 package com.mukhtabir.android.ui.components
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -19,7 +21,9 @@ fun performAppHaptic(view: View, confirmed: Boolean = false) {
         } else HapticFeedbackConstants.VIRTUAL_KEY
         if (view.performHapticFeedback(feedback)) return
         // Some devices reject virtual-key feedback while allowing ordinary vibration.
-        val vibrator = view.context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
+        val context = view.context
+        if (context.checkSelfPermission(Manifest.permission.VIBRATE) != PackageManager.PERMISSION_GRANTED) return
+        val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
         if (!vibrator.hasVibrator()) return
         val duration = if (confirmed) 28L else 16L
         if (Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createOneShot(duration,VibrationEffect.DEFAULT_AMPLITUDE))
