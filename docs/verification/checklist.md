@@ -116,7 +116,24 @@ Added 41 further feature/service and screen/platform cases. Checked Kotlin synta
 
 Added regression coverage for late blueprint counts after permission loss, ordered and empty question-ID payloads with an exact source title, matching demo practice/download filters, preserved history and offline packs on upgrade, and the API 25/26 font boundary. Workflow 03 can run the suites with per-module JaCoCo reports. Workflow 07 can select all six API images and validate Arabic/English UI, mirrored navigation, 48 dp navigation targets, keyboard focus, validation, text growth, rotation and co-installation. The demo producer verifies the byte-identical versioned export path under the runner's Desktop override. [Workflow 07 scope](../guides/git-and-github.md#workflow-07-scope).
 
-Kotlin PSI, Python and Groovy syntax, workflow policy, repository integrity and diff checks passed. The new coverage and device selections await hosted execution. TalkBack, deployed API behavior and local Desktop export remain separate verification.
+Kotlin PSI, Python and Groovy syntax, workflow policy, repository integrity and diff checks passed. TalkBack, deployed API behavior and local Desktop export remain separate verification.
+
+Both hosted runs completed on `main` at `27040f4074693102153ddb6d78d9ff1dc120eec2`. Both dispatches used `confirm=true` and ran on attempt 1.
+
+| Run | Other inputs | Dispatch UTC | Result |
+| --- | --- | --- | --- |
+| [03 JVM suites and JaCoCo](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47567263315) | `operation=jvm-coverage` | 2026-12-05 20:45:28 | Passed all 377 tests (294 main, 72 shared, 11 demo) with zero skips. Gradle completed in 3m 32s. |
+| [07 Android device checks](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47567259186) | `api=all`, `checks=device` | 2026-12-05 20:45:25 | Both debug APKs built. The main app passed on APIs 29, 34 and 35. All six emulator jobs and the final verdict failed. |
+
+The JaCoCo XML reports show line and branch coverage of 1.62% and 1.05% for main, 4.43% and 2.86% for shared, and 0.00% for both demo measures. The demo JVM suite ran all 11 tests. Check what the instrumentation records before using these figures as a coverage baseline.
+
+| API | First failing check |
+| --- | --- |
+| 23 | The main app passed bilingual startup, rotation and keyboard focus in the server address field. The capture script timed out looking for **Continue to sign-in**. Demo checks did not run. |
+| 25, 26 | `svc wifi disable` exited 137 during emulator setup. Logcat shows the Wi-Fi service denied `CHANGE_WIFI_STATE` to the shell user. Demo checks did not run. |
+| 29, 34, 35 | The demo capture script expected one node to carry both the Arabic navigation label and the click action. The saved UI hierarchy shows the label on a child and the click action on its parent. |
+
+The follow-up enables JaCoCo probes for Robolectric-loaded Mukhtabir classes and flags module reports with zero line hits. The emulator helper scrolls within the visible form, resolves demo navigation to the clickable control, and uses temporary root for radio requests on the owned API 25 and 26 AOSP emulators. Python and Groovy syntax, workflow policy and repository checks passed. The saved artifacts establish the corrected swipe geometry and navigation target and confirm that the old demo report now registers as incomplete. Fresh hosted results are pending.
 
 ## 2026-12-05 workflow and Android API follow-up
 

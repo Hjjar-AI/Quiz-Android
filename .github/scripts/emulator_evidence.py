@@ -93,6 +93,10 @@ def report_status(report, api, app, digest, checks):
         return 'Capture failed or did not finish'
     if report.get('cleanupErrors') != [] or report.get('ownedPackageCleanup') != 'absent':
         return 'Cleanup unconfirmed'
+    network = report.get('network', {})
+    if (any(network.get(name) != '0' for name in ('wifi_on', 'mobile_data'))
+            or (api in ('25', '26') and report.get('radioSetupShellRestored') is not True)):
+        return 'Radio setup or shell restoration unconfirmed'
     captures = ['startup'] if app == 'main' else ['demo', 'demo-large-text']
     if (report.get('captures') != captures or report.get('installedBytesMatch') is not True
             or report.get('recordingRetained') is not True):

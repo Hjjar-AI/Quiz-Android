@@ -250,11 +250,12 @@ def main():
                     need(dependencies == ['build'] and len(runners) == 1
                          and runners[0].get('with', {}).get('emulator-port') == 5554
                          and runners[0].get('with', {}).get('api-level') == '${{ matrix.api }}'
+                         and runners[0].get('with', {}).get('target') == 'default'
                          and runners[0].get('env', {}).get('CI_EMULATOR_CHECKS') == '${{ inputs.checks }}'
                          and runners[0].get('with', {}).get('script') == 'python3 .github/scripts/capture-emulator.py'
                          and any('python3 .github/scripts/emulator_evidence.py verify' in step.get('run', '')
                                  for step in job['steps'][:job['steps'].index(runners[0])]),
-                         f'{name}: verify producer APKs before owned fixed-port capture')
+                         f'{name}: verify producer APKs before capture on an owned fixed-port AOSP emulator')
             if name == 'verification.yml':
                 need(any(step.get('env', {}).get('CI_OPERATION') == '${{ matrix.operation }}'
                          and step.get('run') == 'python3 .github/scripts/hosted-android.py "$CI_OPERATION"'

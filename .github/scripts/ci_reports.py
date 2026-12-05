@@ -46,6 +46,7 @@ def coverage_summary(directory, modules):
             if report.tag != 'report':
                 raise ValueError('Unexpected JaCoCo report format')
             values = []
+            covered_lines = 0
             for kind in ('LINE', 'BRANCH'):
                 counters = report.findall(f"counter[@type='{kind}']")
                 if not counters and kind == 'BRANCH':
@@ -56,7 +57,12 @@ def coverage_summary(directory, modules):
                 counts = [int(counters[0].attrib[key]) for key in ('covered', 'missed')]
                 if min(counts) < 0 or not sum(counts):
                     raise ValueError(f'Invalid {kind} coverage counter')
+                if kind == 'LINE':
+                    covered_lines = counts[0]
                 values.append(f'{counts[0]}/{sum(counts)} ({counts[0] * 100 / sum(counts):.1f}%)')
+            if covered_lines == 0:
+                values[0] += ' — no line hits recorded'
+                complete = False
         except (ET.ParseError, KeyError, OSError, ValueError):
             values = ['Missing or invalid report', '—']
             complete = False

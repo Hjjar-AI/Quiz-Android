@@ -54,7 +54,7 @@ After the files are committed/pushed and workflows exist on the repository's def
 | **00 Workflow syntax** / `workflows.yml` | Download checksum-pinned actionlint and a hash-pinned YAML parser, enforce manual/public/pin/cache/retention policy, validate workflow YAML/shell. One-day diagnostics. |
 | **01 Repository integrity** / `repository.yml` | Existing lightweight source/configuration/link and redacted credential-pattern checks. No Gradle or suite reads. Summary only. |
 | **02 Dependency vulnerabilities** / `dependencies.yml` | Resolve main debug/release and demo debug runtime classpaths, including shared dependencies, plus settings and project buildscript classpaths through `:app:ciDependencyInventory`. Query exact public Maven coordinates through [OSV's API](https://google.github.io/osv.dev/api/). One-day inventory/findings/triage/logs. Incomplete resolution fails. Advisory exceptions require an exact coordinate, reason and future expiry. |
-| **03 Compilation and JVM** / `verification.yml` | Choose `compile-debug` (default), `compile-release`, `jvm`, `jvm-coverage` or `all`. The coverage selection runs the three JVM suites and adds one JaCoCo HTML/XML report per module. `all` runs the three standard selections on at most two runners at once. |
+| **03 Compilation and JVM** / `verification.yml` | Choose `compile-debug` (default), `compile-release`, `jvm`, `jvm-coverage` or `all`. The coverage selection runs the three JVM suites and adds one JaCoCo HTML/XML report per module. It includes Mukhtabir classes loaded by Robolectric and requires recorded line hits in each module. `all` runs the three standard selections on at most two runners at once. |
 | **04 Production Android lint** / `quality.yml` | Production `lintDebug` for the main, shared, and demo modules, with test sources excluded. The summary shows issue counts by severity and module. HTML/XML reports and attempt logs are retained for one day. |
 | **05 Security analysis** / `security.yml` | Serial CodeQL Java/Kotlin, Python and Actions; extended queries for compiled/Python languages. Java/Kotlin extraction compiles the main app and demo, including their shared code. Scoped result upload and one-day SARIF/diagnostics. Requires actual GitHub eligibility/settings. |
 | **06 Debug APKs** / `android.yml` | Select `application=main` (default), `demo` or `both`. The selected apps build serially with unchanged versions and share the `unsigned-debug` dependency cache. Each APK has a separate one-day artifact with its SHA-256 checksum and diagnostics. The ephemeral runner signer can update only an installation with a matching certificate. |
@@ -126,7 +126,9 @@ Every ADB command is bound to `emulator-5554`. The helper refuses non-GitHub-hos
 
 The final summary uses the producer's small receipt and the per-API diagnostics. It requires a successful build and emulator matrix, both terminal app reports per API, matching provenance, expected captures and confirmed cleanup. Missing, duplicate, stale and interrupted evidence prevents a pass. Cancelled runs remain incomplete. Use a fresh manual dispatch after inspecting failures. Artifacts from an earlier attempt cannot complete the current evidence set.
 
-With `checks=device`, main must reach startup in Arabic and English, retain server setup through rotation, focus the address field with keyboard Tab, show the invalid-address error and render enlarged setup text. Demo must expose a correctly mirrored, labelled navigation control and a populated Library in both languages, retain Settings through rotation, and launch alongside main under a different installed UID. Both report the completed assertions. API 35 requests airplane mode and waits for two matching radio readings before launch. TalkBack traversal, pseudolocales, full visual review, process death and live server behavior remain separate. [Recorded emulator results](../verification/checklist.md#hosted-handoff).
+With `checks=device`, main must reach startup in Arabic and English, retain server setup through rotation, focus the address field with keyboard Tab, show the invalid-address error and render enlarged setup text. Form swipes use the visible scroll area when the keyboard reduces it. Demo must expose a correctly mirrored, labelled navigation control and a populated Library in both languages, retain Settings through rotation, and launch alongside main under a different installed UID. Demo navigation checks use the bounds and focus of the actionable control when Compose places its label on a child. Both apps report the completed assertions.
+
+The API 25 and 26 AOSP images need temporary ADB root for the Wi-Fi and mobile-data requests. The helper verifies the owned debuggable AVD, restores the shell UID and confirms both radios read off before launch. API 35 in device mode requests airplane mode and waits for two matching radio readings. TalkBack traversal, pseudolocales, full visual review, process death and live server behavior remain separate. [Recorded emulator results](../verification/checklist.md#hosted-handoff).
 
 ## Deferred backend and Vue work
 
@@ -143,3 +145,11 @@ These are suggestions for a later authorized task, based on current Git metadata
 | Shared release process | Document backend-first rollout and matching-client versions using existing contracts. Keep credentials, database backups, browser bundles, APKs and private evidence out of Git; decide release/signing/storage policy before copying publishing or cleanup automation. |
 
 Remaining activation and verification belong in the [current work queue](../workPlan.md); executed checks and their limits belong in [verification status](../verification/checklist.md).
+
+## Shared references on this workstation
+
+The shared guide root is `/mnt/Common/General Pograming and IDE Related Guides`. Paths below start there.
+
+- Android workflow kit at `Git/Workflows/Android/README.md`.
+- Workflow YAML loader at `Git/Workflows/yaml-validation.md`.
+- Toolchain and build-cache troubleshooting at `Android/build-cache-troubleshooting.md`.

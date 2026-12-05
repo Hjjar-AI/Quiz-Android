@@ -8,5 +8,16 @@ gradle.beforeProject { project ->
                 }
             }
         }
+        project.pluginManager.withPlugin('jacoco') {
+            project.tasks.withType(Test).configureEach { task ->
+                if (task.name == 'testDebugUnitTest') {
+                    task.jacoco {
+                        // Robolectric's sandbox defines application classes without a code source.
+                        includeNoLocationClasses = true
+                        includes = ['com.mukhtabir.android.*']
+                    }
+                }
+            }
+        }
     }
 }

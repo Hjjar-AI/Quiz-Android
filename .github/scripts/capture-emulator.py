@@ -283,12 +283,44 @@ def disable_api35_radios(report):
     raise RuntimeError('API 35 network radios did not settle within 30 seconds')
 
 
+def request_radios_off():
+    adb('shell', 'svc', 'wifi', 'disable')
+    adb('shell', 'svc', 'data', 'disable')
+
+
+def disable_legacy_radios(report):
+    # The API 25/26 AOSP Wi-Fi service rejects the shell UID. Use root only
+    # for the radio requests, then restore shell before collecting evidence.
+    owned_device()
+    if (adb('shell', 'id', '-u').stdout.strip() != b'2000'
+            or adb('shell', 'getprop', 'ro.debuggable').stdout.strip() != b'1'):
+        raise RuntimeError('Legacy radio setup requires a debuggable AVD with the shell UID')
+    try:
+        adb('root')
+        adb('wait-for-device')
+        owned_device()
+        if adb('shell', 'id', '-u').stdout.strip() != b'0':
+            raise RuntimeError('Legacy radio setup could not obtain the root UID')
+        request_radios_off()
+    finally:
+        adb('wait-for-device')
+        owned_device()
+        adb('unroot')
+        adb('wait-for-device')
+        owned_device()
+        if adb('shell', 'id', '-u').stdout.strip() != b'2000':
+            raise RuntimeError('Legacy radio setup could not restore the shell UID')
+        report['radioSetupShellRestored'] = True
+
+
 def disable_network_radios(report):
     if report['api'] == '35' and (report['kind'] == 'release' or 'deviceChecks' in report):
         disable_api35_radios(report)
         return
-    adb('shell', 'svc', 'wifi', 'disable')
-    adb('shell', 'svc', 'data', 'disable')
+    if report['api'] in ('25', '26'):
+        disable_legacy_radios(report)
+    else:
+        request_radios_off()
     deadline = time.monotonic() + 15
     while True:
         report['network'] = {
@@ -318,7 +350,16 @@ def verify_installed_bytes(package, digest):
             raise RuntimeError('Installed APK differs from verified artifact')
 
 
-def find_device_control(package, description, matches, search=None, rotation=None):
+def clickable_target(tree, node, package):
+    parents = {child: parent for parent in tree.iter('node') for child in parent}
+    while node is not None and node.get('package') == package and node.get('enabled') == 'true':
+        if node.get('clickable') == 'true':
+            return node
+        node = parents.get(node)
+    return None
+
+
+def find_device_control(package, description, matches, search=None, rotation=None, *, clickable=False, focused=False):
     deadline = time.monotonic() + 30
     moves = 0
     while time.monotonic() < deadline:
@@ -332,9 +373,11 @@ def find_device_control(package, description, matches, search=None, rotation=Non
             continue
         for node in tree.iter('node'):
             if node.get('package') == package and node.get('enabled') == 'true' and matches(node):
-                return raw, node
+                target = clickable_target(tree, node, package) if clickable else node
+                if target is not None and (not focused or target.get('focused') == 'true'):
+                    return raw, target
         if search is not None and moves < 5:
-            search()
+            search(tree)
             moves += 1
         time.sleep(0.5)
     raise RuntimeError(f'Expected device control: {description}')
@@ -344,12 +387,12 @@ def text_matches(label):
     return lambda node: node.get('text') == label or node.get('text', '').startswith((label + '\n', label + ', '))
 
 
-def focus_with_tab(package, description, matches):
-    def tab():
+def focus_with_tab(package, description, matches, *, clickable=False):
+    def tab(_tree=None):
         adb('shell', 'input', 'keyevent', 'KEYCODE_TAB')
 
     tab()
-    return find_device_control(package, description, lambda node: node.get('focused') == 'true' and matches(node), tab)
+    return find_device_control(package, description, matches, tab, clickable=clickable, focused=True)
 
 
 def display_size():
@@ -359,10 +402,11 @@ def display_size():
     return int.from_bytes(png[16:20], 'big'), int.from_bytes(png[20:24], 'big')
 
 
-def scroll_down(x_ratio=0.5):
-    width, height = display_size()
-    x = str(round(width * x_ratio))
-    adb('shell', 'input', 'swipe', x, str(height * 3 // 4), x, str(height // 3), '350')
+def scroll_down(_tree, x_ratio=0.5, *, bounds=None):
+    left, top, right, bottom = bounds or (0, 0, *display_size())
+    height = bottom - top
+    x = str(left + round((right - left) * x_ratio))
+    adb('shell', 'input', 'swipe', x, str(top + height * 3 // 4), x, str(top + height // 3), '350')
 
 
 def verify_rotation(package, label, output):
@@ -391,6 +435,13 @@ def verify_rotation(package, label, output):
 
 
 def verify_main_controls(package, output, report):
+    def scroll_setup(tree):
+        # The keyboard can cover the lower half of the physical display.
+        for node in tree.iter('node'):
+            if node.get('package') == package and node.get('scrollable') == 'true':
+                scroll_down(tree, bounds=text_bounds(node))
+                return
+
     checks = report['deviceChecks']
     arabic_start = localized_label('launch_connect_server', 'ar')
     raw, _ = find_device_control(package, arabic_start, text_matches(arabic_start))
@@ -416,10 +467,11 @@ def verify_main_controls(package, output, report):
     (output / 'keyboard-focus.xml').write_bytes(raw)
     adb('shell', 'input', 'text', 'invalid-address')
     submit = localized_label('server_continue', 'en')
-    _, button = find_device_control(package, submit, text_matches(submit), scroll_down)
+    raw, button = find_device_control(package, submit, text_matches(submit), scroll_setup, clickable=True)
+    (output / 'setup-submit.xml').write_bytes(raw)
     tap_node(button)
     error = localized_label('server_invalid_address', 'en')
-    raw, _ = find_device_control(package, error, text_matches(error), scroll_down)
+    raw, _ = find_device_control(package, error, text_matches(error), scroll_setup)
     (output / 'validation.xml').write_bytes(raw)
     checks.append('keyboard-validation')
 
@@ -438,8 +490,7 @@ def verify_main_controls(package, output, report):
 
 def demo_menu(package, language, evidence):
     label = localized_label('demo_navigation', language, 'demo')
-    raw, menu = find_device_control(package, label, lambda node: node.get('content-desc') == label
-                                   and node.get('clickable') == 'true')
+    raw, menu = find_device_control(package, label, lambda node: node.get('content-desc') == label, clickable=True)
     left, top, right, bottom = text_bounds(menu)
     width, _ = display_size()
     if (left + right > width) != (language == 'ar'):
@@ -455,9 +506,9 @@ def demo_menu(package, language, evidence):
 def verify_demo_library(package, language, output):
     menu = demo_menu(package, language, output / f'navigation-{language}.xml')
     if language == 'en':
-        label = menu.get('content-desc')
+        label = localized_label('demo_navigation', language, 'demo')
         raw, _ = focus_with_tab(package, 'keyboard focus in demo navigation',
-                                lambda node: node.get('content-desc') == label)
+                                lambda node: node.get('content-desc') == label, clickable=True)
         (output / 'navigation-keyboard-focus.xml').write_bytes(raw)
         adb('shell', 'input', 'keyevent', 'KEYCODE_DPAD_CENTER')
     else:
@@ -478,7 +529,7 @@ def verify_demo_controls(package, output, report):
     checks.append('arabic-rtl-navigation')
     tap_node(demo_menu(package, 'ar', output / 'navigation-ar-from-library.xml'))
     settings_ar = localized_label('nav_settings', 'ar')
-    _, settings = find_device_control(package, settings_ar, text_matches(settings_ar), lambda: scroll_down(0.75))
+    _, settings = find_device_control(package, settings_ar, text_matches(settings_ar), lambda tree: scroll_down(tree, 0.75))
     tap_node(settings)
     language = localized_label('language', 'ar')
     _, section = find_device_control(package, language, text_matches(language), scroll_down)
@@ -491,7 +542,7 @@ def verify_demo_controls(package, output, report):
     checks.append('english-ltr-navigation')
     tap_node(demo_menu(package, 'en', output / 'navigation-en-from-library.xml'))
     settings_en = localized_label('nav_settings', 'en')
-    _, settings = find_device_control(package, settings_en, text_matches(settings_en), lambda: scroll_down(0.25))
+    _, settings = find_device_control(package, settings_en, text_matches(settings_en), lambda tree: scroll_down(tree, 0.25))
     tap_node(settings)
     verify_rotation(package, settings_en, output / 'settings.xml')
     checks.append('settings-rotation')
