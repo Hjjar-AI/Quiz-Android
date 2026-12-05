@@ -78,6 +78,9 @@ class DownloadedSessionSyncTest {
                     }
                     "/api/v1/study/pause/" -> if (pauseFails) MockResponse().setResponseCode(503)
                         .setBody("""{"code":503,"message":"unavailable"}""") else envelope("null")
+                    "/api/v1/exam/results/" -> envelope(
+                        """{"correct_count":0,"total_questions":1,"accuracy":0,"total_time":60,"answered_count":0,"source_session_id":"session-1","history_id":77,"mode":"exam"}""",
+                    )
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -150,6 +153,42 @@ class DownloadedSessionSyncTest {
         vm.syncDownloadedAnswers(); settle(vm)
         assertEquals(requestCount, server.requestCount)
     }
+    @Test fun `accepting the server answer resolves conflict without replaying the draft`() {
+        savedAnswer = 2
+        savedConfidence = 1
+        val vm = model()
+        vm.syncDownloadedAnswers()
+        settle(vm)
+        assertNotNull(vm.state.value.syncConflict)
+        vm.resolveDownloadedConflict(keepDevice = false)
+        assertNull(vm.state.value.syncConflict)
+        assertEquals(2, vm.state.value.selectedAnswer)
+        assertEquals(1, vm.state.value.confidence)
+        assertTrue(persisted().answers.isEmpty())
+        assertEquals(2, persisted().pages.single().savedAnswer)
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test fun `keeping a conflicting draft saves the new baseline for explicit retry`() {
+        savedAnswer = 2
+        savedConfidence = 1
+        val vm = model()
+        vm.syncDownloadedAnswers()
+        settle(vm)
+        assertNotNull(vm.state.value.syncConflict)
+        vm.resolveDownloadedConflict(keepDevice = true)
+        assertTrue(writes.isEmpty())
+        val kept = persisted().answers.single()
+        assertEquals(1, kept.answer)
+        assertEquals(2, kept.baseAnswer)
+        assertEquals(1, kept.baseConfidence)
+        vm.syncDownloadedAnswers()
+        settle(vm)
+        val expected = writes.single().getValue("expected_slot").jsonObject
+        assertEquals(2, expected.getValue("answer").jsonPrimitive.int)
+        assertEquals(1, expected.getValue("confidence").jsonPrimitive.int)
+        assertTrue(persisted().answers.isEmpty())
+    }
     @Test fun `foreign bundle identity cannot acknowledge or discard queued answers`() {
         foreignBundle = true
         val vm = model()
@@ -187,5 +226,93 @@ class DownloadedSessionSyncTest {
         assertFalse(vm.state.value.locallyFinished)
         assertFalse(persisted().locallyFinished)
         assertEquals(0, server.requestCount)
+    }
+
+    @Test fun `downloaded navigation stays local and restores the selected page`() {
+        val second = page().copy(index = 1, total = 2,
+            question = SessionQuestionDto(14, "Second question", listOf("C", "D"), correctAnswer = 2))
+        val initial = snapshot(queued = false)
+        store.writeDownloadedSession(41, initial.copy(session = initial.session.copy(questionIds = listOf(13, 14)),
+            pages = listOf(page().copy(total = 2), second))).getOrThrow()
+        val vm = model()
+        vm.previous()
+        vm.goTo(2)
+        assertEquals(0, vm.state.value.questionPage?.index)
+        vm.next()
+        assertEquals(14L, vm.state.value.questionPage?.question?.id)
+        assertEquals(1, persisted().session.currentIndex)
+        val reopened = model()
+        assertEquals(14L, reopened.state.value.questionPage?.question?.id)
+        reopened.previous()
+        assertEquals(13L, reopened.state.value.questionPage?.question?.id)
+        reopened.goTo(1)
+        assertEquals(1, reopened.state.value.questionPage?.index)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun `downloaded study stages answer confidence and reflection in order without duplicates`() {
+        store.writeDownloadedSession(41, snapshot(queued = false)).getOrThrow()
+        val vm = model()
+        assertTrue(vm.selectAnswer(2))
+        assertEquals(false, vm.state.value.isCorrect)
+        assertFalse(vm.selectAnswer(2))
+        vm.selectConfidence(4)
+        vm.selectConfidence(1)
+        vm.selectConfidence(1)
+        vm.recordReflection("unsupported")
+        vm.recordReflection("misread")
+        vm.recordReflection("guessed")
+
+        val queued = persisted().answers
+        assertEquals(listOf(SessionDraftKind.ANSWER, SessionDraftKind.ANSWER, SessionDraftKind.REFLECTION), queued.map { it.kind })
+        assertEquals(listOf(3, 1, 1), queued.map { it.confidence })
+        assertEquals("misread", queued.last().errorReason)
+        assertTrue(queued.all { it.answer == 2 && it.questionId == 13L })
+        vm.finish()
+        assertTrue(vm.state.value.syncRequired)
+        assertEquals(queued, persisted().answers)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun `local study finish freezes accumulated countdown and overtime without network`() {
+        val initial = snapshot(queued = false)
+        val timed = initial.copy(session = initial.session.copy(accumulatedTime = 75, durationMinutes = 1),
+            timerDisabled = false)
+        store.writeDownloadedSession(41, timed).getOrThrow()
+        val vm = model()
+        vm.finishStudyLocally()
+        val finished = persisted()
+        assertTrue(finished.locallyFinished)
+        assertEquals(15, finished.finishedTimerSeconds)
+        assertTrue(finished.finishedTimerOvertime)
+        assertTrue(model().state.value.locallyFinished)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun `timed downloaded study freezes remaining seconds before the deadline`() {
+        val initial = snapshot(queued = false)
+        store.writeDownloadedSession(41, initial.copy(session = initial.session.copy(accumulatedTime = 20,
+            durationMinutes = 1), timerDisabled = false)).getOrThrow()
+        model().finishStudyLocally()
+        val finished = persisted()
+        assertEquals(40, finished.finishedTimerSeconds)
+        assertFalse(finished.finishedTimerOvertime)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun `expired downloaded exam finishes once without taking another answer`() {
+        val initial = snapshot(queued = false, mode = "exam")
+        store.writeDownloadedSession(41, initial.copy(session = initial.session.copy(accumulatedTime = 61,
+            durationMinutes = 1), timerDisabled = false)).getOrThrow()
+        val vm = model()
+        val finished = runBlocking { withTimeout(5_000) { vm.state.first { it.results != null && !it.isLoading } } }
+        assertEquals(77L, finished.results?.historyId)
+        assertFalse(vm.selectAnswer(1))
+        vm.finish()
+        assertNull(store.readFinish(41).getOrThrow())
+        assertTrue(writes.isEmpty())
+        assertEquals(2, server.requestCount)
+        assertEquals("/api/v1/auth/csrf/", server.takeRequest(2, java.util.concurrent.TimeUnit.SECONDS)?.path)
+        assertEquals("/api/v1/exam/results/", server.takeRequest(2, java.util.concurrent.TimeUnit.SECONDS)?.path)
     }
 }

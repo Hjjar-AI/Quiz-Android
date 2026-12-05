@@ -44,4 +44,13 @@ class NativeContrastTest {
             assertEquals(it.name, previewThemeColors(it, false).background, previewThemeColors(it, true).background)
         }
     }
+
+    @Test fun `every palette provides opaque background and native text colors`() {
+        for (theme in ThemePreference.values()) for (dark in listOf(false, true)) {
+            val colors = previewThemeColors(theme, dark)
+            for (color in listOf(colors.background, colors.surface, colors.onBackground, colors.onSurface)) {
+                assertEquals("$theme dark=$dark", 1f, color.alpha, 0f)
+            }
+        }
+    }
 }

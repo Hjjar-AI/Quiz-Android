@@ -98,6 +98,28 @@ class HistoryViewModelTest : HttpViewModelTest() {
         assertEquals("34", restored.state.value.userFilter); assertEquals("12", restored.state.value.appliedUserFilter)
         assertEquals("12", listRequests().last().requestUrl?.queryParameter("user_id"))
     }
+    @Test fun `collapsing a pending History detail cancels the read and permits a fresh request`() {
+        respond = { page() }
+        val vm = model()
+        val gate = holdResponse(errorResponse())
+        vm.toggleDetails(7)
+        try {
+            assertTrue(gate.awaitRequest())
+            assertTrue(vm.state.value.detailLoading)
+            vm.toggleDetails(7)
+            assertNull(vm.state.value.expandedId)
+            assertFalse(vm.state.value.detailLoading)
+            respond = { envelope("""{"id":7,"mode":"study","total_questions":2,"answered_count":2,"correct_count":1,"accuracy":50.0,"time_spent":60,"completed_at":"2026-10-23T12:00:00Z"}""") }
+            vm.toggleDetails(7)
+            ready(vm)
+        } finally {
+            gate.release()
+        }
+        assertEquals(listOf(row), vm.state.value.items)
+        assertEquals(7L, vm.state.value.detail?.id)
+        assertNull(vm.state.value.detailError)
+        assertEquals(2, requests.count { it.requestUrl?.encodedPath == "/api/v1/history/7/" })
+    }
     @Test fun `busy history read suppresses duplicate refreshes`() {
         respond = { page() }; val vm = model(); val gate = holdResponse(page())
         vm.load()

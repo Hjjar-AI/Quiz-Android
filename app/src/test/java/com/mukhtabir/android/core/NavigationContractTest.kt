@@ -1,6 +1,7 @@
 package com.mukhtabir.android.core
 
 import com.mukhtabir.android.R
+import com.mukhtabir.android.data.remote.TestMode
 import com.mukhtabir.android.data.remote.UserDto
 import org.junit.Assert.*
 import org.junit.Test
@@ -40,5 +41,30 @@ class NavigationContractTest {
         assertTrue("history" in routes)
         assertTrue("more/admin/users" in routes)
         assertFalse("more/admin/permissions" in routes)
+    }
+
+    @Test fun `catalog destinations have unique identities and consistently resolve their labels`() {
+        val routes = NavigationCatalog.moreDestinations
+        assertEquals(routes.size, routes.map { it.route }.toSet().size)
+        for (destination in routes) {
+            assertEquals(destination, ShellNavigation.parent(destination.route + "?example=1"))
+            assertEquals(destination.route, destination.labelRes, ShellNavigation.title(destination.route))
+        }
+    }
+
+    @Test fun `launch presets and setup requests can each be consumed only once`() {
+        val holder = QuizPresetHolder()
+        holder.configure(TestMode.STUDY)
+        assertEquals(TestMode.STUDY, holder.consumeSetupMode())
+        assertNull(holder.consumeSetupMode())
+        holder.configure(TestMode.EXAM)
+        val preset = QuizPreset(TestMode.RECALL, listOf(14, 13), "Practice")
+        holder.set(preset)
+        assertNull(holder.consumeSetupMode())
+        assertEquals(preset, holder.consume())
+        assertNull(holder.consume())
+        holder.set(preset)
+        holder.clear()
+        assertNull(holder.consume())
     }
 }

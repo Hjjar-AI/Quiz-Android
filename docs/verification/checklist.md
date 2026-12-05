@@ -2,6 +2,12 @@
 
 Current evidence and pending verification only. Reusable implementation guidance stays in the [native UI](../guides/native-ui.md) and [offline/recovery](../guides/offline-and-recovery.md) guides.
 
+## 2026-12-05 Android regression sources
+
+Added 46 test methods in 13 Kotlin files covering the selected transport and offline behavior, foundations, and quiz-engine scenarios. Updated stale demo test fixtures to use IDs from the packaged bank. Inspected coverage and verified locale placeholders, Help/Privacy section identity, and fixture shape against current source. Kotlin parsing and diff whitespace are source checks. The focused run and its Kotlin compilation still require approval. [Coverage and run command](../../app/src/test/README.md#android-transport-foundations-and-quiz-follow-up)
+
+Added 41 further feature/service and screen/platform cases. Checked Kotlin syntax, manifest and privacy XML, search translations, packaged Privacy headings, and mocked request/response shapes against current source. Focused JVM execution and compilation await approval. Device rotation, actual process death, TalkBack, real notification and sharing flows, and deployed server behavior remain unverified. [Coverage](../../app/src/test/README.md#feature-and-screen-follow-up) · [Run command](../../app/src/test/README.md#feature-and-screen-run)
+
 ## 2026-12-05 workflow and Android API follow-up
 
 - Static route analysis matched **163 concrete Android route samples** and **194 verb/path combinations** across 156 service call sites plus five transport calls, including dynamic builders and inherited Django view methods. Compared the master delete query fields, explicit master answer/navigation baselines, attempt/result fields, offline pack and frozen completion identities, question choices and translations, history, planner, admin writes, import file parts and streamed exports. Android's activity calendar uses Analytics streak history. The Excel export path resolved but failed the POST handler's format check, so ordinary Android exports now map Excel to the `excel` route while state packages use `xlsx`.

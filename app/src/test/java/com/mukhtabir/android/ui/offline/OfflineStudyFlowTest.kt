@@ -233,6 +233,43 @@ class OfflineStudyFlowTest {
         assertTrue(store.readOffline(41, true).isFailure)
         assertTrue(uploads.isEmpty())
     }
+
+    @Test fun `inactive account lock persists across restart and same account can recover frozen study`() {
+        val frozen = complete(model(localOnly = true))
+        assertEquals(41L, store.cachedOfflineOwner().getOrThrow())
+        store.lockInactiveAccount().getOrThrow()
+        val reopened = SessionDraftStore(context)
+        assertNull(reopened.cachedOfflineOwner().getOrThrow())
+        assertTrue(reopened.readOfflinePack(41, true, packId).isFailure)
+        assertTrue(reopened.readOfflinePack(41, false, packId).isFailure)
+        assertTrue(reopened.retryBinding(41).isFailure)
+
+        reopened.bind(41, "sample-owner").getOrThrow()
+        val restored = reopened.readOfflinePack(41, false, packId).getOrThrow()
+        assertEquals(frozen.completionId, restored.completionId)
+        assertEquals(frozen.answers, restored.answers)
+        assertEquals(frozen.frozenTime, restored.frozenTime)
+        assertEquals(41L, reopened.cachedOfflineOwner().getOrThrow())
+        assertTrue(uploads.isEmpty())
+    }
+
+    @Test fun `an inactive callback for a former server cannot lock the current server`() {
+        val oldAddress = server.url("/api/v1/").toString()
+        val original = persisted()
+        val settings = ServerSettings(context)
+        settings.save("https://another.example/api/v1/").getOrThrow()
+        val current = SessionDraftStore(context)
+        current.bind(41, "other-server-account").getOrThrow()
+        assertTrue(store.lockInactiveAccount().isFailure)
+        assertFalse(settings.requiresProfileAuthentication())
+        assertTrue(current.readOffline(41, false).getOrThrow().isEmpty())
+
+        settings.save(oldAddress).getOrThrow()
+        val originalProfile = SessionDraftStore(context)
+        assertNull(originalProfile.cachedOfflineOwner().getOrThrow())
+        originalProfile.bind(41, "sample-owner").getOrThrow()
+        assertEquals(original, originalProfile.readOfflinePack(41, false, packId).getOrThrow())
+    }
     @Test fun `corrupted pack fails open instead of becoming a successful empty session`() {
         val directory = File(context.noBackupFilesDir, "offline-${ServerSettings(context).profile()}")
         requireNotNull(directory.listFiles()?.single()).writeText("corrupted fixture")

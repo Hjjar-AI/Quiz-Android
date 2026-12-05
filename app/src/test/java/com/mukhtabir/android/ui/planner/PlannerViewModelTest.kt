@@ -91,6 +91,23 @@ class PlannerViewModelTest : HttpViewModelTest() {
         vm.resolvePlan(keep = true); assertFalse(vm.state.value.conflict); assertEquals("25", vm.state.value.target)
         vm.resolvePlan(keep = false); assertEquals("30", vm.state.value.target)
     }
+    @Test fun `stale delete identity leaves the planner and local edits available for review`() {
+        defaults()
+        val vm = model()
+        vm.update("target", "25")
+        respond = { errorResponse(409) }
+        vm.delete()
+        val failed = await(vm.state) { !it.loading && it.actionError != null }
+        assertEquals(409, (failed.actionError as? ApiException)?.statusCode)
+        assertEquals(7L, failed.planner?.id)
+        assertEquals("25", failed.target)
+        assertTrue(failed.recoveryRequired)
+        vm.delete()
+        val request = requests.single { it.method == "DELETE" }
+        assertEquals("/api/v1/study-planner/delete/", request.requestUrl?.encodedPath)
+        assertEquals("7", request.requestUrl?.queryParameter("expected_id"))
+        assertEquals("3", request.requestUrl?.queryParameter("expected_version"))
+    }
     @Test fun `stored uncertain draft suppresses automatic progress and save replay`() {
         defaults(); val store = store()
         val saved = """

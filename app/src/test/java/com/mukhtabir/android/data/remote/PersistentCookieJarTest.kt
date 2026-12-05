@@ -127,4 +127,16 @@ class PersistentCookieJarTest {
         assertFalse(jar.hasSessionCookie())
         assertTrue(jar.loadForRequest(origin).isEmpty())
     }
+
+    @Test
+    fun `signing out one session cookie retains a valid CSRF cookie without restoring authentication`() {
+        val jar = PersistentCookieJar(context)
+        val csrf = cookie("csrftoken", "csrf")
+        jar.saveFromResponse(origin, listOf(cookie(), csrf))
+        val expired = Cookie.Builder().name("sessionid").value("").hostOnlyDomain(origin.host).path("/").expiresAt(0).build()
+        jar.saveFromResponse(origin, listOf(expired))
+        val reopened = PersistentCookieJar(context)
+        assertFalse(reopened.hasSessionCookie())
+        assertEquals(listOf(csrf), reopened.loadForRequest(origin))
+    }
 }

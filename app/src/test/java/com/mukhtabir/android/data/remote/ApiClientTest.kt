@@ -110,6 +110,46 @@ class ApiClientTest {
     }
 
     @Test
+    fun `confirmed inactive account uses the dedicated lock callback and keeps its reason`() = runTest {
+        val callbacks = mutableListOf<String>()
+        val api = ApiClient(context, server.url("/api/v1/").toString(),
+            onSessionCleared = { callbacks += "clear" }, onSessionExpired = { callbacks += "expire" },
+            onAccountInactive = { callbacks += "lock" })
+        server.enqueue(MockResponse().setBody("""{"code":200,"data":{}}""")
+            .addHeader("Set-Cookie", "sessionid=previous-session; Path=/; Max-Age=3600; HttpOnly"))
+        api.get(ApiEndpoints.Auth.ME)
+        assertTrue(api.hasPersistedSession())
+        val event = CompletableDeferred<String>()
+        val collector = launch(Dispatchers.Unconfined) { api.sessionExpired.collect { event.complete(it) } }
+        try {
+            response(401, """{"code":401,"message":"","details":{"reason":"ACCOUNT_INACTIVE"}}""")
+            val error = runCatching { api.currentUser() }.exceptionOrNull() as ApiException
+            assertEquals("ACCOUNT_INACTIVE", error.reason)
+            assertEquals(listOf("lock"), callbacks)
+            assertTrue(event.isCompleted)
+            assertEquals("ACCOUNT_INACTIVE", event.await())
+            assertFalse(api.hasPersistedSession())
+            assertEquals(2, server.requestCount)
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun `generic HTTP errors use the localized status fallbacks`() = runTest {
+        val api = client()
+        val app = AppPreferences.wrapContext(context)
+        val messages = mapOf(408 to R.string.error_timeout, 413 to R.string.error_request_too_large,
+            422 to R.string.api_reason_validation_error, 429 to R.string.api_reason_rate_limited)
+        for ((status, resource) in messages) {
+            response(status, """{"code":$status,"message":"","details":{"reason":"REQUEST_FAILED"}}""")
+            val error = runCatching { api.get(ApiEndpoints.Questions.BASE) }.exceptionOrNull() as ApiException
+            assertEquals(status, error.statusCode)
+            assertEquals(app.getString(resource), error.summary)
+        }
+    }
+
+    @Test
     fun `typed csrf rejection refreshes token and retries identical mutation once`() = runTest {
         token("first-token")
         rejected("CSRF_FAILED")

@@ -3,6 +3,8 @@ package com.mukhtabir.android.data.remote
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.mukhtabir.android.ui.auth.AuthUiState
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.DeserializationStrategy
@@ -36,6 +38,65 @@ class DtoContractTest {
         .setBody("""{"code":200,"data":$data}"""))
     private fun request() = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)) { "Expected API request missing" }
     private fun csrf() = response("""{"token":"sample-csrf"}""")
+
+    @Test fun `server selection omits ids but explicit practice preserves their order`() = runTest {
+        val sessions = TestSessionService(api)
+        val session = """{"session_id":"sample","mode":"study"}"""
+        csrf()
+        response(session)
+        response(session)
+        sessions.start(TestMode.STUDY, StartSessionRequest(limit = 3))
+        sessions.start(TestMode.STUDY, StartSessionRequest(limit = 3, questionIds = listOf(9, 2, 4)))
+        request() // CSRF
+        val pool = request()
+        assertEquals("/api/v1/study/start/study/", pool.path)
+        assertFalse("question_ids" in Json.parseToJsonElement(pool.body.readUtf8()).jsonObject)
+        val practice = Json.parseToJsonElement(request().body.readUtf8()).jsonObject
+        assertEquals(listOf(9L, 2L, 4L), practice.getValue("question_ids").jsonArray.map { it.jsonPrimitive.long })
+    }
+
+    @Test fun `Excel flat and portable exports use their distinct wire formats`() = runTest {
+        val transfer = TransferService(api)
+        val target = File.createTempFile("excel-contract", ".xlsx",
+            ApplicationProvider.getApplicationContext<Context>().cacheDir)
+        try {
+            csrf()
+            repeat(3) {
+                server.enqueue(MockResponse().setBody("workbook")
+                    .setHeader("Content-Disposition", "attachment; filename=\"questions.xlsx\""))
+            }
+            val ordinary = transfer.export(target, "xlsx", false, false, false, emptyMap(), buildJsonObject {})
+            val verified = transfer.export(target, "xlsx", true, false, false, emptyMap(), buildJsonObject {})
+            val state = transfer.export(target, "xlsx", false, true, true, emptyMap(), buildJsonObject {})
+            assertTrue(listOf(ordinary, verified, state).all { it.filename == "questions.xlsx" })
+            assertEquals("workbook", target.readText())
+            request() // CSRF
+            val flatRequest = request()
+            val verifiedRequest = request()
+            val stateRequest = request()
+            assertEquals("POST", flatRequest.method)
+            assertEquals("/api/v1/database/export/excel/", flatRequest.path)
+            assertEquals("POST", verifiedRequest.method)
+            assertEquals("/api/v1/database/export/excel/verified/", verifiedRequest.path)
+            assertEquals("GET", stateRequest.method)
+            assertEquals("/api/v1/database/export/state/", stateRequest.requestUrl?.encodedPath)
+            assertEquals("xlsx", stateRequest.requestUrl?.queryParameter("format"))
+        } finally {
+            target.delete()
+        }
+    }
+
+    @Test fun `debug text hides secrets while wire and storage serialization retain them`() {
+        val secret = "sample-private-value"
+        val password = GeneratedPasswordDto(secret)
+        val pack = OfflinePack("sample", secret, emptyList())
+        assertFalse(password.toString().contains(secret))
+        assertFalse(pack.newMaterial().toString().contains(secret))
+        assertFalse(AuthUiState(password = secret).toString().contains(secret))
+        assertEquals(secret, api.encode(GeneratedPasswordDto.serializer(), password).jsonObject
+            .getValue("temp_password").jsonPrimitive.content)
+        assertEquals(secret, api.encode(OfflinePack.serializer(), pack).jsonObject.getValue("token").jsonPrimitive.content)
+    }
 
     @Test fun `analytics maps fractional aggregates nullable colours and exact tag names`() {
         val value = decode("analytics", AnalyticsSummaryDto.serializer())

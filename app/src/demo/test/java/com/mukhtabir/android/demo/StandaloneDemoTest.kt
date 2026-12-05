@@ -14,6 +14,8 @@ import com.mukhtabir.android.data.remote.PlannerWriteRequest
 import com.mukhtabir.android.data.remote.StartSessionRequest
 import com.mukhtabir.android.data.remote.SubmitAnswerRequest
 import com.mukhtabir.android.data.remote.TestMode
+import com.mukhtabir.android.util.QuestionContentLimits
+import com.mukhtabir.android.util.contentLength
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
@@ -33,6 +35,8 @@ class StandaloneDemoTest {
 
     private val application get() = RuntimeEnvironment.getApplication()
     private val fixtures by lazy { DemoFixtures(application) }
+    private val firstQuestionId get() = fixtures.questions.first().id
+    private val unbookmarkedQuestionId get() = fixtures.questions.first { it.id !in fixtures.seed().bookmarks }.id
     private val context by lazy {
         val directory = storage.newFolder()
         object : ContextWrapper(application) {
@@ -53,6 +57,36 @@ class StandaloneDemoTest {
         assertTrue(launch.hasCategory(Intent.CATEGORY_LAUNCHER))
     }
 
+    @Test fun `packaged question bank has stable unique identities and valid grading material`() {
+        val rows = fixtures.questions
+        assertEquals(547, rows.size)
+        assertEquals(rows.size, rows.map { it.id }.toSet().size)
+        assertEquals(7, fixtures.sourceBooks.size)
+        assertEquals(rows.size, fixtures.sourceBooks.sumOf { it.count })
+        for (row in rows) {
+            assertTrue(row.id > 0)
+            assertFalse(row.sourceDocument.isNullOrBlank())
+            assertTrue(row.question.isNotBlank())
+            assertTrue(row.question.contentLength() <= QuestionContentLimits.QUESTION)
+            assertTrue(row.explanation.orEmpty().contentLength() <= QuestionContentLimits.EXPLANATION)
+            assertTrue(row.choices.size in 2..QuestionContentLimits.MAX_CHOICES)
+            assertTrue(requireNotNull(row.correctAnswer) in 1..row.choices.size)
+            assertEquals(row.choices.size, row.choices.map(String::trim).toSet().size)
+            assertTrue(row.choices.all { it.isNotBlank() && it.contentLength() <= QuestionContentLimits.CHOICE })
+            assertTrue(row.tags.isNotEmpty())
+        }
+    }
+
+    @Test fun `demo quiz includes only selected source questions and rejects explicitly empty ids`() = runBlocking {
+        val sessions = DemoSessions(reopen(), fixtures)
+        val source = fixtures.sourceBooks.first()
+        val session = sessions.start(TestMode.STUDY, StartSessionRequest(3, sourceDocument = source.name))
+        assertEquals(minOf(3, source.count), session.questionIds.size)
+        assertEquals(setOf(source.name), session.questionIds.map { fixtures.byId.getValue(it).sourceDocument }.toSet())
+        val empty = runCatching { sessions.start(TestMode.EXAM, StartSessionRequest(3, questionIds = emptyList())) }
+        assertEquals(400, (empty.exceptionOrNull() as? ApiException)?.statusCode)
+    }
+
     @Test fun `one shot read failure clears only after a connected read and offline blocks writes`() = runBlocking {
         val store = reopen()
         val bookmarks = DemoBookmarks(store, fixtures)
@@ -62,24 +96,24 @@ class StandaloneDemoTest {
         store.setConnected(false)
         assertTrue(runCatching { catalog.list() }.exceptionOrNull() is DemoConnectionException)
         assertTrue(DemoFailure.READ in store.connection.value.armed)
-        assertTrue(runCatching { bookmarks.set(2, true) }.exceptionOrNull() is DemoConnectionException)
+        assertTrue(runCatching { bookmarks.set(unbookmarkedQuestionId, true) }.exceptionOrNull() is DemoConnectionException)
 
         store.setConnected(true)
         assertTrue(runCatching { catalog.list() }.exceptionOrNull() is DemoConnectionException)
         assertEquals(initial, catalog.list())
-        assertFalse(bookmarks.state(2))
+        assertFalse(bookmarks.state(unbookmarkedQuestionId))
         assertTrue(store.connection.value.armed.isEmpty())
     }
 
     @Test fun `uncertain answer can be read after reopening and recall and exam keep reveal rules`() = runBlocking {
         val store = reopen()
         val sessions = DemoSessions(store, fixtures)
-        val recall = sessions.start(TestMode.RECALL, StartSessionRequest(1, questionIds = listOf(1)))
+        val recall = sessions.start(TestMode.RECALL, StartSessionRequest(1, questionIds = listOf(firstQuestionId)))
         val hidden = sessions.question(TestMode.RECALL, recall.sessionId).question
         assertTrue(hidden.choicesHidden)
         assertTrue(hidden.choices.isEmpty())
         assertNull(hidden.correctAnswer)
-        val correct = requireNotNull(fixtures.byId.getValue(1).correctAnswer)
+        val correct = requireNotNull(fixtures.byId.getValue(firstQuestionId).correctAnswer)
         val answer = SubmitAnswerRequest(recall.sessionId, answer = correct, action = "same", expectedIndex = 0, confidence = 3)
         assertEquals(400, (runCatching { sessions.submit(TestMode.RECALL, answer) }.exceptionOrNull() as? ApiException)?.statusCode)
 
@@ -94,7 +128,7 @@ class StandaloneDemoTest {
         assertEquals("My prediction", saved.savedPreAnswer)
         assertEquals(true, saved.savedIsCorrect)
 
-        val exam = resumed.start(TestMode.EXAM, StartSessionRequest(1, questionIds = listOf(1)))
+        val exam = resumed.start(TestMode.EXAM, StartSessionRequest(1, questionIds = listOf(firstQuestionId)))
         assertEquals(8, exam.durationMinutes)
         resumed.submit(TestMode.EXAM, answer.copy(sessionId = exam.sessionId))
         val examPage = resumed.questions(TestMode.EXAM, exam.sessionId).questions.single()
@@ -107,7 +141,7 @@ class StandaloneDemoTest {
     @Test fun `finish response loss leaves one durable completion and preserves the recovery marker`() = runBlocking {
         val store = reopen()
         val sessions = DemoSessions(store, fixtures)
-        val session = sessions.start(TestMode.STUDY, StartSessionRequest(1, questionIds = listOf(1)))
+        val session = sessions.start(TestMode.STUDY, StartSessionRequest(1, questionIds = listOf(firstQuestionId)))
         val marker = PendingSessionFinish(session.sessionId, TestMode.STUDY.path)
         store.writeFinish(SAMPLE_USER_ID, marker).getOrThrow()
         val originalTotal = DemoHistory(store).list().total
@@ -128,14 +162,15 @@ class StandaloneDemoTest {
         val first = reopen()
         val preferences = AppPreferences(context)
         preferences.setDisplay(preferences.display.value.copy(compact = true))
-        DemoBookmarks(first, fixtures).set(2, true)
-        DemoCatalog(first, fixtures).rate(2, 4)
-        val draft = SessionDraft("demo-session", "recall", 2, 0, SessionDraftKind.RECALL_TEXT, preAnswer = "Recall")
+        val questionId = unbookmarkedQuestionId
+        DemoBookmarks(first, fixtures).set(questionId, true)
+        DemoCatalog(first, fixtures).rate(questionId, 4)
+        val draft = SessionDraft("demo-session", "recall", questionId, 0, SessionDraftKind.RECALL_TEXT, preAnswer = "Recall")
         first.write(SAMPLE_USER_ID, draft).getOrThrow()
 
         val second = reopen()
-        assertTrue(DemoBookmarks(second, fixtures).state(2))
-        assertEquals(4, DemoCatalog(second, fixtures).rating(2).userRating)
+        assertTrue(DemoBookmarks(second, fixtures).state(questionId))
+        assertEquals(4, DemoCatalog(second, fixtures).rating(questionId).userRating)
         assertEquals(draft, second.read(SAMPLE_USER_ID).getOrThrow())
         assertTrue(second.read(SAMPLE_USER_ID + 1).isFailure)
         second.arm(DemoFailure.FINISH, true)
@@ -144,11 +179,33 @@ class StandaloneDemoTest {
         assertTrue(second.read(SAMPLE_USER_ID).isFailure)
 
         val clean = reopen()
-        assertFalse(DemoBookmarks(clean, fixtures).state(2))
-        assertEquals(0, DemoCatalog(clean, fixtures).rating(2).userRating)
+        assertFalse(DemoBookmarks(clean, fixtures).state(questionId))
+        assertEquals(0, DemoCatalog(clean, fixtures).rating(questionId).userRating)
         assertNull(clean.read(SAMPLE_USER_ID).getOrThrow())
         assertEquals(DemoConnection(), clean.connection.value)
         assertTrue(AppPreferences(context).display.value.compact)
+    }
+
+    @Test fun `demo planner rejects stale update and delete without changing the saved plan`() = runBlocking {
+        val planner = DemoPlanner(reopen(), fixtures)
+        val initial = planner.get()
+        val request = PlannerWriteRequest(initial.version, initial.id, 20, startDate = initial.today,
+            targetTags = listOf("heart, lung"))
+        val first = planner.update(request)
+        val saved = planner.update(request.copy(expectedId = first.id, expectedVersion = first.version, targetQuestionsPerDay = 25))
+        val stale = request.copy(expectedId = first.id, expectedVersion = first.version)
+        val updateFailure = runCatching { planner.update(stale) }.exceptionOrNull()
+        val deleteFailure = runCatching { planner.delete(first.id, first.version) }.exceptionOrNull()
+        assertEquals(409, (updateFailure as? ApiException)?.statusCode)
+        assertEquals(409, (deleteFailure as? ApiException)?.statusCode)
+        val reopened = DemoPlanner(reopen(), fixtures)
+        val persisted = reopened.get()
+        assertEquals(saved.id, persisted.id)
+        assertEquals(saved.version, persisted.version)
+        assertEquals(25, persisted.targetQuestionsPerDay)
+        assertEquals(listOf("heart, lung"), persisted.targetTags)
+        reopened.delete(saved.id, saved.version)
+        assertEquals(0L, reopened.get().id)
     }
 
     @Test fun `downloaded practice stays local and a lost upload receipt counts once across learner views`() = runBlocking {
