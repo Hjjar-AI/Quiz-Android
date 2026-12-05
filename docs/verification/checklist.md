@@ -99,6 +99,13 @@ Pushed `7ce1c669fb298eddc27e4279f270f50a4bc9870d` to `main`. The following runs 
 
 Python syntax, policy for all 16 workflows, repository integrity and diff whitespace passed. Hosted lint reports and API 35 startup evidence are pending.
 
+Pushed `eda0edcdad6adacd0d5b683aebd0687c02209a3d` to `main` and confirmed both dispatches with `confirm=true`.
+
+| Run | Other inputs | Dispatch UTC | Attempt | Last observed |
+| --- | --- | --- | --- | --- |
+| [04 Production lint](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47561268271) | — | 19:43:56 | 1 | Pending |
+| [08 Release inspection and startup](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47561263926) | `api=both` | 19:43:53 | 1 | In progress |
+
 ## 2026-12-05 Android regression sources
 
 Added 46 test methods in 13 Kotlin files covering the selected transport and offline behavior, foundations, and quiz-engine scenarios. Updated stale demo test fixtures to use IDs from the packaged bank. Inspected coverage and verified locale placeholders, Help/Privacy section identity, and fixture shape against current source. Kotlin parsing and diff whitespace are source checks. The focused run and its Kotlin compilation still require approval. [Coverage and run command](../../app/src/test/README.md#android-transport-foundations-and-quiz-follow-up)
