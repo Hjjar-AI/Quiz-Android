@@ -11,10 +11,17 @@ import com.mukhtabir.android.ui.home.DashboardViewModel
 import com.mukhtabir.android.ui.notices.NoticesViewModel
 import com.mukhtabir.android.ui.questions.LibraryRatingsViewModel
 import com.mukhtabir.android.ui.questions.QuestionLibraryViewModel
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.SocketPolicy
@@ -48,29 +55,42 @@ class LearnerFeatureFlowTest : HttpViewModelTest() {
         assertEquals(setOf(14L), vm.state.value.selectedIds)
     }
 
-    @Test fun `a superseded Library read cannot replace the newer result or surface cancellation as error`() {
-        val started = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        respond = { request -> when (request.requestUrl?.encodedPath) {
-            "/api/v1/questions/" -> {
-                if (request.requestUrl?.queryParameter("page") == "2") questionPage(2)
-                else {
-                    started.countDown()
-                    check(release.await(5, TimeUnit.SECONDS))
-                    errorResponse()
-                }
+    @Test fun `a superseded Library read cannot replace the newer result or surface cancellation as error`() = runTest {
+        val firstRead = CompletableDeferred<Continuation<QuestionPageDto>>()
+        val firstReadFinished = CompletableDeferred<Unit>()
+
+        fun pageResult(page: Int) = QuestionPageDto(
+            items = listOf(QuestionDto(id = 12L + page, question = "Page $page")),
+            total = 2, page = page, perPage = 1, totalPages = 2,
+        )
+
+        val questions = object : LearnerQuestions by QuestionService(api) {
+            override suspend fun tags() = TagListDto()
+
+            override suspend fun list(
+                page: Int, perPage: Int, search: String?, categoryId: Long?, difficulty: String?,
+                verifiedOnly: Boolean, tag: String?,
+            ): QuestionPageDto {
+                if (page == 2) return pageResult(2)
+                check(page == 1) { "Unexpected page $page" }
+                currentCoroutineContext().job.invokeOnCompletion { firstReadFinished.complete(Unit) }
+                // Let the stale response arrive even after the ViewModel cancels its read.
+                return suspendCoroutine { firstRead.complete(it) }
             }
-            "/api/v1/questions/categories/", "/api/v1/questions/tags/" -> envelope("""{"items":[]}""")
-            else -> errorResponse(404)
-        } }
-        val vm = library()
-        try {
-            assertTrue(started.await(2, TimeUnit.SECONDS))
-            vm.load(2)
-            await(vm.state) { !it.isLoading && it.page == 2 }
-        } finally {
-            release.countDown()
         }
+        val categories = object : LearnerCategories {
+            override suspend fun list() = CategoryListDto()
+        }
+        val vm = own(QuestionLibraryViewModel(questions, categories, 1, 1, false, 41, SavedStateHandle(), ""))
+        val staleResponse = withTimeout(5_000) { firstRead.await() }
+        try {
+            vm.load(2)
+            withTimeout(5_000) { vm.state.first { !it.isLoading && it.page == 2 } }
+        } finally {
+            staleResponse.resume(pageResult(1))
+        }
+        withTimeout(5_000) { firstReadFinished.await() }
+        assertEquals(2, vm.state.value.page)
         assertEquals(14L, vm.state.value.items.single().id)
         assertNull(vm.state.value.error)
     }

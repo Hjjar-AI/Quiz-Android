@@ -14,6 +14,10 @@ ROOT = Path(__file__).resolve().parents[2]
 ANDROID = '{http://schemas.android.com/apk/res/android}'
 
 
+def permission_names(manifest):
+    return {node.attrib[ANDROID + 'name'] for node in manifest if node.tag.startswith('uses-permission')}
+
+
 def main(apk):
     if os.environ.get('GITHUB_ACTIONS') != 'true':
         raise ValueError('Explicit hosted operation required')
@@ -47,11 +51,14 @@ def main(apk):
             raise ValueError('Packaged policy differs from current source: ' + attribute)
     if not app.get(ANDROID + 'networkSecurityConfig'):
         raise ValueError('Missing configured network security policy')
-    permissions = {node.get(ANDROID + 'name') for node in manifest if node.tag.startswith('uses-permission')}
-    expected = {node.get(ANDROID + 'name') for node in source if node.tag.startswith('uses-permission')}
+    shared_source = ET.parse(ROOT / 'app/src/shared/AndroidManifest.xml').getroot()
+    permissions = permission_names(manifest)
+    expected = permission_names(source) | permission_names(shared_source)
     receiver = 'com.mukhtabir.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
-    if permissions - {receiver} != expected:
-        raise ValueError('Unexpected merged permission set; review actual shipping graph')
+    missing = expected - permissions
+    unexpected = permissions - expected - {receiver}
+    if missing or unexpected:
+        raise ValueError(f'Merged permission mismatch (missing={sorted(missing)}, unexpected={sorted(unexpected)})')
     if receiver in permissions:
         declaration = next((node for node in manifest.findall('permission') if node.get(ANDROID + 'name') == receiver), None)
         protection = declaration.get(ANDROID + 'protectionLevel', '') if declaration is not None else ''

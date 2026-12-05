@@ -65,7 +65,24 @@ The main JVM reports contain a Robolectric null-pointer failure in the `NetworkM
 
 - Workflow 06 attempt 2 retried only demo at `17:16:49 UTC` on `28c8b14`. It restored the same older `unsigned-demo` cache and again failed during Kotlin plugin resolution. Workflow 06 now shares `unsigned-debug` for both apps. The main and demo APK artifacts retain their separate scopes.
 - The Robolectric fixture now marks the default network inactive before `onLost`. The two quiz cases advance the test scheduler through the count debounce and retain their state and request assertions.
-- Lint selects the 8.13.2 analyzer through AGP's lint override. The release shrinker applies Tink's narrow rule for the optional Error Prone `Immutable` annotation. GitHub checks still need to confirm the changes. [Lint override](https://developer.android.com/develop/ui/compose/tooling/lint) · [Tink rule](https://github.com/tink-crypto/tink-java/issues/7).
+- Lint selects the 8.13.2 analyzer through AGP's lint override. The release shrinker applies Tink's narrow rule for the optional Error Prone `Immutable` annotation. [Lint override](https://developer.android.com/develop/ui/compose/tooling/lint) · [Tink rule](https://github.com/tink-crypto/tink-java/issues/7).
+
+Pushed the follow-up fixes at `cd76997a080aed9ac2d184415d46e30a75170bb5`. Workflow policy, repository integrity and diff whitespace checks passed. The following GitHub runs finished on `main` with `confirm=true`, attempt 1.
+
+| Run | Other inputs | Dispatch UTC | Result |
+| --- | --- | --- | --- |
+| [03 JVM](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47547482337) | `operation=jvm` | 17:22:37 | Main 292/293, shared 69/69 and demo 9/9, with zero skipped. All three corrected cases passed. The remaining failure was a 5-second timeout in the superseded Library read case. |
+| [04 Production lint](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47547491548) | — | 17:22:42 | Failed. The 8.13.2 analyzer expects Kotlin metadata 2.2.0 and the project emits 2.4.0. The same four `RememberReturnType` errors remain. |
+| [06 Demo APK](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47547495702) | `application=demo` | 17:22:45 | Passed on the first Gradle attempt. The runner restored the `unsigned-debug` cache, uploaded the demo APK bundle and saved the new cache key. |
+| [08 Release inspection and startup](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47547487009) | `api=both` (23/35) | 17:22:40 | Gradle assembled and minified the APK. The subsequent inspection rejected the merged permission set and both startup jobs were skipped. The checker reads the main manifest, while the shared source manifest declares `VIBRATE`. The exact merged list was unavailable because inspection failed before writing its report. |
+
+#### Library test, lint and release inspection fixes
+
+- The Library regression now holds a non-cooperative page-one read, loads page two, then delivers page one and waits for the canceled job to finish before checking the displayed items and error state.
+- Lint selects the 9.5.3 analyzer. Its published compiler JAR identifies itself as `2.4.20-dev-6724-for-lint`. The Gradle wrapper, AGP, app Kotlin and stored app version retain their pins.
+- The release verifier checks permissions declared by the main and shared manifests and reports exact discrepancies. Source inspection confirmed four main declarations and shared `VIBRATE`. The generated receiver permission still requires signature protection.
+
+Python syntax, workflow policy, repository integrity and diff whitespace passed. Hosted JVM, lint, APK inspection and startup results still need verification.
 
 ## 2026-12-05 Android regression sources
 

@@ -1,6 +1,6 @@
 # Remaining repository work
 
-The [current GitHub results](verification/checklist.md#runs-on-the-corrected-kotlin-source) confirm debug/release compilation, CodeQL and debug emulator capture on Gradle 8.14.8. JVM, lint, the standalone demo build in workflow 06, and release minification still have failures.
+The [latest GitHub results](verification/checklist.md#follow-up-fixes) confirm debug demo packaging, all three corrected JVM cases and release APK assembly. The Library timeout, lint metadata mismatch and release permission inspection remain open.
 
 ## Git, API and Android test follow-up
 
@@ -15,7 +15,7 @@ The [current GitHub results](verification/checklist.md#runs-on-the-corrected-kot
 - Verify the reviewed bank after a demo build. Check the 547-question Library, seven source titles and counts, source-filtered practice and downloads, Arabic question display in both locales, and upgrade handling for completed history, offline packs and retired sample sessions.
 - Verify both debug APKs side by side and check the merged demo manifest. Confirm that the standalone demo opens on Home and that the main app still reaches server setup, sign-in, and saved downloads.
 - Verify that the next local demo assemble exports the versioned APK to `Desktop/Mukhtabir/demo/debug/`.
-- Verify Arabic/English, large text, restoration, failure recovery and upload deduplication. Workflow 06 uploaded its main APK. Verify the standalone demo job after the shared debug dependency-cache change. Workflow 07 built and verified the debug APKs for both apps.
+- Verify Arabic/English, large text, restoration, failure recovery and upload deduplication. Workflow 06 uploaded separate main and demo APK artifacts. Workflow 07 built and verified the debug APKs for both apps.
 
 ## Other Android work
 
@@ -25,8 +25,8 @@ Application/device/API work remains in the [verification checklist](verification
 
 - Review, commit, and push remaining source updates when requested. The optional hook is not activated. Functional and accessibility follow-up remains open after workflow 07's API 29/35 startup and visual evidence passed.
 - User will add keys later: configure the separate signing environments, four secrets and fingerprint in each, then their repository readiness variables using the [signing setup](guides/git-and-github.md#signing-setup-for-later). Verify workflow 10 with `application=both` and `publication=artifact` after signing setup, including separate package/checksum receipts and installed-update continuity. Publication defaults to artifacts. After separate publication approval, verify an authorized draft’s saved commit target and exact uploaded asset digests. Stored versions stay unchanged; authorize any intended production version increase separately.
-- Verify the three JVM fixture corrections and lint analyzer upgrade on GitHub. Instrumentation coverage and workflow 07 behavioral regression coverage require separately explicit test-file scope. See the [07 scope](guides/git-and-github.md#workflow-07-scope).
-- Verify the Tink shrinker rule with workflow 08, `api=both`. Check actual merged manifest/resources/permissions/assets/alignment and confirm API 23/35 use the same inspected APK, reach minified main-app startup, retain one process for 30 seconds and complete owned cleanup.
+- Verify the deterministic Library stale-read case and lint 9.5.3 analyzer on GitHub. Instrumentation coverage and workflow 07 behavioral regression coverage require separately explicit test-file scope. See the [07 scope](guides/git-and-github.md#workflow-07-scope).
+- Verify the corrected merged-permission check in workflow 08 with `api=both`, including the actual merged manifest, resources, permissions, assets and alignment. Confirm API 23/35 use the same inspected APK, reach minified main-app startup, retain one process for 30 seconds and complete owned cleanup.
 - Cleanup previews for 09 and 14 passed. Before any authorized deletion, review the [cleanup scope](guides/git-and-github.md#workflow-09-scope) and retain needed evidence. Automatic deletion remains disabled.
 - Confirm Actions/code-scanning and CODEOWNERS eligibility when needed. Visibility, default branch, selected security protections and default workflow permissions were verified through GitHub. [Hosted controls](guides/git-and-github.md#hosted-controls)
 - Keep backend/Vue work deferred; the [Git review](guides/git-and-github.md#deferred-backend-and-vue-work) records their evidenced ignore/link gaps and proposed adaptations.
