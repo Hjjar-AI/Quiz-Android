@@ -14,3 +14,34 @@ updates:
         patterns: ['*']
     commit-message:
       prefix: 'chore(deps)'
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    groups:
+      android-libraries:
+        patterns: ['*']
+    ignore:
+      # Kotlin, Compose compiler, and AGP updates need a coordinated toolchain review.
+      - dependency-name: 'org.jetbrains.kotlin:*'
+      - dependency-name: 'org.jetbrains.kotlin.*'
+      - dependency-name: 'com.android.tools.build:*'
+      - dependency-name: 'com.android.application*'
+      - dependency-name: 'com.android.library*'
+    commit-message:
+      prefix: 'chore(deps)'
+  - package-ecosystem: pip
+    directory: /.github
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    groups:
+      ci-python:
+        patterns: ['*']
+    commit-message:
+      prefix: 'chore(deps)'

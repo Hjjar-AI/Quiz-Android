@@ -13,7 +13,7 @@ OUTPUT = Path('ci-output')
 BUNDLE = OUTPUT / 'emulator-apks'
 RECEIPT = 'apk-receipt.json'
 PACKAGES = {'main': 'com.mukhtabir.android', 'demo': 'com.mukhtabir.android.demo'}
-API_SELECTIONS = {'both': ('29', '35'), '23': ('23',), '29': ('29',), '35': ('35',)}
+API_SELECTIONS = {'both': ('29', '35'), **{api: (api,) for api in ('23', '25', '26', '29', '34', '35')}}
 
 
 def origin():

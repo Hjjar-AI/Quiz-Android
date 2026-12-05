@@ -14,8 +14,11 @@ DEBUG_APK_FILES = {'android.yml', 'sign-debug.yml'}
 DEBUG_MATRIX = {
     'kind': """${{ fromJSON(inputs.application == 'both' && '["debug","demo"]' || inputs.application == 'main' && '["debug"]' || inputs.application == 'demo' && '["demo"]' || 'invalid-application') }}""",
 }
+CAPTURE_APIS = ['23', '25', '26', '29', '34', '35']
 EMULATOR_MATRIX = {
-    'api': """${{ fromJSON(inputs.api == 'both' && '[29,35]' || inputs.api == '23' && '[23]' || inputs.api == '29' && '[29]' || inputs.api == '35' && '[35]' || 'invalid-api-selection') }}""",
+    'api': """${{ fromJSON(inputs.api == 'both' && '[29,35]' || """
+           + ' || '.join(f"inputs.api == '{api}' && '[{api}]'" for api in CAPTURE_APIS)
+           + """ || 'invalid-api-selection') }}""",
 }
 RELEASE_MATRIX = {
     'api': """${{ fromJSON(inputs.api == 'both' && '[23,35]' || inputs.api == '23' && '[23]' || inputs.api == '35' && '[35]' || 'invalid-api-selection') }}""",
@@ -32,6 +35,20 @@ READ_ARTIFACTS = {'contents': 'read', 'actions': 'read'}
 SIGNING_FILES = {'sign-debug.yml', 'sign-release.yml'}
 INDEPENDENT_ANDROID_WORKFLOWS = {'verification.yml', 'emulator.yml'}
 WORKFLOW_REF_CONCURRENCY = '${{ github.workflow }}-${{ github.ref }}'
+ANDROID_BUILD_CONCURRENCY = 'mukhtabir-hosted-android'
+DEPENDENCY_CACHE_PREFIX = 'mukhtabir-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.dependency-scope }}--'
+DEPENDENCY_SCOPES = {
+    'android.yml': 'unsigned-${{ matrix.kind }}',
+    'build-tooling.yml': 'build-tooling',
+    'dependencies.yml': 'dependency-inventory',
+    'emulator.yml': 'emulator-debug',
+    'quality.yml': 'lint',
+    'release.yml': 'release-check',
+    'security.yml': 'codeql-java',
+    'sign-debug.yml': 'sign-debug-${{ matrix.kind }}',
+    'sign-release.yml': 'sign-release',
+    'verification.yml': '${{ matrix.operation }}',
+}
 PUBLICATION_CONFIRMED = CONFIRMED[:-3] + " && inputs.publication != 'artifact' }}"
 
 
@@ -63,6 +80,10 @@ def main():
                      f'{context}: local action path/recursion')
                 if not directory.is_relative_to(ROOT / '.github/actions') or directory in stack:
                     continue
+                if action == './.github/actions/setup-android':
+                    expected_scope = DEPENDENCY_SCOPES.get(context.split('/', 1)[0])
+                    need(expected_scope is not None and inputs.get('dependency-scope') == expected_scope,
+                         f'{context}: explicit operation-specific dependency cache scope required')
                 local = load_yaml(directory / 'action.yml')
                 need(local['runs']['using'] == 'composite', f'{context}: composite action required')
                 steps(local['runs']['steps'], action, (*stack, directory))
@@ -89,7 +110,11 @@ def main():
                 need(paths in (wrapper_paths, dependency_paths)
                      and (paths != wrapper_paths or key.startswith('mukhtabir-wrapper-v1-')
                           or key == '${{ steps.restore-wrapper.outputs.cache-primary-key }}')
-                     and (paths != dependency_paths or key.startswith('mukhtabir-dependencies-v1-')),
+                     and (paths != dependency_paths or (
+                         key.startswith(DEPENDENCY_CACHE_PREFIX + '${{ hashFiles(')
+                         and key.endswith(') }}')
+                         and inputs.get('restore-keys', '').splitlines() == [DEPENDENCY_CACHE_PREFIX]
+                     )),
                      f'{context}: wrapper and dependency cache paths must stay separate and scoped')
 
     paths = sorted((ROOT / '.github/workflows').glob('*.yml'))
@@ -101,7 +126,11 @@ def main():
         name = path.name
         need(set(data['on']) == {'workflow_dispatch'}, f'{name}: only manual dispatch allowed')
         need(data['permissions'] == {'contents': 'read'}, f'{name}: read-only workflow token required')
-        need(data['concurrency']['cancel-in-progress'] is False, f'{name}: non-cancelling concurrency required')
+        concurrency = data['concurrency']
+        need(concurrency['cancel-in-progress'] is False, f'{name}: non-cancelling concurrency required')
+        queues_android = concurrency['group'] == ANDROID_BUILD_CONCURRENCY or name in INDEPENDENT_ANDROID_WORKFLOWS
+        need(concurrency.get('queue') == 'max' if queues_android else 'queue' not in concurrency,
+             f'{name}: max queue required on Android build groups only')
         if name in INDEPENDENT_ANDROID_WORKFLOWS:
             need(data['concurrency']['group'] == WORKFLOW_REF_CONCURRENCY,
                  f'{name}: same-workflow/ref runs must serialize independently')
@@ -116,7 +145,7 @@ def main():
                  f'{name}: explicit main/demo/both selection with main default required')
         if name in {'emulator.yml', 'release.yml'}:
             choice = data['on']['workflow_dispatch']['inputs']['api']
-            options, default = (['both', '23', '29', '35'], 'both') if name == 'emulator.yml' else (
+            options, default = (['both', *CAPTURE_APIS], 'both') if name == 'emulator.yml' else (
                 ['35', '23', 'both'], '35')
             need(choice['type'] == 'choice' and choice['options'] == options and choice['default'] == default,
                  f'{name}: explicit API choices and default required')
@@ -130,6 +159,9 @@ def main():
                  and set(data['jobs']) == {'check'},
                  f'{name}: explicit standalone or combined operations required')
         for job_id, job in data['jobs'].items():
+            job_concurrency = job.get('concurrency')
+            need(not isinstance(job_concurrency, dict) or 'queue' not in job_concurrency,
+                 f'{name}/{job_id}: queue is managed at workflow scope')
             dependencies = job.get('needs', [])
             dependencies = [dependencies] if isinstance(dependencies, str) else dependencies
             need(all(dependency in data['jobs'] for dependency in dependencies),

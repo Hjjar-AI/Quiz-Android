@@ -2,6 +2,13 @@
 
 Current evidence and pending verification only. Reusable implementation guidance stays in the [native UI](../guides/native-ui.md) and [offline/recovery](../guides/offline-and-recovery.md) guides.
 
+## 2026-12-05 workflow and Android API follow-up
+
+- Static route analysis matched **163 concrete Android route samples** and **194 verb/path combinations** across 156 service call sites plus five transport calls, including dynamic builders and inherited Django view methods. Compared the master delete query fields, explicit master answer/navigation baselines, attempt/result fields, offline pack and frozen completion identities, question choices and translations, history, planner, admin writes, import file parts and streamed exports. Android's activity calendar uses Analytics streak history. The Excel export path resolved but failed the POST handler's format check, so ordinary Android exports now map Excel to the `excel` route while state packages use `xlsx`.
+- Source changes align blueprint access across all three repos, retain encrypted offline work when a disabled account is confirmed, and improve validation and native display/recovery behavior. Runtime proof is pending for these changes. [Learning contract](../../../backend/docs/contracts/learningConsistency.md#selection-activity-and-concepts) · [Recovery contract](../../../backend/docs/contracts/writeRecovery.md)
+- GitHub read-back confirmed Android is public on `main`, with read-only default workflow permissions. Secret scanning, push protection, Dependabot alerts and private vulnerability reporting were enabled and verified. Both GitHub documentation destinations were verified. No hosted workflow was dispatched.
+- Workflow policy passed for 16 definitions. Repository integrity checked 411 text files and 83 local links with zero problems. Kotlin PSI parsed 22 source files and Gradle scripts without syntax errors. YAML parsing, shell syntax, Python AST, bilingual resource XML and Vue syntax checks passed for the changed source. Approval is pending for JVM/Python/Vue regressions, compilation, emulator and hosted validation. [Remaining work](../workPlan.md#git-api-and-android-test-follow-up)
+
 ## Main app launcher bitmap
 
 Exported the transparent **مُختبِر** calligraphy master with `python3 artwork/generate_launcher_icons.py`. Checked dimensions and alpha for the master, all seven launcher densities, and the foreground reference. The source manifest references the density-specific `@mipmap/ic_launcher` resources. APK packaging and device checks for launcher normalization and readability are pending.
@@ -277,7 +284,7 @@ Configured ignored `.signing/debug.keystore` from the existing `mhmmd` key; `dev
 
 ## Verification workflow
 
-Follow [agent policy](../../Agents.md#efficient-verification) and the [build guide](../guides/build-and-setup.md#verification-workflow): use installed tools/persistent caches, preserve versions, check contention/RAM and ask before installing missing requirements. Documentation-only edits need link/consistency checks.
+Follow [agent policy](../working-rules.md#efficient-verification) and the [build guide](../guides/build-and-setup.md#verification-workflow): use installed tools/persistent caches, preserve versions, check contention/RAM and ask before installing missing requirements. Documentation-only edits need link/consistency checks.
 
 Replace superseded results with exact command/scenario, outcome and revision/environment when known. Keep remaining gates explicit; compilation does not establish device, accessibility, storage races or HTTP/concurrency behavior. Do not append bulk logs or recreate separate review histories.
 

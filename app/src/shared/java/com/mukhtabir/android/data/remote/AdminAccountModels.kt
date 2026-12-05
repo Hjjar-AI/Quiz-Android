@@ -15,4 +15,6 @@ data class ActiveAccountDto(
 data class ActiveAccountsDto(val users: Map<Long,ActiveAccountDto> = emptyMap())
 
 @Serializable
-data class GeneratedPasswordDto(@SerialName("temp_password") val tempPassword: String)
+data class GeneratedPasswordDto(@SerialName("temp_password") val tempPassword: String) {
+    override fun toString(): String = "GeneratedPasswordDto(tempPassword=[redacted])"
+}

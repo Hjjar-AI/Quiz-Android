@@ -23,7 +23,7 @@ fun Throwable.userMessage(): String {
     val fallback = stringResource(R.string.error_unknown)
     val api = this as? ApiException
     val apiMessage = api?.let { error ->
-        val reason = apiReasonResource(error.reason)?.let { stringResource(it) } ?: error.summary
+        val reason = apiMessageResource(error.reason, error.statusCode)?.let { stringResource(it) } ?: error.summary
         val fields = error.fieldErrors.map { (field,value) ->
             val label = when(field) {
                 "username" -> stringResource(R.string.username)
@@ -46,15 +46,7 @@ fun Throwable.userMessage(): String {
     }
 
     @StringRes val resId: Int = when (this) {
-        is ApiException -> when (statusCode) {
-            400 -> R.string.error_bad_request
-            401 -> R.string.error_unauthorized
-            403 -> R.string.error_forbidden
-            404 -> R.string.error_not_found
-            409 -> R.string.error_conflict
-            in 500..599 -> R.string.error_server
-            else -> R.string.error_unknown
-        }
+        is ApiException -> apiStatusResource(statusCode)
         is SocketTimeoutException -> R.string.error_timeout
         is UnknownHostException -> R.string.error_no_connection
         is IOException -> R.string.error_network
@@ -77,17 +69,28 @@ fun Throwable.userMessage(): String {
  */
 @StringRes
 fun Throwable.userMessageRes(): Int = when (this) {
-    is ApiException -> apiReasonResource(reason) ?: when (statusCode) {
-        400 -> R.string.error_bad_request
-        401 -> R.string.error_unauthorized
-        403 -> R.string.error_forbidden
-        404 -> R.string.error_not_found
-        409 -> R.string.error_conflict
-        in 500..599 -> R.string.error_server
-        else -> R.string.error_unknown
-    }
+    is ApiException -> apiMessageResource(reason, statusCode) ?: apiStatusResource(statusCode)
     is SocketTimeoutException -> R.string.error_timeout
     is UnknownHostException -> R.string.error_no_connection
     is IOException -> R.string.error_network
+    else -> R.string.error_unknown
+}
+
+@StringRes
+fun apiMessageResource(reason: String?, status: Int?): Int? =
+    apiReasonResource(reason.takeUnless { it == "REQUEST_FAILED" && status in setOf(408, 413, 422, 429) })
+
+@StringRes
+fun apiStatusResource(status: Int?): Int = when (status) {
+    400 -> R.string.error_bad_request
+    401 -> R.string.error_unauthorized
+    403 -> R.string.error_forbidden
+    404 -> R.string.error_not_found
+    408 -> R.string.error_timeout
+    409 -> R.string.error_conflict
+    413 -> R.string.error_request_too_large
+    422 -> R.string.api_reason_validation_error
+    429 -> R.string.api_reason_rate_limited
+    in 500..599 -> R.string.error_server
     else -> R.string.error_unknown
 }

@@ -24,6 +24,7 @@ permissions:
 concurrency:
   group: mukhtabir-hosted-android
   cancel-in-progress: false
+  queue: max
 
 jobs:
   build:
@@ -46,6 +47,8 @@ jobs:
         run: test "$CI_SIGNING_READY" = true
       - name: Set up build tooling without signing secrets
         uses: ./.github/actions/setup-android
+        with:
+          dependency-scope: sign-debug-${{ matrix.kind }}
       - name: Build using the stored version
         env:
           CI_KIND: ${{ matrix.kind }}

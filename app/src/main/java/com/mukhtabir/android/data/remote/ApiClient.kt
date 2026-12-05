@@ -3,7 +3,8 @@ package com.mukhtabir.android.data.remote
 import android.content.Context
 import com.mukhtabir.android.R
 import com.mukhtabir.android.core.AppPreferences
-import com.mukhtabir.android.core.apiReasonResource
+import com.mukhtabir.android.core.apiMessageResource
+import com.mukhtabir.android.core.apiStatusResource
 import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -36,7 +37,8 @@ import kotlin.coroutines.resumeWithException
  * session cookies, Accept-Language, and CSRF tokens on every mutation.
  */
 class ApiClient(context: Context, baseUrl: String, private val onSessionCleared: () -> Unit = {},
-    private val onSessionExpired: () -> Unit = onSessionCleared) {
+    private val onSessionExpired: () -> Unit = onSessionCleared,
+    private val onAccountInactive: () -> Unit = onSessionExpired) {
     private val applicationContext = context.applicationContext
     private val normalizedBaseUrl = baseUrl.trimEnd('/') + "/"
     private val baseHttpUrl = normalizedBaseUrl.toHttpUrl()
@@ -137,6 +139,7 @@ class ApiClient(context: Context, baseUrl: String, private val onSessionCleared:
 
     /** Address changes revoke transport without deleting the retained encrypted profile. */
     @Volatile private var serverDetached = false
+    @Volatile private var sessionGeneration = 0L
 
     @Synchronized
     fun detachServer() {
@@ -145,7 +148,9 @@ class ApiClient(context: Context, baseUrl: String, private val onSessionCleared:
     }
 
     @Synchronized
+    @Synchronized
     private fun clearTransportSession() {
+        sessionGeneration++
         cachedCsrfToken = null
         cookieJar.clear()
         http.dispatcher.cancelAll()
@@ -165,7 +170,11 @@ class ApiClient(context: Context, baseUrl: String, private val onSessionCleared:
     fun expireOnlineSession(reason: String? = null) {
         if (serverDetached) return
         clearTransportSession()
-        if (reason == "ACCOUNT_EXPIRED") onSessionCleared() else onSessionExpired()
+        when (reason) {
+            "ACCOUNT_EXPIRED" -> onSessionCleared()
+            "ACCOUNT_INACTIVE" -> onAccountInactive()
+            else -> onSessionExpired()
+        }
     }
 
     private fun clearLegacyCache() {
@@ -174,6 +183,7 @@ class ApiClient(context: Context, baseUrl: String, private val onSessionCleared:
     }
 
     suspend fun loadBytes(source: String): ByteArray {
+        val generation = sessionGeneration
         val url = runCatching { source.toHttpUrl() }
             .getOrElse {
                 baseHttpUrl.resolve(source)
@@ -191,14 +201,16 @@ class ApiClient(context: Context, baseUrl: String, private val onSessionCleared:
         return try {
             perform(request) { response ->
                 // An external image host's rejection says nothing about our login.
-                if (response.code == 401 && response.request.url.host == baseHttpUrl.host &&
-                    response.request.url.port == baseHttpUrl.port &&
-                    response.request.url.scheme == baseHttpUrl.scheme
-                ) expireSession()
+                if (response.code == 401 && isApiOrigin(response)) {
+                    val envelope = runCatching { json.decodeFromString(ApiEnvelope.serializer(JsonElement.serializer()),
+                        response.peekBody(8192).string()) }.getOrNull()
+                    expireSession(generation, envelope?.details)
+                    throw apiFailure(response.code, envelope?.message.orEmpty(), envelope?.details)
+                }
                 if (!response.isSuccessful) {
                     throw ApiException(
                         response.code,
-                        applicationContext.getString(errorResource(response.code)),
+                        applicationContext.getString(apiStatusResource(response.code)),
                     )
                 }
                 val body = response.body ?: throw ApiException(response.code,
@@ -223,6 +235,7 @@ class ApiClient(context: Context, baseUrl: String, private val onSessionCleared:
     /** Streams authenticated artifacts to a caller-owned private temporary file. */
     suspend fun download(path: String, target: java.io.File, query: Map<String, String?> = emptyMap(),
         body: JsonElement? = null, retryCsrf: Boolean = true): DownloadInfo {
+        val generation = sessionGeneration
         val url = (normalizedBaseUrl + path.trimStart('/')).toHttpUrl().newBuilder()
         query.forEach { (key, value) -> if (value != null) url.addQueryParameter(key, value) }
         val builder = Request.Builder().url(url.build()).header("Accept", "*/*")
@@ -234,7 +247,7 @@ class ApiClient(context: Context, baseUrl: String, private val onSessionCleared:
                 if (!response.isSuccessful) {
                     val envelope = runCatching { json.decodeFromString(ApiEnvelope.serializer(JsonElement.serializer()),
                         response.body?.string().orEmpty()) }.getOrNull()
-                    if(response.code==401) expireSession((safeValidationDetails(envelope?.details)?.get("reason") as? kotlinx.serialization.json.JsonPrimitive)?.content)
+                    if (response.code == 401 && isApiOrigin(response)) expireSession(generation, envelope?.details)
                     if(response.code==403) _profileRefreshRequests.tryEmit(true)
                     throw apiFailure(response.code, envelope?.message.orEmpty(), envelope?.details)
                 }
@@ -357,9 +370,9 @@ class ApiClient(context: Context, baseUrl: String, private val onSessionCleared:
         val context = AppPreferences.wrapContext(applicationContext)
         val reason = (safeValidationDetails(details)?.get("reason") as? kotlinx.serialization.json.JsonPrimitive)?.content
         val english = Locale.getDefault().language != "ar"
-        val summary = apiReasonResource(reason)?.let { context.getString(it) }
+        val summary = apiMessageResource(reason, status)?.let { context.getString(it) }
             ?: message.takeIf { it.isNotBlank() && !(english && it.any { char -> char in '\u0600'..'\u06ff' }) }
-            ?: context.getString(errorResource(status))
+            ?: context.getString(apiStatusResource(status))
         return ApiException(status, summary, details = details,
             fieldErrorFallback = context.getString(R.string.api_reason_validation_error).takeIf { english })
     }
@@ -380,8 +393,9 @@ class ApiClient(context: Context, baseUrl: String, private val onSessionCleared:
     private suspend fun execute(
         request: Request,
         expireOnUnauthorized: Boolean,
-    ): ApiEnvelope<JsonElement> =
-        try {
+    ): ApiEnvelope<JsonElement> {
+        val generation = sessionGeneration
+        return try {
             perform(request, transfer = request.url.encodedPath.contains("/database/")) { response ->
                 val responseBody = response.body?.string().orEmpty()
                 // Status is authoritative even if a proxy returns a non-JSON body.
@@ -393,17 +407,19 @@ class ApiClient(context: Context, baseUrl: String, private val onSessionCleared:
                         responseBody,
                     )
                 }.getOrElse { parsingError ->
-                    if(response.code==401 && expireOnUnauthorized) expireSession()
+                    if (response.code == 401 && expireOnUnauthorized && isApiOrigin(response)) expireSession(generation)
                     throw ApiException(
                         statusCode = response.code,
                         message = applicationContext.getString(
-                            if (!response.isSuccessful) errorResource(response.code) else R.string.error_unknown,
+                            if (!response.isSuccessful) apiStatusResource(response.code) else R.string.error_unknown,
                         ),
                         cause = parsingError,
                     )
                 }
                 if (!response.isSuccessful) {
-                    if(response.code==401 && expireOnUnauthorized) expireSession((safeValidationDetails(envelope.details)?.get("reason") as? kotlinx.serialization.json.JsonPrimitive)?.content)
+                    if (response.code == 401 && expireOnUnauthorized && isApiOrigin(response)) {
+                        expireSession(generation, envelope.details)
+                    }
                     if(response.code==403) _profileRefreshRequests.tryEmit(true)
                     throw apiFailure(response.code, envelope.message, envelope.details)
                 }
@@ -419,6 +435,7 @@ class ApiClient(context: Context, baseUrl: String, private val onSessionCleared:
                 cause = error,
             )
         }
+    }
 
     /** Cancel the actual HTTP call when its screen/request coroutine is canceled. */
     private suspend fun <T> perform(request: Request, transfer: Boolean = false, read: (Response) -> T): T =
@@ -451,19 +468,20 @@ class ApiClient(context: Context, baseUrl: String, private val onSessionCleared:
     private fun networkErrorResource(error: IOException): Int =
         if (error is java.io.InterruptedIOException) R.string.error_timeout else R.string.error_network
 
-    private fun errorResource(statusCode: Int): Int = when (statusCode) {
-        400 -> R.string.error_bad_request
-        401 -> R.string.error_unauthorized
-        403 -> R.string.error_forbidden
-        404 -> R.string.error_not_found
-        409 -> R.string.error_conflict
-        in 500..599 -> R.string.error_server
-        else -> R.string.error_unknown
+    private fun isApiOrigin(response: Response): Boolean {
+        val url = response.request.url
+        return url.scheme == baseHttpUrl.scheme && url.host == baseHttpUrl.host && url.port == baseHttpUrl.port
     }
 
-    private fun expireSession(reason: String? = null) {
+    @Synchronized
+    private fun expireSession(generation: Long, details: JsonElement? = null) {
+        if (serverDetached || generation != sessionGeneration) return
+        val reason = (safeValidationDetails(details)?.get("reason") as? kotlinx.serialization.json.JsonPrimitive)?.content
         expireOnlineSession(reason)
-        _sessionExpired.tryEmit(if(reason=="ACCOUNT_EXPIRED") reason else "session_expired")
+        _sessionExpired.tryEmit(when (reason) {
+            "ACCOUNT_EXPIRED", "ACCOUNT_INACTIVE" -> reason
+            else -> "session_expired"
+        })
     }
 
     private companion object {

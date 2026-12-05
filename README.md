@@ -1,6 +1,6 @@
 # Mukhtabir Android
 
-Native Kotlin/Compose client for Mukhtabir Django: Arabic/English and RTL; Android 6+ (API 23), compile/target SDK 34, build JDK 17 or 21 and Java/Kotlin compilation target 17. Read [working rules](Agents.md) before editing.
+Native Kotlin/Compose client for Mukhtabir Django: Arabic/English and RTL; Android 6+ (API 23), compile/target SDK 34, build JDK 17 or 21 and Java/Kotlin compilation target 17. Read [working rules](docs/working-rules.md) before editing.
 
 ## Documentation map
 
@@ -13,6 +13,7 @@ Native Kotlin/Compose client for Mukhtabir Django: Arabic/English and RTL; Andro
 | Review disposition, current evidence and remaining device/API checks | [Verification status](docs/verification/checklist.md) |
 | Shared server contracts | [Learning](../backend/docs/contracts/learningConsistency.md) · [Writes/recovery](../backend/docs/contracts/writeRecovery.md) · [Schema readiness](../backend/docs/contracts/schemaReadiness.md) |
 | Vue client documentation | [Frontend index](../frontend/docs/README.md) |
+| GitHub copies of the shared documentation | [Django contracts](https://github.com/Hjjar-AI/Quiz-backend/tree/main/docs/contracts) · [Vue documentation](https://github.com/Hjjar-AI/frontend/blob/main/docs/README.md) |
 
 ## Android source folders
 
@@ -29,4 +30,4 @@ Native Kotlin/Compose client for Mukhtabir Django: Arabic/English and RTL; Andro
 
 ## Verification
 
-See the [test suite coverage map and run commands](app/src/test/README.md) and [current evidence and pending checks](docs/verification/checklist.md) for compilation, focused tests and remaining device checks. Builds/compilation/packaging and test runs require explicit confirmation; follow [verification policy](Agents.md#milestone-test-approval).
+See the [test suite coverage map and run commands](app/src/test/README.md) and [current evidence and pending checks](docs/verification/checklist.md) for compilation, focused tests and remaining device checks. Builds/compilation/packaging and test runs require explicit confirmation; follow [verification policy](docs/working-rules.md#milestone-test-approval).

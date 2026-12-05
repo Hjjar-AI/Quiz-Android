@@ -65,6 +65,12 @@ class AppContainer(
                 runCatching { studyReminders.clear() }
             }
         },
+        onAccountInactive = {
+            if (ServerSettings(context.applicationContext).read() == apiBaseUrl) {
+                sessionDraftStore.lockInactiveAccount()
+                runCatching { studyReminders.clear() }
+            }
+        },
     )
 
     val authRepository = AuthRepository(apiClient = apiClient, sessionDraftStore = sessionDraftStore, studyReminders = studyReminders)

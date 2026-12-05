@@ -9,7 +9,9 @@ data class OfflinePack(val id: String,val token: String,val questions: List<Ques
     @SerialName("issued_at") val issuedAt: String? = null,
     @SerialName("images_included") val imagesIncluded: Boolean = true,
     @SerialName("image_question_ids") val imageQuestionIds: List<Long> = emptyList(),
-    @SerialName("content_revision") val contentRevision: String? = null)
+    @SerialName("content_revision") val contentRevision: String? = null) {
+    override fun toString(): String = "OfflinePack(id=$id, token=[redacted], questionCount=${questions.size})"
+}
 @Serializable
 data class OfflineAnswer(val questionId: Long,val answer: Int,val confidence: Int,val answeredAt: String? = null)
 @Serializable

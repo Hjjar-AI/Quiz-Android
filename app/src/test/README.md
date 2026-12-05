@@ -1,6 +1,6 @@
 # Android regression suites
 
-The regression sources follow the three Android modules. Main-app tests remain under `app/src/test`, shared tests live under [`app/src/shared/test`](../shared/test), and standalone demo tests live under [`app/src/demo/test`](../demo/test). See the [verification checklist](../../../docs/verification/checklist.md) for historical runs and current limits. The tests updated for the standalone split are awaiting compilation and execution.
+The regression sources follow the three Android modules. Main-app tests remain under `app/src/test`, shared tests live under [`app/src/shared/test`](../shared/test), and standalone demo tests live under [`app/src/demo/test`](../demo/test). See the [verification checklist](../../../docs/verification/checklist.md) for historical runs and current limits. The [recorded hosted JVM run](../../../docs/verification/checklist.md#hosted-handoff) passed all 284 cases at its recorded revision. See the checklist for the current source and runtime verification limits.
 
 GitHub Actions workflow **03 – Checks – Compilation and JVM** runs all three suites with `operation: jvm` and `confirm: true`. The `all` option adds main-app debug and release compilation. Reports and JUnit XML are retained separately for each module.
 
@@ -32,7 +32,7 @@ The existing `TransportMasterKeysShadow`/`TransportPreferencesShadow` substitute
 
 ## Run commands and approval
 
-[Project policy](../../../Agents.md#milestone-test-approval) requires explicit approval before running these commands, including their compilation work. Run once after checking the installed/cached toolchain, system-wide active builds and available memory using the [verification workflow](../../../docs/guides/build-and-setup.md#verification-workflow). Keep output in one local log. These commands preserve versions and use the existing caches; do not fill cache misses or change dependencies without separate authorization.
+[Project policy](../../../docs/working-rules.md#milestone-test-approval) requires explicit approval before running these commands, including their compilation work. Run once after checking the installed/cached toolchain, system-wide active builds and available memory using the [verification workflow](../../../docs/guides/build-and-setup.md#verification-workflow). Keep output in one local log. These commands preserve versions and use the existing caches; do not fill cache misses or change dependencies without separate authorization.
 
 Full suite, including all newly prepared classes and existing regression classes:
 

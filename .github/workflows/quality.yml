@@ -15,6 +15,7 @@ permissions:
 concurrency:
   group: mukhtabir-hosted-android
   cancel-in-progress: false
+  queue: max
 
 jobs:
   check:
@@ -28,6 +29,8 @@ jobs:
           persist-credentials: false
       - name: Set up Android tooling
         uses: ./.github/actions/setup-android
+        with:
+          dependency-scope: lint
       - name: Run selected operation
         env:
           CI_OPERATION: lint

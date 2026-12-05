@@ -180,7 +180,8 @@ object ApiEndpoints {
         const val EXPORT_STATE = "database/export/state/"
         fun export(format: String, verified: Boolean): String {
             require(format in setOf("json", "csv", "xlsx", "pdf"))
-            return if (verified) "database/export/$format/verified/" else "database/export/$format/"
+            val routeFormat = if (format == "xlsx") "excel" else format
+            return if (verified) "database/export/$routeFormat/verified/" else "database/export/$routeFormat/"
         }
     }
 

@@ -36,7 +36,10 @@ data class AuthUiState(
     val profileRefreshing: Boolean = false,
     val profileError: Throwable? = null,
     val sessionExpiredMessage: String? = null,
-)
+) {
+    override fun toString(): String =
+        "AuthUiState(password=[redacted], isLoading=$isLoading, isRestoring=$isRestoring)"
+}
 
 class AuthViewModel(
     private val repository: AuthRepository,

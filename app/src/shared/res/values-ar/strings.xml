@@ -145,6 +145,7 @@
     <string name="error_conflict">تم تعديل العنصر من مكان آخر. أعد التحميل وحاول مجدداً.</string>
     <string name="error_server">خطأ في الخادم. الرجاء المحاولة لاحقاً.</string>
     <string name="error_timeout">انتهت مهلة الطلب. تحقق من الاتصال.</string>
+    <string name="error_request_too_large">حجم الطلب كبير جدًا. أرسل بيانات أقل وحاول مجددًا.</string>
     <string name="error_no_connection">تعذر الوصول إلى الخادم. تحقق من الاتصال.</string>
     <string name="error_network">خطأ في الشبكة.</string>
     <string name="error_unknown">حدث خطأ غير متوقع.</string>

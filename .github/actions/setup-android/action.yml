@@ -3,7 +3,7 @@ description: Pinned JDK, separately cached Gradle distribution and dependencies,
 inputs:
   dependency-scope:
     description: Dependency closure to cache for this job
-    default: build
+    required: true
 runs:
   using: composite
   steps:
@@ -44,10 +44,9 @@ runs:
         path: |
           ~/.gradle/caches/modules-2/files-2.1
           ~/.gradle/caches/modules-2/metadata-2.*
-        key: mukhtabir-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'app/build.gradle.kts', 'app/src/shared/build.gradle.kts', 'app/src/demo/build.gradle.kts') }}-${{ inputs.dependency-scope }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index }}
+        key: mukhtabir-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.dependency-scope }}--${{ hashFiles('settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties', 'app/build.gradle.kts', 'app/src/shared/build.gradle.kts', 'app/src/demo/build.gradle.kts', '.github/*.init.gradle') }}
         restore-keys: |
-          mukhtabir-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'app/build.gradle.kts', 'app/src/shared/build.gradle.kts', 'app/src/demo/build.gradle.kts') }}-${{ inputs.dependency-scope }}-
-          mukhtabir-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'app/build.gradle.kts', 'app/src/shared/build.gradle.kts', 'app/src/demo/build.gradle.kts') }}-
+          mukhtabir-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.dependency-scope }}--
     - name: Restore downloaded dependencies on other branches
       if: ${{ github.ref_name != github.event.repository.default_branch }}
       uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
@@ -55,10 +54,9 @@ runs:
         path: |
           ~/.gradle/caches/modules-2/files-2.1
           ~/.gradle/caches/modules-2/metadata-2.*
-        key: mukhtabir-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'app/build.gradle.kts', 'app/src/shared/build.gradle.kts', 'app/src/demo/build.gradle.kts') }}-${{ inputs.dependency-scope }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index }}
+        key: mukhtabir-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.dependency-scope }}--${{ hashFiles('settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties', 'app/build.gradle.kts', 'app/src/shared/build.gradle.kts', 'app/src/demo/build.gradle.kts', '.github/*.init.gradle') }}
         restore-keys: |
-          mukhtabir-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'app/build.gradle.kts', 'app/src/shared/build.gradle.kts', 'app/src/demo/build.gradle.kts') }}-${{ inputs.dependency-scope }}-
-          mukhtabir-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'app/build.gradle.kts', 'app/src/shared/build.gradle.kts', 'app/src/demo/build.gradle.kts') }}-
+          mukhtabir-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.dependency-scope }}--
     - name: Ensure pinned Android SDK packages
       shell: bash
       run: bash .github/scripts/ensure-android-sdk.sh platform-and-build-tools

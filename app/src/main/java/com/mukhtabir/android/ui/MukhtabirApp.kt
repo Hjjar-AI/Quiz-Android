@@ -71,6 +71,7 @@ fun MukhtabirApp(container: AppContainer,onChangeServer: (() -> Unit)? = null,
     val cachedOwner = remember(container, authState.user, authState.isRestoring, authState.restorePending, authState.sessionExpiredMessage) {
         container.sessionDraftStore.cachedOfflineOwner().getOrNull()
     }
+    val offlineOwner = localOfflineOwner?.takeIf { it == cachedOwner }
     LaunchedEffect(cachedOwner) {if(localOfflineOwner!=null && cachedOwner!=localOfflineOwner) localOfflineOwner=null}
     LaunchedEffect(authState.user?.id) {
         if (authState.user != null && authState.user?.id != localOfflineOwner) localOfflineOwner=null
@@ -86,7 +87,11 @@ fun MukhtabirApp(container: AppContainer,onChangeServer: (() -> Unit)? = null,
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val sessionExpiredCopy = stringResource(if(authState.sessionExpiredMessage=="ACCOUNT_EXPIRED") R.string.api_account_expired else R.string.session_expired_message)
+    val sessionExpiredCopy = stringResource(when (authState.sessionExpiredMessage) {
+        "ACCOUNT_EXPIRED" -> R.string.api_account_expired
+        "ACCOUNT_INACTIVE" -> R.string.api_reason_account_inactive
+        else -> R.string.session_expired_message
+    })
 
     LaunchedEffect(authState.sessionExpiredMessage) {
         if (authState.sessionExpiredMessage != null) {
@@ -99,13 +104,13 @@ fun MukhtabirApp(container: AppContainer,onChangeServer: (() -> Unit)? = null,
         if (authState.user == null) container.quizPresetHolder.clear()
     }
 
-    val usesAppScaffold = publicInformation == null && localOfflineOwner == null && !authState.isRestoring && startupFinished &&
+    val usesAppScaffold = publicInformation == null && offlineOwner == null && !authState.isRestoring && startupFinished &&
         authState.user != null && !authState.user!!.mustChangePassword
     Surface(modifier = Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(if (usesAppScaffold) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))) {
             when {
-                localOfflineOwner != null -> com.mukhtabir.android.ui.offline.OfflineStudyRoute(
-                    container.offlineStudyService,container.sessionDraftStore,requireNotNull(localOfflineOwner),
+                offlineOwner != null -> com.mukhtabir.android.ui.offline.OfflineStudyRoute(
+                    container.offlineStudyService,container.sessionDraftStore,offlineOwner,
                     localOnly=true,canSync=false,maxQuestions=publicConfig.maxQuizQuestions,onBack={localOfflineOwner=null})
                 publicInformation != null -> LearnerInformation(privacy=publicInformation=="privacy", onBack={ publicInformation=null })
                 authState.isRestoring || !startupFinished -> StartupScreen(onFinished={startupFinished=true},

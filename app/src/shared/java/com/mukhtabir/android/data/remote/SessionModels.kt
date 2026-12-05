@@ -1,5 +1,7 @@
 package com.mukhtabir.android.data.remote
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -20,6 +22,7 @@ data class AttemptSummaryDto(
     @SerialName("due_now") val dueNow: Int = 0,
 )
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class StartSessionRequest(
     val limit: Int,
@@ -31,7 +34,8 @@ data class StartSessionRequest(
     @SerialName("use_srs") val useSrs: Boolean = false,
     @SerialName("source_document") val sourceDocument: String? = null,
     @SerialName("tags_filter") val tagsFilter: List<String> = emptyList(),
-    @SerialName("question_ids") val questionIds: List<Long> = emptyList(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("question_ids") val questionIds: List<Long>? = null,
     @SerialName("session_label") val sessionLabel: String? = null,
     @SerialName("blueprint_id") val blueprintId: Long? = null,
 )

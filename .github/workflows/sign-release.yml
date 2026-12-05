@@ -19,6 +19,7 @@ permissions:
 concurrency:
   group: mukhtabir-hosted-android
   cancel-in-progress: false
+  queue: max
 
 jobs:
   build:
@@ -36,6 +37,8 @@ jobs:
         run: test "$CI_SIGNING_READY" = true
       - name: Set up build tooling without signing secrets
         uses: ./.github/actions/setup-android
+        with:
+          dependency-scope: sign-release
       - name: Build using the stored version
         run: python3 .github/scripts/hosted-android.py release-apk
       - name: Retain this run's signing input

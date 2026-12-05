@@ -1,6 +1,6 @@
 # Native UI/source guide
 
-Production code is under `app/src/main`, standalone demo code under `app/src/demo`, and code and resources compiled by both apps under `app/src/shared`. Paths in the table are relative to each source folder’s `java/com/mukhtabir/android/`. Follow [working rules](../../Agents.md); verification belongs in the [checklist](../verification/checklist.md).
+Production code is under `app/src/main`, standalone demo code under `app/src/demo`, and code and resources compiled by both apps under `app/src/shared`. Paths in the table are relative to each source folder’s `java/com/mukhtabir/android/`. Follow [working rules](../working-rules.md); verification belongs in the [checklist](../verification/checklist.md).
 
 ## Source ownership
 

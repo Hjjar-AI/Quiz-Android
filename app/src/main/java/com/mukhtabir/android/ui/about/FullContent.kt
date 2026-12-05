@@ -34,6 +34,7 @@ import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.theme.readingMaxWidth
 import com.mukhtabir.android.ui.theme.readingParagraphMargin
 import com.mukhtabir.android.ui.theme.readingTextStyle
+import com.mukhtabir.android.util.arabicSearchKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -54,10 +55,10 @@ internal fun FullContent(privacy: Boolean) {
     }
     val sectionRows = (data?.get("sections") as? JsonArray).orEmpty().map { it.jsonObject }
     val sectionState = rememberSaveableStateHolder()
-    val search = query.trim()
+    val search = remember(query) { query.trim().arabicSearchKey() }
     val matches = sectionRows.filter { section ->
-        section["title"]?.jsonPrimitive?.content.orEmpty().contains(search, ignoreCase = true) ||
-            section["content"]?.jsonPrimitive?.content.orEmpty().contains(search, ignoreCase = true)
+        section["title"]?.jsonPrimitive?.content.orEmpty().arabicSearchKey().contains(search, ignoreCase = true) ||
+            section["content"]?.jsonPrimitive?.content.orEmpty().arabicSearchKey().contains(search, ignoreCase = true)
     }
     Column(verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
         Text(stringResource(if (privacy) R.string.content_policy_note else R.string.content_manual_note))

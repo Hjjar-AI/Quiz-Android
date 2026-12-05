@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mukhtabir.android.shared.R
@@ -24,20 +25,21 @@ fun PagedLearningQuestions(title: String, emptyTitle: String, emptyMessage: Stri
     error: String?, hasUnknownError: Boolean, canPractice: Boolean,
     imageRepository: LearnerImages, onPractice: () -> Unit, onRetry: () -> Unit,
     onPrevious: () -> Unit, onNext: () -> Unit, onOpenQuestion: (Long) -> Unit) {
+    val visibleQuestions = remember(questions) { questions.distinctBy { it.id } }
     Column(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets),
         verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
         AppPageHeading(title, action = {
-            AppButton(onPractice, enabled = canPractice && questions.isNotEmpty() && !loading && error == null && !hasUnknownError) {
-                Text(stringResource(R.string.practise_these_n, formatNumber(questions.size)))
+            AppButton(onPractice, enabled = canPractice && visibleQuestions.isNotEmpty() && !loading && error == null && !hasUnknownError) {
+                Text(stringResource(R.string.practise_these_n, formatNumber(visibleQuestions.size)))
             }
         })
         if (loading) AppLoadingIndicator()
         if (error != null || hasUnknownError) ErrorState(message = error, onRetry = if (loading) null else onRetry)
-        if (questions.isEmpty() && !loading && error == null && !hasUnknownError) {
+        if (visibleQuestions.isEmpty() && !loading && error == null && !hasUnknownError) {
             EmptyState(emptyTitle, message = emptyMessage)
-        } else if (questions.isNotEmpty()) LazyColumn(Modifier.weight(1f),
+        } else if (visibleQuestions.isNotEmpty()) LazyColumn(Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-            items(questions, key = { it.id }) { question ->
+            items(visibleQuestions, key = { it.id }) { question ->
                 QuestionListCard(question, imageRepository, onOpen = { onOpenQuestion(question.id) })
             }
             if (totalPages > 1) item {

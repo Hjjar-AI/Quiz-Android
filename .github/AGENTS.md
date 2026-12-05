@@ -1,6 +1,6 @@
 # GitHub Actions maintenance
 
-Follow the [Android working rules](../Agents.md). Use the [workflow guide](../docs/guides/git-and-github.md) for current commands and safeguards, the [verification checklist](../docs/verification/checklist.md) for run evidence, and the [work plan](../docs/workPlan.md) for remaining checks.
+Follow the [Android working rules](../docs/working-rules.md). Use the [workflow guide](../docs/guides/git-and-github.md) for current commands and safeguards, the [verification checklist](../docs/verification/checklist.md) for run evidence, and the [work plan](../docs/workPlan.md) for remaining checks.
 
 - Before dispatching, confirm the selected jobs, ref, and exact inputs against the current workflow and reuse authorization only within its approved scope. Capture the dispatch time, workflow, full source SHA, exact inputs, run ID, and attempt. If the acknowledgement is missing or ambiguous, reconcile a bounded run list before retrying.
 - When a user pauses monitoring, record the run identity, last observed status, and dependent checks still to dispatch. Stop polling and leave the hosted run active unless cancellation is explicitly requested. On resume, check the recorded run before dispatching again.

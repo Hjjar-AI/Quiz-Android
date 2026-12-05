@@ -26,7 +26,8 @@ fun reflectionLabel(value: String): String = stringResource(when (value) {
 fun confidenceLabel(value: Int): String = stringResource(when (value) {
     1 -> R.string.confidence_guessing
     2 -> R.string.confidence_uncertain
-    else -> R.string.confidence_certain
+    3 -> R.string.confidence_certain
+    else -> R.string.unknown
 })
 
 @Composable

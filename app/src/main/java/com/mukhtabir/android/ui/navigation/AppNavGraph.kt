@@ -11,6 +11,7 @@ import androidx.navigation.navArgument
 import com.mukhtabir.android.core.AppContainer
 import com.mukhtabir.android.core.QuizPreset
 import com.mukhtabir.android.core.has
+import com.mukhtabir.android.core.hasAll
 import com.mukhtabir.android.data.remote.TestMode
 import com.mukhtabir.android.data.remote.PublicConfigDto
 import com.mukhtabir.android.data.remote.UserDto
@@ -129,7 +130,7 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
                 blueprintService = container.blueprintService,
                 imageRepository = container.imageRepository,
                 quizPresetHolder = container.quizPresetHolder,
-                canUseBlueprint = user.has("tests.use_blueprint"),
+                canUseBlueprint = user.hasAll("tests.use_blueprint", "admin.blueprints"),
                 maxQuizQuestions = publicConfig.maxQuizQuestions,
                 onBack = { navController.popBackStack() },
                 onSessionActiveChanged = { quizSessionActive = it },

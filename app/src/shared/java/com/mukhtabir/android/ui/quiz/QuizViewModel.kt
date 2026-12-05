@@ -84,11 +84,21 @@ class QuizViewModel(
     }
 
     fun configureBlueprintPermission(allowed: Boolean) {
-        val changed=canUseBlueprint!=allowed
-        if(changed) metadataJob?.cancel()
+        if (canUseBlueprint == allowed) return
+        metadataJob?.cancel()
         canUseBlueprint=allowed
-        if(!allowed && _state.value.session==null) updateSetup {it.copy(selectedBlueprintId=null,blueprints=emptyList(),metadataLoading=false)}
-        if(changed && allowed) refreshMetadata()
+        if (!allowed) {
+            val wasBlueprint = _state.value.source == QuizSource.BLUEPRINT
+            updateSetup { state ->
+                state.copy(
+                    source = if (wasBlueprint) QuizSource.BOOK else state.source,
+                    selectedBlueprintId = null, blueprints = emptyList(), metadataLoading = false,
+                )
+            }
+            if (wasBlueprint && _state.value.session == null) queueAvailableCount()
+        } else {
+            refreshMetadata()
+        }
     }
 
     fun refreshMetadata() {
@@ -191,8 +201,9 @@ class QuizViewModel(
                     val srsDue = async {
                         readSetupMetadata(_state.value.srsDueCount) { questionService.srsDueCount() }
                     }
+                    val blueprintPermissionAtStart = canUseBlueprint
                     val blueprints = async {
-                        if (canUseBlueprint) {
+                        if (blueprintPermissionAtStart) {
                             readSetupMetadata(_state.value.blueprints) { blueprintService.list().items.filter { it.isActive } }
                         } else {
                             emptyList()
@@ -236,11 +247,13 @@ class QuizViewModel(
                         bookmarkCount = bookmarks.await(),
                         srsDueCount = srsDue.await(),
                         blueprints = blueprints.await(),
+                        blueprintPermissionAtStart = blueprintPermissionAtStart,
                         statuses = statuses,
                         completed = completed,
                     )
                 }
             }.onSuccess { initialization ->
+                val blueprints = initialization.blueprints.takeIf { canUseBlueprint }.orEmpty()
                 initialization.completed?.let { completed ->
                     if (_state.value.pendingDraft?.sessionId == completed.sourceSessionId) forgetDraft()
                     if (retainDownloaded(null)) clearFinishRecord()
@@ -249,7 +262,7 @@ class QuizViewModel(
                         finishStatusChecked=false,finishedSessionMissing=false,finishRecovery=null,error=null,hasUnknownError=false,
                         categories=initialization.categories,tags=initialization.tags,books=initialization.books,
                         bookmarkCount=initialization.bookmarkCount,srsDueCount=initialization.srsDueCount,
-                        blueprints=initialization.blueprints) }
+                        blueprints=blueprints) }
                     persistSetup(sessionId=null)
                     return@onSuccess
                 }
@@ -272,7 +285,7 @@ class QuizViewModel(
                         books = initialization.books,
                         bookmarkCount = initialization.bookmarkCount,
                         srsDueCount = initialization.srsDueCount,
-                        blueprints = initialization.blueprints,
+                        blueprints = blueprints,
                         resumable = paused.firstOrNull { it.progress.sessionId == preferredId }
                             ?: paused.firstOrNull().takeUnless { pendingFinish },
                         isLoading = false,
@@ -286,6 +299,10 @@ class QuizViewModel(
                 } else {
                     persistSetup(sessionId = if(_state.value.finishPending) preferredId else _state.value.resumable?.progress?.sessionId)
                     queueAvailableCount()
+                    if (canUseBlueprint && !initialization.blueprintPermissionAtStart) {
+                        // Finish initialization before refreshing metadata.
+                        initializationJob?.invokeOnCompletion { viewModelScope.launch { refreshMetadata() } }
+                    }
                 }
             }.onFailure(::handleSessionFailure)
         }
@@ -1573,6 +1590,7 @@ class QuizViewModel(
         val bookmarkCount: Int,
         val srsDueCount: Int,
         val blueprints: List<BlueprintDto>,
+        val blueprintPermissionAtStart: Boolean,
         val statuses: List<Pair<TestMode, SessionProgressDto?>>,
         val completed: SessionResultsDto? = null,
     )

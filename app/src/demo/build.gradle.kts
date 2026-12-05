@@ -30,6 +30,12 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 
+    buildTypes {
+        getByName("debug") {
+            isPseudoLocalesEnabled = true
+        }
+    }
+
     buildFeatures {
         compose = true
     }

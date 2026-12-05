@@ -1,5 +1,13 @@
 # Remaining repository work
 
+## Git, API and Android test follow-up
+
+- Verify matching Android, Vue and backend behavior for blueprint permission loss, disabled-account offline lock across restart and same-account sign-in, nested validation, explicit question IDs, Excel downloads, and the Android display and privacy corrections. Scope tests at each completed implementation milestone.
+- First JVM batch covers account/server isolation, app links, offline persistence and recovery, request bodies and sensitive debug output. Then cover the remaining foundational scenarios, quiz writes and recovery, feature/service flows, and Compose/platform cases. Use a feature-and-scenario checklist with a flexible test count, shared demo/main checks where both promise the same behavior, and an opt-in AGP JaCoCo pilot after the first batch.
+- Expand the backend and client contract tests for dynamic paths, ownership/capabilities, response envelopes and file downloads. Cover master lifecycle/attempt/results, offline packs and frozen completions, question choices and translations, history, analytics, planner, admin, and multipart import/export. Include stale reads, withheld results and uncertain writes.
+- Target Android emulator APIs 23, 25, 26, 29, 34 and 35 by feature, including the 25/26 font boundary, locale switching and pseudolocales, large text, accessibility, restoration, and workflow 08's minified release APK. Emulator startup capture and functional or accessibility verification require separate evidence.
+- Verify the queue, actionlint, scoped cache and first Dependabot proposals after an approved push/dispatch. Use the [speed comparison](guides/git-and-github.md#build-speed-verification) before tuning Gradle or splitting jobs. Keep the Python script test project, Markdown performance, workspace conveniences, project licensing and question-bank rights, signed release controls, and further supply-chain tooling in their deferred scope.
+
 ## Standalone demo
 
 - Verify the reviewed bank after a demo build. Check the 547-question Library, seven source titles and counts, source-filtered practice and downloads, Arabic question display in both locales, and upgrade handling for completed history, offline packs and retired sample sessions.
@@ -19,5 +27,5 @@ Application/device/API work remains in the [verification checklist](verification
 - Verify workflow 08 with `api=both` after approval. Check actual merged manifest/resources/permissions/assets/alignment and confirm API 23/35 use the same inspected APK, reach minified main-app startup, retain one process for 30 seconds and complete owned cleanup.
 - Workflow 09 remains manual, preview-first; automatic seven-day deletion is not enabled. Workflow 14 separately previews/cleans marker-owned published debug Releases/tags with age/keep guards. Neither was queried or executed; review the [cleanup scope](guides/git-and-github.md#workflow-09-scope) and retain needed evidence before authorizing deletion.
 - Workflow 12's configuration-cache/dry-run checks, 13's production-history scan and 15's newer-pin patch proposal remain unexecuted. Applying proposed pin/version changes is separate from preparing the proposal workflow.
-- Verify live repository visibility/default branch, Actions/code-scanning eligibility, private vulnerability reporting, CODEOWNERS eligibility and desired server-side controls; no settings were changed.
+- Confirm Actions/code-scanning and CODEOWNERS eligibility when needed. Visibility, default branch, selected security protections and default workflow permissions were verified through GitHub. [Hosted controls](guides/git-and-github.md#hosted-controls)
 - Keep backend/Vue work deferred; the [Git review](guides/git-and-github.md#deferred-backend-and-vue-work) records their evidenced ignore/link gaps and proposed adaptations.

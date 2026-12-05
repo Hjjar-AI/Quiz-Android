@@ -314,6 +314,13 @@ class SessionDraftStore(context: Context) : LearnerStorage {
     }
 
     @Synchronized
+    fun lockInactiveAccount(): Result<Unit> {
+        revokeForServerChange()
+        downloadedImages = null
+        return serverSettings.revokeProfileAuthentication(serverProfile, serverAddress)
+    }
+
+    @Synchronized
     fun clear() {
         downloadedImages = null
         activeUserId = null

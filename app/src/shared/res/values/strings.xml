@@ -146,6 +146,7 @@
     <string name="error_conflict">The item was changed elsewhere. Reload and retry.</string>
     <string name="error_server">Server error. Please try again later.</string>
     <string name="error_timeout">Request timed out. Check your connection.</string>
+    <string name="error_request_too_large">The request is too large. Send less data and try again.</string>
     <string name="error_no_connection">Cannot reach the server. Check your connection.</string>
     <string name="error_network">Network error.</string>
     <string name="error_unknown">Something went wrong.</string>

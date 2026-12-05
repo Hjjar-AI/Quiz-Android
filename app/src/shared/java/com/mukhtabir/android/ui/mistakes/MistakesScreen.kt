@@ -176,7 +176,7 @@ fun MistakesRoute(
     RefreshOnResume(viewModel::retry)
     var showPractice by androidx.compose.runtime.remember(userId) { androidx.compose.runtime.mutableStateOf(false) }
     if (showPractice && canStartSessions) {
-        val ids = androidx.compose.runtime.remember { state.items.map { it.id } }
+        val ids = androidx.compose.runtime.remember { state.items.map { it.id }.distinct() }
         PracticeLauncher(stringResource(R.string.session_label_mistakes), ids, maxQuestions,
             enabled = !state.isLoading && state.error == null && !state.hasUnknownError,
             onDismiss = { showPractice = false }, onStart = { mode, selected, title ->

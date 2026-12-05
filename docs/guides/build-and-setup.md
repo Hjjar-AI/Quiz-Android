@@ -2,7 +2,7 @@
 
 ## Verification workflow
 
-Follow [agent authorization](../../Agents.md#efficient-verification): explicit confirmation before builds/compilation/packaging/extensive tests or new test files; no version changes. Documentation edits need link/consistency checks only.
+Follow [agent authorization](../working-rules.md#efficient-verification): explicit confirmation before builds/compilation/packaging/extensive tests or new test files; no version changes. Documentation edits need link/consistency checks only.
 
 1. Inspect wrapper pin/checksum, Python 3.9+, installed JDK 17 or 21 and SDK 34. Check `JAVA_HOME`/PATH, `ANDROID_HOME`/`ANDROID_SDK_ROOT`, ignored `local.properties` (`sdk.dir`). `python3 build.py --check` checks toolchain without Gradle/downloads and reports the selected JDK. Java/Kotlin compilation targets remain 17.
 2. Confirm the pinned distribution is cached **before invoking the wrapper**; `--offline` does not prevent wrapper downloads. Use the checksum-pinned wrapper. On this workstation it selects `/opt/android-shared/gradle/user-homes/mhmmd`; the former `gradle.home` direct-install shortcut is no longer used. Other machines retain normal wrapper lookup.
