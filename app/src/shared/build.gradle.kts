@@ -39,7 +39,7 @@ kotlin {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.12.2")
+    testImplementation("org.robolectric:robolectric:4.18.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     api(platform("androidx.compose:compose-bom:2023.10.01"))
     api("androidx.compose.foundation:foundation")
@@ -48,8 +48,8 @@ dependencies {
     api("androidx.compose.material:material")
     api("androidx.compose.material:material-icons-extended")
     api("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
-    api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
-    api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.2")
+    api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("androidx.activity:activity-compose:1.8.2")
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
