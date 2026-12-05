@@ -26,6 +26,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Propose a verified upstream pin change
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/check-actionlint-update.py
       - name: Retain proposal for manual review
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

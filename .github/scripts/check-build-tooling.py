@@ -15,7 +15,7 @@ def main():
     temporary = hosted.require_hosted()
     if Path(os.environ['CI_PROJECT_CACHE']).resolve() != temporary / 'mukhtabir-hosted/project-cache':
         raise ValueError('Unexpected hosted namespace')
-    hosted.preflight()
+    hosted.preflight('build-tooling')
     version = ROOT / 'gradle/app-version.properties'
     before = version.read_bytes()
     output = ROOT / 'ci-output/build-tooling'

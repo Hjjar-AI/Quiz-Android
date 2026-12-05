@@ -11,7 +11,7 @@ Follow [agent authorization](../working-rules.md#efficient-verification): explic
 
 ```bash
 python3 build.py --check
-# Inspect $GRADLE_USER_HOME/wrapper/dists/gradle-8.7-bin/*/gradle-8.7/bin/gradle
+# Inspect $GRADLE_USER_HOME/wrapper/dists/gradle-8.14.8-bin/*/gradle-8.14.8/bin/gradle
 # Only after approval and successful cache/toolchain/RAM preflight:
 ./gradlew --offline --console=plain -Pmukhtabir.autoVersion=false assembleDebug > /tmp/mukhtabir-build.log 2>&1
 ```
@@ -20,7 +20,7 @@ Read the first relevant diagnostic/log tail; retain reusable caches, remove obso
 
 Compose screen tests use the existing Robolectric SDK 33 runner and BOM-selected `ui-test-junit4`/`ui-test-manifest` artifacts (1.5.4). A metadata POM in the cache does not establish that the AAR/JAR is cached. Obtain a named, one-time cache-fill approval if any pinned UI-test/transitive artifact is missing; do not upgrade the BOM or repeatedly download disposable runtimes. The approved 2026-10-23 cache fill completed, and the 68-case selection passed offline with these pinned versions; future dependency changes need their own cache check. JVM UI tests do not require an emulator/device installation and do not establish device accessibility or encryption.
 
-JDK 17 and 21 are supported build runtimes for this project's pinned Gradle 8.7. Use an already-installed supported JDK; no additional installation or system-default change is needed when 21 is selected. This is separate from the Java/Kotlin target of 17 and Android SDK/minimum-device settings. The helper and direct wrapper use `JAVA_HOME` when set, otherwise Java on `PATH`; Android Studio has its own Gradle JDK selection. [Gradle Java 21 support](https://docs.gradle.org/8.5/release-notes.html#full-java-21-support) · [Android JDK/target guidance](https://developer.android.com/build/jdks).
+JDK 17 and 21 are supported build runtimes for this project's pinned Gradle 8.14.8. Use an already-installed supported JDK; no additional installation or system-default change is needed when 21 is selected. This is separate from the Java/Kotlin target of 17 and Android SDK/minimum-device settings. The helper and direct wrapper use `JAVA_HOME` when set, otherwise Java on `PATH`; Android Studio has its own Gradle JDK selection. [Gradle Java 21 support](https://docs.gradle.org/8.5/release-notes.html#full-java-21-support) · [Android JDK/target guidance](https://developer.android.com/build/jdks).
 
 ## Build helper and artifacts
 
@@ -59,7 +59,7 @@ The actual environment override is **`MUKHTABIR_DEBUG_KEYSTORE`**. Its provider 
 
 Use the workstation notes' [shared-cache procedure](/home/mhmmd/Desktop/%D8%AA%D9%82%D9%86%D9%8A%D8%A9/Programming/Android/Gradle%20Caches%20Across%20Linux%20Accounts.md) for safe publication, source quiescence, complete artifacts/metadata, ACLs, fresh-login checks and failure recovery. Keep writable caches/output per account/checkout. Do not expose private dependencies, delete live locks or loosen private homes.
 
-**Mukhtabir's selection:** standard `GRADLE_RO_DEP_CACHE` at the directory above `modules-2`, otherwise ignored `gradle.readOnlyCache`; a nonempty environment selection wins. Gradle 8.7 uses `metadata-2.106`. Current local-property selection:
+**Mukhtabir's selection.** Standard `GRADLE_RO_DEP_CACHE` points to the directory above `modules-2`. The ignored `gradle.readOnlyCache` property is the fallback. Gradle 8.14.8 uses `metadata-2.107`. The published seed was prepared with Gradle 8.7 metadata, so new toolchain artifacts and metadata still need cache verification. [Gradle dependency caching](https://docs.gradle.org/current/userguide/dependency_caching.html#sub:cache_copy). The local property currently reads as follows.
 
 ```properties
 gradle.readOnlyCache=/opt/android-shared/gradle/dependency-seeds/mukhtabir-v1

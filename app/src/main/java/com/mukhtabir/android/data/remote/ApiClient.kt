@@ -148,7 +148,6 @@ class ApiClient(context: Context, baseUrl: String, private val onSessionCleared:
     }
 
     @Synchronized
-    @Synchronized
     private fun clearTransportSession() {
         sessionGeneration++
         cachedCsrfToken = null

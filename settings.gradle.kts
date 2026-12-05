@@ -2,6 +2,12 @@ import java.io.File
 import java.security.MessageDigest
 
 pluginManagement {
+    val kotlinVersion = "2.4.21"
+    // Kotlin 2.4 requires a newer R8 than the AGP 8.5 bundle.
+    buildscript {
+        repositories { google(); mavenCentral() }
+        dependencies { classpath("com.android.tools:r8:9.1.57") }
+    }
     repositories {
         google {
             content {
@@ -13,11 +19,23 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
+    resolutionStrategy {
+        eachPlugin {
+            val module = when (requested.id.id) {
+                "org.jetbrains.kotlin.android" -> "kotlin-gradle-plugin"
+                "org.jetbrains.kotlin.plugin.serialization" -> "kotlin-serialization"
+                "org.jetbrains.kotlin.plugin.compose" -> "compose-compiler-gradle-plugin"
+                else -> return@eachPlugin
+            }
+            useModule("org.jetbrains.kotlin:$module:${requested.version ?: kotlinVersion}")
+        }
+    }
     plugins {
-        id("com.android.application") version "8.5.0"
-        id("com.android.library") version "8.5.0"
-        id("org.jetbrains.kotlin.android") version "1.9.0"
-        id("org.jetbrains.kotlin.plugin.serialization") version "1.9.0"
+        id("com.android.application") version "8.5.2"
+        id("com.android.library") version "8.5.2"
+        id("org.jetbrains.kotlin.android") version kotlinVersion
+        id("org.jetbrains.kotlin.plugin.serialization") version kotlinVersion
+        id("org.jetbrains.kotlin.plugin.compose") version kotlinVersion
     }
 }
 

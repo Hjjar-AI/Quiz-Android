@@ -13,7 +13,14 @@ def main():
     path = Path('.github/ci-tools.json')
     original = path.read_text()
     pins = json.loads(original)
-    with urllib.request.urlopen('https://api.github.com/repos/rhysd/actionlint/releases/latest', timeout=30) as response:
+    request = urllib.request.Request(
+        'https://api.github.com/repos/rhysd/actionlint/releases/latest',
+        headers={
+            'Accept': 'application/vnd.github+json',
+            'Authorization': f'Bearer {os.environ["GH_TOKEN"]}',
+        },
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
         release = json.load(response)
     version = release['tag_name'].removeprefix('v')
     if release['prerelease'] or release['draft'] or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):

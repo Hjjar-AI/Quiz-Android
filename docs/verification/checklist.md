@@ -2,6 +2,37 @@
 
 Current evidence and pending verification only. Reusable implementation guidance stays in the [native UI](../guides/native-ui.md) and [offline/recovery](../guides/offline-and-recovery.md) guides.
 
+## 2026-12-05 GitHub run handoff
+
+All 14 runs finished with five passes and nine failures. They used `Hjjar-AI/Quiz-Android` `main`, commit `b69a10173dab919e76c9f22928ecb4a0014c6eff`, with `confirm=true` wherever the workflow defines that input. A duplicate `@Synchronized` on `clearTransportSession()` in [ApiClient.kt](../../app/src/main/java/com/mukhtabir/android/data/remote/ApiClient.kt#L150) blocked main-app debug and release compilation.
+
+| Run | Other inputs | Dispatch UTC | Attempt | Result |
+| --- | --- | --- | --- | --- |
+| [00 Workflow syntax](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47505810964) | — | 09:44:45 | 1 | Passed. Actionlint and policy checked 16 workflow definitions. |
+| [01 Repository integrity](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47505814201) | — | 09:44:47 | 1 | Passed. Checked 411 text files and 83 repository-local links. |
+| [02 Dependency review](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47505842687) | — | 09:45:06 | 1 | Gradle resolved all four classpaths, including demo. OSV checked 262 coordinates and failed on 15 unexcepted coordinates, all in the buildscript classpath. |
+| [03 Compilation and JVM](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47505819638) | `operation=all` | 09:44:51 | 1 | Both compile jobs failed in main Kotlin. All three diagnostics artifacts were retained. Shared passed 69 JVM cases and demo passed nine, with zero skipped. Main JVM stopped at compilation. |
+| [04 Production lint](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47505854054) | — | 09:45:13 | 1 | Main compilation blocked its lint report. Shared and demo reported zero errors, with 20 and four warnings respectively. |
+| [05 CodeQL](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47505858052) | — | 09:45:15 | 1 | Main compilation blocked Java/Kotlin extraction. Python and Actions passed with zero SARIF results. |
+| [06 Debug APKs](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47505846624) | `application=both` | 09:45:09 | 1 | The standalone demo APK job passed and uploaded its artifact. The main APK job failed. |
+| [07 Emulator](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47505839071) | `api=both` (29/35) | 09:45:04 | 1 | Main debug compilation blocked the APK producer. Both emulator selections were skipped. The uploaded verdict reports a missing receipt and all four captures missing. |
+| [08 Release inspection and startup](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47505850289) | `api=both` (23/35) | 09:45:11 | 1 | Main release compilation stopped the APK producer. APK inspection and both startup selections await a successful build. |
+| [09 Run/log cleanup preview](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47505822898) | `dry_run=true`, `scope=all-workflows`, `older_than_days=7` | 09:44:53 | 1 | Passed. Preview listed eight eligible runs. |
+| [12 Build tooling](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47505861554) | — | 09:45:17 | 1 | Failed before Gradle. [The build-tooling helper](../../.github/scripts/check-build-tooling.py#L18) called `preflight()` without the required `operation` argument. |
+| [13 Production-history scan](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47505826373) | — | 09:44:56 | 1 | Passed. Zero findings in the scanned scope. |
+| [14 Debug Release cleanup preview](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47505829384) | `preview=true`, `older_than_days=30`, `keep=5` | 09:44:58 | 1 | Passed. Preview recorded zero errors. |
+| [15 Actionlint proposal](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47505832109) | — | 09:45:00 (retry 09:46:48) | 2 | Both attempts hit GitHub's unauthenticated API rate limit. Authenticated read-back independently matched the current actionlint version and SHA-256 to upstream stable `v1.7.12`. |
+
+The earlier `13c1f50167a3cc337bde4298d4a0f3eeb93f98f3` [03 all run](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47428183724) passed all three jobs and retained three artifacts. The [07 API 29/35 run](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47428184611) passed the producer, both emulator jobs and the summary, with an uploaded verdict. These are earlier-revision results.
+
+The first Dependabot proposals are open. [CI Python](https://github.com/Hjjar-AI/Quiz-Android/pull/3) targets the pinned requirements, [GitHub Actions](https://github.com/Hjjar-AI/Quiz-Android/pull/4) targets workflow and composite action pins, and [Gradle](https://github.com/Hjjar-AI/Quiz-Android/pull/5) combines library updates with a major wrapper upgrade. Compatibility remains unverified. Signing workflows 10/11 await the readiness flags and signing setup.
+
+### Local fixes after the GitHub batch
+
+Removed the duplicate synchronization annotation while retaining the lock. Workflow 12 now supplies `build-tooling` to its preflight. Workflow 15 authenticates the upstream API request with the read-only workflow token.
+
+Pinned Gradle 8.14.8, AGP 8.5.2, Kotlin/Compose compiler/serialization 2.4.21, and R8 9.1.57. Raised affected buildscript dependencies to patched versions, including aligned Netty and Bouncy Castle releases, and added the settings classpath to the inventory. OSV returned zero matches for the 19 checked replacement coordinates. Python syntax, policy for 16 workflows, 86 local links, and diff whitespace passed. The full resolved scan, compilation, JVM, lint, packaging, and device checks await verification. App version, SDK levels and JVM target were preserved. The already installed Gradle distribution under `/opt/android-shared` has a completion marker and an archive that matches the wrapper checksum.
+
 ## 2026-12-05 Android regression sources
 
 Added 46 test methods in 13 Kotlin files covering the selected transport and offline behavior, foundations, and quiz-engine scenarios. Updated stale demo test fixtures to use IDs from the packaged bank. Inspected coverage and verified locale placeholders, Help/Privacy section identity, and fixture shape against current source. Kotlin parsing and diff whitespace are source checks. The focused run and its Kotlin compilation still require approval. [Coverage and run command](../../app/src/test/README.md#android-transport-foundations-and-quiz-follow-up)
