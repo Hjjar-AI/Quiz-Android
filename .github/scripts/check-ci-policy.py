@@ -37,6 +37,15 @@ INDEPENDENT_ANDROID_WORKFLOWS = {'verification.yml', 'emulator.yml'}
 WORKFLOW_REF_CONCURRENCY = '${{ github.workflow }}-${{ github.ref }}'
 ANDROID_BUILD_CONCURRENCY = 'mukhtabir-hosted-android'
 DEPENDENCY_CACHE_PREFIX = 'mukhtabir-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.dependency-scope }}--'
+DEPENDENCY_CACHE_HASH = (
+    "hashFiles('settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', "
+    "'gradle/wrapper/gradle-wrapper.properties', 'app/build.gradle.kts', "
+    "'app/src/shared/build.gradle.kts', 'app/src/demo/build.gradle.kts', '.github/*.init.gradle')"
+)
+LINT_CACHE_SEED = (
+    "${{ inputs.dependency-scope == 'lint' && format('mukhtabir-dependencies-v2-{0}-{1}-release-check--{2}', "
+    "runner.os, runner.arch, " + DEPENDENCY_CACHE_HASH + ") || '' }}"
+)
 DEPENDENCY_SCOPES = {
     'android.yml': 'unsigned-debug',
     'build-tooling.yml': 'build-tooling',
@@ -107,13 +116,15 @@ def main():
                 wrapper_paths = {'~/.gradle/wrapper/dists'}
                 dependency_paths = {'~/.gradle/caches/modules-2/files-2.1', '~/.gradle/caches/modules-2/metadata-2.*'}
                 key = inputs.get('key', '')
+                restore_keys = [DEPENDENCY_CACHE_PREFIX]
+                if name == 'actions/cache' and paths == dependency_paths:
+                    restore_keys.insert(0, LINT_CACHE_SEED)
                 need(paths in (wrapper_paths, dependency_paths)
                      and (paths != wrapper_paths or key.startswith('mukhtabir-wrapper-v1-')
                           or key == '${{ steps.restore-wrapper.outputs.cache-primary-key }}')
                      and (paths != dependency_paths or (
-                         key.startswith(DEPENDENCY_CACHE_PREFIX + '${{ hashFiles(')
-                         and key.endswith(') }}')
-                         and inputs.get('restore-keys', '').splitlines() == [DEPENDENCY_CACHE_PREFIX]
+                         key == DEPENDENCY_CACHE_PREFIX + '${{ ' + DEPENDENCY_CACHE_HASH + ' }}'
+                         and inputs.get('restore-keys', '').splitlines() == restore_keys
                      )),
                      f'{context}: wrapper and dependency cache paths must stay separate and scoped')
 

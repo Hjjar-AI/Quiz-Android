@@ -1,6 +1,6 @@
 # Remaining repository work
 
-The [latest GitHub results](verification/checklist.md#follow-up-fixes) confirm debug demo packaging, all three corrected JVM cases and release APK assembly. The Library timeout, lint metadata mismatch and release permission inspection remain open.
+The [GitHub results](verification/checklist.md#library-test-lint-and-release-inspection-fixes) confirm all 371 JVM cases, release APK inspection and API 23 startup. The [lint cache and API 35 radio changes](verification/checklist.md#lint-cache-and-api-35-radio-preparation) await hosted verification.
 
 ## Git, API and Android test follow-up
 
@@ -25,8 +25,8 @@ Application/device/API work remains in the [verification checklist](verification
 
 - Review, commit, and push remaining source updates when requested. The optional hook is not activated. Functional and accessibility follow-up remains open after workflow 07's API 29/35 startup and visual evidence passed.
 - User will add keys later: configure the separate signing environments, four secrets and fingerprint in each, then their repository readiness variables using the [signing setup](guides/git-and-github.md#signing-setup-for-later). Verify workflow 10 with `application=both` and `publication=artifact` after signing setup, including separate package/checksum receipts and installed-update continuity. Publication defaults to artifacts. After separate publication approval, verify an authorized draft’s saved commit target and exact uploaded asset digests. Stored versions stay unchanged; authorize any intended production version increase separately.
-- Verify the deterministic Library stale-read case and lint 9.5.3 analyzer on GitHub. Instrumentation coverage and workflow 07 behavioral regression coverage require separately explicit test-file scope. See the [07 scope](guides/git-and-github.md#workflow-07-scope).
-- Verify the corrected merged-permission check in workflow 08 with `api=both`, including the actual merged manifest, resources, permissions, assets and alignment. Confirm API 23/35 use the same inspected APK, reach minified main-app startup, retain one process for 30 seconds and complete owned cleanup.
+- Verify workflow 04 restores the configuration-matched dependency cache and produces reports from the 9.5.3 analyzer for main, shared and demo. Instrumentation coverage and workflow 07 behavioral regression coverage require separately explicit test-file scope. See the [07 scope](guides/git-and-github.md#workflow-07-scope).
+- Verify API 35 release AVD radio settings settle, then confirm minified startup, 30-second process survival and cleanup against the inspected APK. The previous run passed merged-manifest inspection and API 23 startup.
 - Cleanup previews for 09 and 14 passed. Before any authorized deletion, review the [cleanup scope](guides/git-and-github.md#workflow-09-scope) and retain needed evidence. Automatic deletion remains disabled.
 - Confirm Actions/code-scanning and CODEOWNERS eligibility when needed. Visibility, default branch, selected security protections and default workflow permissions were verified through GitHub. [Hosted controls](guides/git-and-github.md#hosted-controls)
 - Keep backend/Vue work deferred; the [Git review](guides/git-and-github.md#deferred-backend-and-vue-work) records their evidenced ignore/link gaps and proposed adaptations.

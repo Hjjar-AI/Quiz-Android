@@ -46,6 +46,7 @@ runs:
           ~/.gradle/caches/modules-2/metadata-2.*
         key: mukhtabir-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.dependency-scope }}--${{ hashFiles('settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties', 'app/build.gradle.kts', 'app/src/shared/build.gradle.kts', 'app/src/demo/build.gradle.kts', '.github/*.init.gradle') }}
         restore-keys: |
+          ${{ inputs.dependency-scope == 'lint' && format('mukhtabir-dependencies-v2-{0}-{1}-release-check--{2}', runner.os, runner.arch, hashFiles('settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties', 'app/build.gradle.kts', 'app/src/shared/build.gradle.kts', 'app/src/demo/build.gradle.kts', '.github/*.init.gradle')) || '' }}
           mukhtabir-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.dependency-scope }}--
     - name: Restore downloaded dependencies on other branches
       if: ${{ github.ref_name != github.event.repository.default_branch }}

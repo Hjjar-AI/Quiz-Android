@@ -82,7 +82,22 @@ Pushed the follow-up fixes at `cd76997a080aed9ac2d184415d46e30a75170bb5`. Workfl
 - Lint selects the 9.5.3 analyzer. Its published compiler JAR identifies itself as `2.4.20-dev-6724-for-lint`. The Gradle wrapper, AGP, app Kotlin and stored app version retain their pins.
 - The release verifier checks permissions declared by the main and shared manifests and reports exact discrepancies. Source inspection confirmed four main declarations and shared `VIBRATE`. The generated receiver permission still requires signature protection.
 
-Python syntax, workflow policy, repository integrity and diff whitespace passed. Hosted JVM, lint, APK inspection and startup results still need verification.
+Python syntax, workflow policy, repository integrity and diff whitespace passed.
+
+Pushed `7ce1c669fb298eddc27e4279f270f50a4bc9870d` to `main`. The following runs finished with `confirm=true`, attempt 1.
+
+| Run | Other inputs | Dispatch UTC | Result |
+| --- | --- | --- | --- |
+| [03 JVM](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47551684220) | `operation=jvm` | 18:06:10 | Passed all 371 cases. Main 293/293, shared 69/69 and demo 9/9. Zero skips. |
+| [04 Production lint](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47551693141) | — | 18:06:15 | No lint dependency cache was restored. Gradle failed during configuration while resolving `org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21`. Lint did not run and no module reports were generated. |
+| [08 Release inspection and startup](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47551688726) | `api=both` (23/35) | 18:06:12 | APK inspection passed, including merged permissions, alignment and 12 public assets. Both AVDs used the inspected unsigned APK and verified their signed installed bytes and cleanup. API 23 reached startup and retained one process for 30 seconds. API 35 stopped before launch because Wi-Fi was off but mobile data still read `1`. |
+
+#### Lint cache and API 35 radio preparation
+
+- Default-branch lint can restore the `release-check` cache for the same runner and Gradle configuration when its own exact key is missing. GitHub reported that the matching release cache had been saved on `main` after the failed lint setup. A successful lint run saves under the `lint` key.
+- Release API 35 enables airplane mode through Android's connectivity service and disables Wi-Fi and mobile data. Two consecutive matching settings readings are required before launch. Requests and observations are recorded in the existing provenance report.
+
+Python syntax, policy for all 16 workflows, repository integrity and diff whitespace passed. Hosted lint reports and API 35 startup evidence are pending.
 
 ## 2026-12-05 Android regression sources
 

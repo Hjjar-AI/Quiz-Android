@@ -241,6 +241,66 @@ def record_report(output, report):
     checkpoint.replace(output / 'provenance.json')
 
 
+def disable_release_api35_radios(report):
+    # The telephony service alone can leave the global data preference enabled.
+    commands = (
+        ('cmd', 'connectivity', 'airplane-mode', 'enable'),
+        ('svc', 'wifi', 'disable'),
+        ('svc', 'data', 'disable'),
+        ('settings', 'put', 'global', 'mobile_data', '0'),
+    )
+    expected = dict(airplane_mode_on='1', wifi_on='0', mobile_data='0')
+    observations = report['networkObservations'] = []
+    requests = report['networkDisableRequests'] = []
+    started = time.monotonic()
+    deadline = started + 30
+    next_request = started
+    settled = 0
+
+    def shell(*arguments):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError('API 35 network radios did not settle within 30 seconds')
+        return adb('shell', *arguments, timeout=min(5, remaining))
+
+    while time.monotonic() < deadline:
+        if time.monotonic() >= next_request:
+            requests.append(round((time.monotonic() - started) * 1000))
+            for command in commands:
+                shell(*command)
+            next_request = time.monotonic() + 5
+            settled = 0
+        state = {
+            name: shell('settings', 'get', 'global', name).stdout.decode().strip()
+            for name in expected
+        }
+        report['network'] = state
+        observations.append(dict(elapsedMillis=round((time.monotonic() - started) * 1000), **state))
+        settled = settled + 1 if state == expected else 0
+        if settled == 2:
+            return
+        time.sleep(min(1, max(0, deadline - time.monotonic())))
+    raise RuntimeError('API 35 network radios did not settle within 30 seconds')
+
+
+def disable_network_radios(report):
+    if report['kind'] == 'release' and report['api'] == '35':
+        disable_release_api35_radios(report)
+        return
+    adb('shell', 'svc', 'wifi', 'disable')
+    adb('shell', 'svc', 'data', 'disable')
+    deadline = time.monotonic() + 15
+    while True:
+        report['network'] = {
+            name: adb('shell', 'settings', 'get', 'global', name).stdout.decode().strip()
+            for name in ('wifi_on', 'mobile_data')}
+        if all(value == '0' for value in report['network'].values()):
+            return
+        if time.monotonic() >= deadline:
+            raise RuntimeError('Network-radio disablement was not confirmed')
+        time.sleep(1)
+
+
 def capture(kind, demo=False):
     app = 'demo' if demo else 'main'
     package = PACKAGES[app]
@@ -325,18 +385,7 @@ def capture(kind, demo=False):
             raise RuntimeError('Installed APK differs from verified artifact')
         report['installedBytesMatch'] = True
         report['phase'] = 'disable network radios'
-        adb('shell', 'svc', 'wifi', 'disable')
-        adb('shell', 'svc', 'data', 'disable')
-        deadline = time.monotonic() + 15
-        while True:
-            report['network'] = {
-                name: adb('shell', 'settings', 'get', 'global', name).stdout.decode().strip()
-                for name in ('wifi_on', 'mobile_data')}
-            if all(value == '0' for value in report['network'].values()):
-                break
-            if time.monotonic() >= deadline:
-                raise RuntimeError('Network-radio disablement was not confirmed')
-            time.sleep(1)
+        disable_network_radios(report)
         if demo:
             report['phase'] = 'normal font configuration'
             font_changed = True
