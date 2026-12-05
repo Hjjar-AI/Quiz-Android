@@ -14,7 +14,13 @@ import com.mukhtabir.android.testing.HttpViewModelTest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -242,6 +248,42 @@ class QuizEngineTest : HttpViewModelTest() {
         assertEquals("""["new"]""", count.requestUrl?.queryParameter("tags_filter"))
     }
 
+    @Test fun `a pending blueprint count cannot restore selection after capability loss`() = runTest {
+        val pendingCount = CompletableDeferred<Continuation<Int>>()
+        val blueprintJobFinished = CompletableDeferred<Unit>()
+        val questions = object : LearnerQuestions by QuestionService(api) {
+            override suspend fun availableCount(
+                categoryIds: List<Long>, difficulty: String?, verifiedOnly: Boolean, useBookmarks: Boolean,
+                useSrs: Boolean, tags: List<String>, blueprintId: Long?, sourceDocument: String?,
+            ): Int {
+                if (blueprintId == null) return 2
+                check(blueprintId == 5L)
+                currentCoroutineContext().job.invokeOnCompletion { blueprintJobFinished.complete(Unit) }
+                return suspendCoroutine { pendingCount.complete(it) }
+            }
+        }
+        val vm = ready(canUseBlueprint = true, questions = questions) { request ->
+            if (request.requestUrl?.encodedPath == "/api/v1/exam/blueprints/") {
+                envelope("""{"items":[{"id":5,"name":"Selected","is_active":true}]}""")
+            } else null
+        }
+        vm.setSource(QuizSource.BLUEPRINT)
+        vm.selectBlueprint(5)
+        val staleResponse = withTimeout(5_000) { pendingCount.await() }
+        try {
+            vm.configureBlueprintPermission(false)
+            withTimeout(5_000) {
+                vm.state.first { it.source == QuizSource.BOOK && !it.isCountLoading && it.availableCount == 2 }
+            }
+        } finally {
+            staleResponse.resume(99)
+        }
+        withTimeout(5_000) { blueprintJobFinished.await() }
+        assertNull(vm.state.value.selectedBlueprintId)
+        assertNull(vm.state.value.countError)
+        assertEquals(2, vm.state.value.availableCount)
+    }
+
     private fun recall(extraResponse: (RecordedRequest) -> MockResponse? = { null }): QuizViewModel {
         val vm = ready(extraResponse = extraResponse)
         vm.startPreset(QuizPreset(TestMode.RECALL, listOf(13L, 14L), "Recall"))
@@ -249,7 +291,11 @@ class QuizEngineTest : HttpViewModelTest() {
         return vm
     }
 
-    private fun ready(canUseBlueprint: Boolean = false, extraResponse: (RecordedRequest) -> MockResponse? = { null }): QuizViewModel {
+    private fun ready(
+        canUseBlueprint: Boolean = false,
+        questions: LearnerQuestions = QuestionService(api),
+        extraResponse: (RecordedRequest) -> MockResponse? = { null },
+    ): QuizViewModel {
         respond = { request -> extraResponse(request) ?: when (request.requestUrl?.encodedPath) {
             "/api/v1/recall/start/recall/" -> envelope(
                 """{"session_id":"$recallSession","mode":"recall","question_ids":[13,14]}""",
@@ -262,7 +308,7 @@ class QuizEngineTest : HttpViewModelTest() {
             "/api/v1/questions/available-count/" -> envelope("""{"count":2}""")
             else -> errorResponse(404)
         } }
-        val vm = own(QuizViewModel(QuestionService(api), TestSessionService(api), BookmarkService(api),
+        val vm = own(QuizViewModel(questions, TestSessionService(api), BookmarkService(api),
             CategoryService(api), BlueprintService(api), canUseBlueprint, 41, SavedStateHandle(), store,
             AppPreferences(context), ImageRepository(api)))
         await(vm.state) { it.setupLoaded && !it.isLoading }

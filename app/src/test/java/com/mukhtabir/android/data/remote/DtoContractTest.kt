@@ -39,20 +39,33 @@ class DtoContractTest {
     private fun request() = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)) { "Expected API request missing" }
     private fun csrf() = response("""{"token":"sample-csrf"}""")
 
-    @Test fun `server selection omits ids but explicit practice preserves their order`() = runTest {
+    @Test fun `server selection omits ids and explicit practice sends both ordered and empty selections`() = runTest {
         val sessions = TestSessionService(api)
         val session = """{"session_id":"sample","mode":"study"}"""
         csrf()
         response(session)
         response(session)
+        server.enqueue(MockResponse().setResponseCode(400).setHeader("Content-Type", "application/json")
+            .setBody("""{"code":400,"message":"Select questions","details":{"reason":"QUESTION_IDS_REQUIRED"}}"""))
         sessions.start(TestMode.STUDY, StartSessionRequest(limit = 3))
-        sessions.start(TestMode.STUDY, StartSessionRequest(limit = 3, questionIds = listOf(9, 2, 4)))
+        val book = "مرجع، 1"
+        sessions.start(TestMode.STUDY, StartSessionRequest(limit = 3, questionIds = listOf(9, 2, 4), sourceDocument = book))
+        val rejected = runCatching {
+            sessions.start(TestMode.STUDY, StartSessionRequest(limit = 3, questionIds = emptyList(), sourceDocument = book))
+        }.exceptionOrNull() as ApiException
+        assertEquals(400, rejected.statusCode)
+        assertEquals("QUESTION_IDS_REQUIRED", rejected.reason)
         request() // CSRF
         val pool = request()
         assertEquals("/api/v1/study/start/study/", pool.path)
         assertFalse("question_ids" in Json.parseToJsonElement(pool.body.readUtf8()).jsonObject)
         val practice = Json.parseToJsonElement(request().body.readUtf8()).jsonObject
         assertEquals(listOf(9L, 2L, 4L), practice.getValue("question_ids").jsonArray.map { it.jsonPrimitive.long })
+        assertEquals(book, practice.getValue("source_document").jsonPrimitive.content)
+        val empty = Json.parseToJsonElement(request().body.readUtf8()).jsonObject
+        assertEquals(JsonArray(emptyList()), empty.getValue("question_ids"))
+        assertEquals(book, empty.getValue("source_document").jsonPrimitive.content)
+        assertEquals(4, server.requestCount)
     }
 
     @Test fun `Excel flat and portable exports use their distinct wire formats`() = runTest {

@@ -13,7 +13,12 @@ OUTPUT = Path('ci-output')
 BUNDLE = OUTPUT / 'emulator-apks'
 RECEIPT = 'apk-receipt.json'
 PACKAGES = {'main': 'com.mukhtabir.android', 'demo': 'com.mukhtabir.android.demo'}
-API_SELECTIONS = {'both': ('29', '35'), **{api: (api,) for api in ('23', '25', '26', '29', '34', '35')}}
+APIS = ('23', '25', '26', '29', '34', '35')
+API_SELECTIONS = {'both': ('29', '35'), 'all': APIS, **{api: (api,) for api in APIS}}
+DEVICE_CHECKS = {
+    'main': ('arabic-startup', 'english-startup', 'setup-rotation', 'keyboard-validation', 'large-text'),
+    'demo': ('arabic-rtl-navigation', 'english-ltr-navigation', 'settings-rotation', 'co-installation'),
+}
 
 
 def origin():
@@ -76,7 +81,7 @@ def download(name, directory):
                     '--dir', str(directory)], check=True, timeout=60)
 
 
-def report_status(report, api, app, digest):
+def report_status(report, api, app, digest, checks):
     if (any(report.get(key) != value for key, value in origin().items())
             or report.get('api') != api or report.get('package') != PACKAGES[app]
             or report.get('kind') != 'debug' or report.get('serial') != 'emulator-5554'
@@ -103,6 +108,8 @@ def report_status(report, api, app, digest):
                 or pngs[0] == pngs[1] or font.get('effectiveAfterRelaunch') is not True
                 or font.get('restored') is not True):
             return 'Rendered large-text or restoration evidence incomplete'
+    if checks == 'device' and report.get('deviceChecks') != list(DEVICE_CHECKS[app]):
+        return 'Device checks missing or incomplete'
     return 'Passed'
 
 
@@ -112,6 +119,9 @@ def summarize():
     context = origin()
     upstream = {job: os.environ[f'CI_{job.upper()}_RESULT'] for job in ('build', 'emulator')}
     apis = API_SELECTIONS[os.environ['CI_API_SELECTION']]
+    checks = os.environ.get('CI_EMULATOR_CHECKS', 'capture')
+    if checks not in ('capture', 'device'):
+        raise ValueError('Unexpected emulator check selection')
     expected_errors = (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError)
     errors = []
     hashes = {}
@@ -135,7 +145,7 @@ def summarize():
         for app in PACKAGES:
             try:
                 report = json.loads((directory / app / 'provenance.json').read_text())
-                status = report_status(report, api, app, hashes.get(app))
+                status = report_status(report, api, app, hashes.get(app), checks)
             except FileNotFoundError:
                 status = 'Missing capture report'
             except expected_errors:
@@ -143,7 +153,7 @@ def summarize():
             rows.append(dict(api=api, app=app, status=status))
     passed = not errors and all(result == 'success' for result in upstream.values()) and all(
         row['status'] == 'Passed' for row in rows)
-    result = dict(context, passed=passed, upstream=upstream, errors=errors, captures=rows)
+    result = dict(context, passed=passed, upstream=upstream, errors=errors, captures=rows, checks=checks)
     (output / 'results.json').write_text(json.dumps(result, indent=2) + '\n')
     verdict = 'Passed' if passed else 'Incomplete or failed'
     lines = ['## Workflow 07 emulator evidence', '',
@@ -153,6 +163,9 @@ def summarize():
     lines.extend(f'| {row["api"]} | {row["app"]} | {row["status"]} |' for row in rows)
     lines.extend(['', *(f'- {error}' for error in errors), '',
                   'Scope: startup, offline demo and rendered large-text capture.'])
+    if checks == 'device':
+        lines.append('Device checks cover app languages, demo navigation mirroring and Library, main keyboard and validation, '
+                     'rotation and co-installation. TalkBack traversal and live server behavior require separate evidence.')
     if not passed:
         lines.extend(['', 'Inspect the diagnostics before a fresh dispatch. Previous attempts cannot supply evidence.'])
     text = '\n'.join(lines) + '\n'

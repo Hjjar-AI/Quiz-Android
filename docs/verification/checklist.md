@@ -97,20 +97,26 @@ Pushed `7ce1c669fb298eddc27e4279f270f50a4bc9870d` to `main`. The following runs 
 - Default-branch lint can restore the `release-check` cache for the same runner and Gradle configuration when its own exact key is missing. GitHub reported that the matching release cache had been saved on `main` after the failed lint setup. A successful lint run saves under the `lint` key.
 - Release API 35 enables airplane mode through Android's connectivity service and disables Wi-Fi and mobile data. Two consecutive matching settings readings are required before launch. Requests and observations are recorded in the existing provenance report.
 
-Python syntax, policy for all 16 workflows, repository integrity and diff whitespace passed. Hosted lint reports and API 35 startup evidence are pending.
+Python syntax, policy for all 16 workflows, repository integrity and diff whitespace passed before dispatch.
 
 Pushed `eda0edcdad6adacd0d5b683aebd0687c02209a3d` to `main` and confirmed both dispatches with `confirm=true`.
 
-| Run | Other inputs | Dispatch UTC | Attempt | Last observed |
+| Run | Other inputs | Dispatch UTC | Attempt | Result |
 | --- | --- | --- | --- | --- |
-| [04 Production lint](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47561268271) | — | 19:43:56 | 1 | Pending |
-| [08 Release inspection and startup](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47561263926) | `api=both` | 19:43:53 | 1 | In progress |
+| [04 Production lint](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47561268271) | — | 19:43:56 | 1 | Passed. Restored the configuration-matched `release-check` cache and saved the `lint` cache. All three reports had zero fatal findings and errors. Warnings were 64 app, 26 shared and 15 demo. Stored version remained unchanged. |
+| [08 Release inspection and startup](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47561263926) | `api=both` | 19:43:53 | 1 | Passed APK inspection and minified startup on APIs 23 and 35. Both AVDs used the same inspected APK, verified installed bytes, retained one process for 30 seconds and confirmed package cleanup. API 35 confirmed two matching radio readings after the first disable request. |
 
 ## 2026-12-05 Android regression sources
 
 Added 46 test methods in 13 Kotlin files covering the selected transport and offline behavior, foundations, and quiz-engine scenarios. Updated stale demo test fixtures to use IDs from the packaged bank. Inspected coverage and verified locale placeholders, Help/Privacy section identity, and fixture shape against current source. Kotlin parsing and diff whitespace are source checks. The focused run and its Kotlin compilation still require approval. [Coverage and run command](../../app/src/test/README.md#android-transport-foundations-and-quiz-follow-up)
 
 Added 41 further feature/service and screen/platform cases. Checked Kotlin syntax, manifest and privacy XML, search translations, packaged Privacy headings, and mocked request/response shapes against current source. Focused JVM execution and compilation await approval. Device rotation, actual process death, TalkBack, real notification and sharing flows, and deployed server behavior remain unverified. [Coverage](../../app/src/test/README.md#feature-and-screen-follow-up) · [Run command](../../app/src/test/README.md#feature-and-screen-run)
+
+### Android device and contract test implementation
+
+Added regression coverage for late blueprint counts after permission loss, ordered and empty question-ID payloads with an exact source title, matching demo practice/download filters, preserved history and offline packs on upgrade, and the API 25/26 font boundary. Workflow 03 can run the suites with per-module JaCoCo reports. Workflow 07 can select all six API images and validate Arabic/English UI, mirrored navigation, 48 dp navigation targets, keyboard focus, validation, text growth, rotation and co-installation. The demo producer verifies the byte-identical versioned export path under the runner's Desktop override. [Workflow 07 scope](../guides/git-and-github.md#workflow-07-scope).
+
+Kotlin PSI, Python and Groovy syntax, workflow policy, repository integrity and diff checks passed. The new coverage and device selections await hosted execution. TalkBack, deployed API behavior and local Desktop export remain separate verification.
 
 ## 2026-12-05 workflow and Android API follow-up
 

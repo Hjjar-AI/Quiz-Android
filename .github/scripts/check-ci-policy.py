@@ -16,7 +16,7 @@ DEBUG_MATRIX = {
 }
 CAPTURE_APIS = ['23', '25', '26', '29', '34', '35']
 EMULATOR_MATRIX = {
-    'api': """${{ fromJSON(inputs.api == 'both' && '[29,35]' || """
+    'api': """${{ fromJSON(inputs.api == 'both' && '[29,35]' || inputs.api == 'all' && '[23,25,26,29,34,35]' || """
            + ' || '.join(f"inputs.api == '{api}' && '[{api}]'" for api in CAPTURE_APIS)
            + """ || 'invalid-api-selection') }}""",
 }
@@ -28,6 +28,7 @@ VERIFICATION_MATRIX = {
         """${{ fromJSON(inputs.operation == 'all' && '["compile-debug","compile-release","jvm"]'""",
         """|| inputs.operation == 'compile-debug' && '["compile-debug"]'""",
         """|| inputs.operation == 'compile-release' && '["compile-release"]'""",
+        """|| inputs.operation == 'jvm-coverage' && '["jvm-coverage"]'""",
         """|| inputs.operation == 'jvm' && '["jvm"]' || 'invalid-operation') }}""",
     )),
 }
@@ -56,7 +57,7 @@ DEPENDENCY_SCOPES = {
     'security.yml': 'codeql-java',
     'sign-debug.yml': 'sign-debug-${{ matrix.kind }}',
     'sign-release.yml': 'sign-release',
-    'verification.yml': '${{ matrix.operation }}',
+    'verification.yml': "${{ matrix.operation == 'jvm-coverage' && 'jvm' || matrix.operation }}",
 }
 PUBLICATION_CONFIRMED = CONFIRMED[:-3] + " && inputs.publication != 'artifact' }}"
 
@@ -156,17 +157,20 @@ def main():
                  f'{name}: explicit main/demo/both selection with main default required')
         if name in {'emulator.yml', 'release.yml'}:
             choice = data['on']['workflow_dispatch']['inputs']['api']
-            options, default = (['both', *CAPTURE_APIS], 'both') if name == 'emulator.yml' else (
+            options, default = (['both', 'all', *CAPTURE_APIS], 'both') if name == 'emulator.yml' else (
                 ['35', '23', 'both'], '35')
             need(choice['type'] == 'choice' and choice['options'] == options and choice['default'] == default,
                  f'{name}: explicit API choices and default required')
         if name == 'emulator.yml':
+            checks = data['on']['workflow_dispatch']['inputs']['checks']
+            need(checks['type'] == 'choice' and checks['options'] == ['capture', 'device']
+                 and checks['default'] == 'capture', f'{name}: device checks require explicit selection')
             need(set(data['jobs']) == {'build', 'emulator', 'summary'},
                  f'{name}: expected APK producer, emulator consumers and verdict')
         if name == 'verification.yml':
             choice = data['on']['workflow_dispatch']['inputs']['operation']
             need(choice['type'] == 'choice' and choice['default'] == 'compile-debug'
-                 and choice['options'] == ['compile-debug', 'compile-release', 'jvm', 'all']
+                 and choice['options'] == ['compile-debug', 'compile-release', 'jvm', 'jvm-coverage', 'all']
                  and set(data['jobs']) == {'check'},
                  f'{name}: explicit standalone or combined operations required')
         for job_id, job in data['jobs'].items():
@@ -238,6 +242,7 @@ def main():
                 if job_id == 'summary':
                     need(dependencies == ['build', 'emulator'] and any(
                         step.get('run') == 'python3 .github/scripts/emulator_evidence.py summarize'
+                        and step.get('env', {}).get('CI_EMULATOR_CHECKS') == '${{ inputs.checks }}'
                         for step in job['steps']), f'{name}: final verdict must observe both upstream jobs')
                 else:
                     runners = [step for step in job['steps']
@@ -245,6 +250,7 @@ def main():
                     need(dependencies == ['build'] and len(runners) == 1
                          and runners[0].get('with', {}).get('emulator-port') == 5554
                          and runners[0].get('with', {}).get('api-level') == '${{ matrix.api }}'
+                         and runners[0].get('env', {}).get('CI_EMULATOR_CHECKS') == '${{ inputs.checks }}'
                          and runners[0].get('with', {}).get('script') == 'python3 .github/scripts/capture-emulator.py'
                          and any('python3 .github/scripts/emulator_evidence.py verify' in step.get('run', '')
                                  for step in job['steps'][:job['steps'].index(runners[0])]),

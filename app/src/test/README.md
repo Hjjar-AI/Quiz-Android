@@ -1,8 +1,8 @@
 # Android regression suites
 
-The regression sources follow the three Android modules. Main-app tests remain under `app/src/test`, shared tests live under [`app/src/shared/test`](../shared/test), and standalone demo tests live under [`app/src/demo/test`](../demo/test). See the [verification checklist](../../../docs/verification/checklist.md) for historical runs and current limits. The [recorded hosted JVM run](../../../docs/verification/checklist.md#hosted-handoff) passed all 284 cases at its recorded revision. See the checklist for the current source and runtime verification limits.
+The regression sources follow the three Android modules. Main-app tests remain under `app/src/test`, shared tests live under [`app/src/shared/test`](../shared/test), and standalone demo tests live under [`app/src/demo/test`](../demo/test). The [recorded hosted JVM run](../../../docs/verification/checklist.md#library-test-lint-and-release-inspection-fixes) passed all 371 cases at its recorded revision. The [verification checklist](../../../docs/verification/checklist.md) records the newer cases awaiting execution.
 
-GitHub Actions workflow **03 – Checks – Compilation and JVM** runs all three suites with `operation: jvm` and `confirm: true`. The `all` option adds main-app debug and release compilation. Reports and JUnit XML are retained separately for each module.
+GitHub Actions workflow **03 – Checks – Compilation and JVM** runs all three suites with `operation=jvm` and `confirm=true`. `operation=jvm-coverage` adds AGP’s opt-in JaCoCo reports with per-module line and branch counts. Reports and JUnit XML are retained separately for each module. The `all` option adds compilation to the standard JVM run.
 
 ## Coverage map
 
@@ -37,7 +37,11 @@ The follow-up adds 41 JVM cases across the three modules:
 | Features and services | 23 | Question creation receipts, exam drafts and their ownership, master exam lifecycle/eligibility and answer slots, import preview/commit and unlock recovery, export permissions/artifacts, partial moderation, account administration, dashboard stale sections, analytics ranges, History cancellation, planner revisions, Library selection and cancelled reads, rating recovery, group visibility, notices, and session/CSRF cookie behavior. Both main and demo exercise stale planner revisions. |
 | Screens and platform | 18 | Shared loading/empty/error/content states, Markdown scripts and literal code, Android app-link resolution, Privacy search and storage rules, resume refresh and saved-state restoration, reading preferences and font weights, chart dates/descriptions, share failure, private localized notifications, validated network callbacks, language changes, Arabic RTL, large text, focus, touch targets and polite announcements. |
 
-These are source-checked additions awaiting the [focused JVM run](#feature-and-screen-run).
+These classes are part of the standard JVM selection. Use the [focused JVM command](#feature-and-screen-run) when a later change calls for a targeted rerun.
+
+### Android device and contract follow-up
+
+New JVM cases cover pending blueprint counts after permission loss, exact source data and explicitly empty question IDs on the wire, a shared demo practice/download selection, reopening old demo history and offline packs, and the API 25/26 font fallback boundary. Workflow 07 uses the packaged apps for Arabic and English navigation, keyboard access, validation, rotation, text growth and side-by-side installation. [Workflow 07 scope](../../../docs/guides/git-and-github.md#workflow-07-scope).
 
 ## Test architecture and fixtures
 

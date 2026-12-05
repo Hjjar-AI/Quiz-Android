@@ -5,11 +5,14 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import com.mukhtabir.android.core.AppPreferences
+import com.mukhtabir.android.core.DownloadedSession
 import com.mukhtabir.android.core.PendingSessionFinish
 import com.mukhtabir.android.core.SessionDraft
 import com.mukhtabir.android.core.SessionDraftKind
 import com.mukhtabir.android.data.remote.ApiException
+import com.mukhtabir.android.data.remote.ExamSessionDto
 import com.mukhtabir.android.data.remote.OfflineAnswer
+import com.mukhtabir.android.data.remote.OfflineSelection
 import com.mukhtabir.android.data.remote.PlannerWriteRequest
 import com.mukhtabir.android.data.remote.StartSessionRequest
 import com.mukhtabir.android.data.remote.SubmitAnswerRequest
@@ -85,6 +88,69 @@ class StandaloneDemoTest {
         assertEquals(setOf(source.name), session.questionIds.map { fixtures.byId.getValue(it).sourceDocument }.toSet())
         val empty = runCatching { sessions.start(TestMode.EXAM, StartSessionRequest(3, questionIds = emptyList())) }
         assertEquals(400, (empty.exceptionOrNull() as? ApiException)?.statusCode)
+    }
+
+    @Test fun `source and tag select the same practice pool and downloadable catalogue`() = runBlocking {
+        val store = reopen()
+        val catalog = DemoCatalog(store, fixtures)
+        val offline = DemoOffline(store, fixtures)
+        val sample = fixtures.questions.first()
+        val book = requireNotNull(sample.sourceDocument)
+        val tag = sample.tags.first()
+        val expected = fixtures.questions.filter { it.sourceDocument == book && tag in it.tags }
+        val selected = OfflineSelection(book = book, tags = listOf(tag))
+        assertEquals(expected.size, catalog.availableCount(tags = selected.tags, sourceDocument = book))
+
+        val page = offline.catalog(0, null, selected)
+        assertEquals(selected, page.selection)
+        assertEquals(expected.map { it.id }, page.questionIds)
+        val explicitIds = page.questionIds.take(3).reversed()
+        val pack = offline.download(explicitIds, fullBank = false, includeImages = false)
+        assertEquals(explicitIds, pack.questions.map { it.id })
+        assertFalse(pack.imagesIncluded)
+        assertEquals(book, pack.questions.map { it.sourceDocument }.distinct().single())
+        val active = DemoSessions(store, fixtures).start(TestMode.STUDY,
+            StartSessionRequest(explicitIds.size, questionIds = explicitIds, sourceDocument = book, tagsFilter = selected.tags))
+        assertEquals(explicitIds, active.questionIds)
+    }
+
+    @Test fun `reopening older demo progress preserves history and packs while retiring old active sessions`() = runBlocking {
+        val retiredId = RETIRED_SAMPLE_IDS.first
+        assertFalse(retiredId in fixtures.byId)
+        val active = ExamSessionDto("retired-study", TestMode.STUDY.path, listOf(retiredId))
+        val current = active.copy(sessionId = "current-study", questionIds = listOf(firstQuestionId))
+        val seed = fixtures.seed()
+        val prior = seed.completions.getValue("sample-study")
+        val retained = prior.copy(result = prior.result.copy(
+            results = prior.result.results.take(1).map { it.copy(questionId = retiredId) },
+            totalQuestions = 1, answeredCount = 1, correctCount = 1, accuracy = 100.0,
+        ))
+        val material = seed.offline.single().let { original ->
+            original.copy(pack = original.pack.copy(questions = listOf(original.pack.questions.first().copy(id = retiredId))),
+                completionId = "offline-legacy", answers = listOf(OfflineAnswer(retiredId, 1, 3)), frozenTime = 30)
+        }
+        reopen().changeLocal { data ->
+            data.copy(
+                bookmarks = setOf(retiredId, firstQuestionId),
+                sessions = mapOf(active.sessionId to DemoSession(active), current.sessionId to DemoSession(current)),
+                draft = SessionDraft(active.sessionId, active.mode, retiredId, 0, SessionDraftKind.RECALL_TEXT),
+                downloaded = DownloadedSession(active, emptyList()),
+                flags = mapOf(active.sessionId to setOf(0), current.sessionId to setOf(0)),
+                finish = PendingSessionFinish(active.sessionId, active.mode),
+                completions = mapOf("sample-study" to retained), offline = listOf(material),
+            )
+        }
+
+        val reopened = reopen()
+        assertEquals(setOf(current.sessionId), reopened.readLocal { it.sessions.keys })
+        assertEquals(setOf(firstQuestionId), reopened.readLocal { it.bookmarks })
+        assertNull(reopened.read(SAMPLE_USER_ID).getOrThrow())
+        assertNull(reopened.readDownloadedSession(SAMPLE_USER_ID).getOrThrow())
+        assertNull(reopened.readFinish(SAMPLE_USER_ID).getOrThrow())
+        assertTrue(reopened.readFlags(SAMPLE_USER_ID, active.sessionId).getOrThrow().isEmpty())
+        assertEquals(setOf(0), reopened.readFlags(SAMPLE_USER_ID, current.sessionId).getOrThrow())
+        assertEquals(retained.result.results, DemoHistory(reopened).detail(1).results)
+        assertEquals(material, reopened.readOfflinePack(SAMPLE_USER_ID, true, material.pack.id).getOrThrow())
     }
 
     @Test fun `one shot read failure clears only after a connected read and offline blocks writes`() = runBlocking {

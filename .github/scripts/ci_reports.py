@@ -34,6 +34,36 @@ def lint_counts(path):
     return counts
 
 
+def coverage_summary(directory, modules):
+    rows = ['\n### JVM coverage by module\n', '| Module | Lines | Branches |', '| --- | --- | --- |']
+    complete = True
+    for module in modules:
+        reports = list((directory / module / 'reports/coverage').rglob('report.xml'))
+        try:
+            if len(reports) != 1:
+                raise ValueError('Expected one JaCoCo XML report')
+            report = ET.parse(reports[0]).getroot()
+            if report.tag != 'report':
+                raise ValueError('Unexpected JaCoCo report format')
+            values = []
+            for kind in ('LINE', 'BRANCH'):
+                counters = report.findall(f"counter[@type='{kind}']")
+                if not counters and kind == 'BRANCH':
+                    values.append('—')
+                    continue
+                if len(counters) != 1:
+                    raise ValueError(f'Expected one {kind} coverage counter')
+                counts = [int(counters[0].attrib[key]) for key in ('covered', 'missed')]
+                if min(counts) < 0 or not sum(counts):
+                    raise ValueError(f'Invalid {kind} coverage counter')
+                values.append(f'{counts[0]}/{sum(counts)} ({counts[0] * 100 / sum(counts):.1f}%)')
+        except (ET.ParseError, KeyError, OSError, ValueError):
+            values = ['Missing or invalid report', '—']
+            complete = False
+        rows.append(f'| {module} | {values[0]} | {values[1]} |')
+    return '\n'.join((*rows, '')), complete
+
+
 def report_summary(directory, modules, operation):
     lint = operation == 'lint'
     columns = LINT_COLUMNS if lint else JVM_COLUMNS

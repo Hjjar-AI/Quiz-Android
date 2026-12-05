@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from ci_reports import report_summary
+from ci_reports import coverage_summary, report_summary
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULES = ('app', 'shared', 'demo')
@@ -23,6 +23,8 @@ OPERATIONS = {
     'compile-debug': DEBUG_COMPILATION,
     'compile-release': RELEASE_COMPILATION,
     'jvm': ['--continue', *JVM_TASKS],
+    'jvm-coverage': ['--continue', '-I', '.github/jvm-coverage.gradle',
+                     *[f':{module}:createDebugUnitTestCoverageReport' for module in MODULES]],
     'lint': ['--continue', '-I', '.github/production-lint.init.gradle',
              *[f':{module}:lintDebug' for module in MODULES]],
     'debug-apk': [':app:assembleDebug'],
@@ -186,7 +188,7 @@ def run(operation):
     # Keep the reports for each module separate.
     details = ''
     reports_ok = True
-    if operation in ('jvm', 'lint'):
+    if operation in ('jvm', 'jvm-coverage', 'lint'):
         folders = ('reports',) if operation == 'lint' else ('reports', 'test-results')
         for module in MODULES:
             for folder in folders:
@@ -194,6 +196,10 @@ def run(operation):
                 if source.is_dir():
                     shutil.copytree(source, directory / module / folder, dirs_exist_ok=True)
         details, reports_ok = report_summary(directory, MODULES, operation)
+        if operation == 'jvm-coverage':
+            coverage, coverage_ok = coverage_summary(directory, MODULES)
+            details += coverage
+            reports_ok &= coverage_ok
     else:
         if operation == 'demo-apk':
             build = build.parent / 'demo'
@@ -211,12 +217,24 @@ def run(operation):
         shutil.copy2(package, directory / package.name)
         checksum = hashlib.sha256(package.read_bytes()).hexdigest()
         (directory / 'SHA256SUMS.txt').write_text(f'{checksum}  {package.name}\n')
+        if operation == 'demo-apk':
+            version_name = re.search(r'^versionName=(\d+\.\d+\.\d+(?:\.\d{8})?)$', version.read_text(), re.M)
+            if version_name is None:
+                raise ValueError('Stored version name missing or invalid')
+            relative = Path('Mukhtabir/demo/debug') / f'Mukhtabir-{version_name[1]}-{package.name}'
+            exported = expected / 'exports' / relative
+            if (not exported.is_file() or exported.is_symlink()
+                    or hashlib.sha256(exported.read_bytes()).hexdigest() != checksum):
+                raise ValueError('Versioned demo Desktop export is missing or differs from the packaged APK')
+            (directory / 'desktop-export.txt').write_text(f'{checksum}  {relative.as_posix()}\n')
         if variant == 'release' and (build / 'outputs/mapping/release').is_dir():
             shutil.copytree(build / 'outputs/mapping/release', directory / 'mapping', dirs_exist_ok=True)
     text = (f'## {operation}\n\nGradle exit code: {exit_code}. Attempts: {attempts}. Stored version unchanged.\n\n'
             'Hosted output only; no device installation, publication, production signing or live API verification.\n')
     if operation in ('debug-apk', 'demo-apk'):
         text += 'Debug APK uses an ephemeral runner signer; it is not an update for an existing differently signed installation.\n'
+    if operation == 'demo-apk' and exit_code == 0:
+        text += 'The versioned demo APK matches the file exported to the hosted Desktop override.\n'
     if operation == 'release-apk':
         text += 'Release APK is unsigned and is not an installable production distribution.\n'
     text += details

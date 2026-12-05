@@ -8,9 +8,9 @@ on:
         type: boolean
         default: false
       operation:
-        description: "Options: compile-debug = main and demo production debug compilation; compile-release = main production release compilation; jvm = JVM suites for the main, shared, and demo modules; all = both compilation selections and the JVM suites in separate jobs, at most two at a time. Default: compile-debug."
+        description: 'Select production compilation, JVM suites, an opt-in JVM coverage report, or all standard compilation and JVM jobs.'
         type: choice
-        options: [compile-debug, compile-release, jvm, all]
+        options: [compile-debug, compile-release, jvm, jvm-coverage, all]
         default: compile-debug
 
 permissions:
@@ -35,6 +35,7 @@ jobs:
           ${{ fromJSON(inputs.operation == 'all' && '["compile-debug","compile-release","jvm"]'
           || inputs.operation == 'compile-debug' && '["compile-debug"]'
           || inputs.operation == 'compile-release' && '["compile-release"]'
+          || inputs.operation == 'jvm-coverage' && '["jvm-coverage"]'
           || inputs.operation == 'jvm' && '["jvm"]' || 'invalid-operation') }}
     steps:
       - name: Check out repository
@@ -44,7 +45,7 @@ jobs:
       - name: Set up Android tooling
         uses: ./.github/actions/setup-android
         with:
-          dependency-scope: ${{ matrix.operation }}
+          dependency-scope: ${{ matrix.operation == 'jvm-coverage' && 'jvm' || matrix.operation }}
       - name: Run selected operation
         env:
           CI_OPERATION: ${{ matrix.operation }}

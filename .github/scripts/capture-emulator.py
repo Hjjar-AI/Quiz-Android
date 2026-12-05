@@ -1,4 +1,4 @@
-"""Capture startup/demo on an owned hosted AVD; no instrumentation suite invocation."""
+"""Capture startup and run optional UI checks on an owned hosted AVD."""
 
 import json
 import os
@@ -87,13 +87,13 @@ def hierarchy():
 
 
 def labels(key, source='shared'):
-    found = set()
-    for values in ('values', 'values-ar'):
-        tree = ET.parse(ROOT / f'app/src/{source}/res/{values}/strings.xml')
-        for node in tree.findall('string'):
-            if node.get('name') == key:
-                found.add(''.join(node.itertext()))
-    return found
+    return {localized_label(key, language, source) for language in ('en', 'ar')}
+
+
+def localized_label(key, language, source='shared'):
+    values = 'values-ar' if language == 'ar' else 'values'
+    tree = ET.parse(ROOT / f'app/src/{source}/res/{values}/strings.xml')
+    return next(''.join(node.itertext()) for node in tree.findall('string') if node.get('name') == key)
 
 
 def wait_for(package, label_values, node_class=None):
@@ -241,7 +241,7 @@ def record_report(output, report):
     checkpoint.replace(output / 'provenance.json')
 
 
-def disable_release_api35_radios(report):
+def disable_api35_radios(report):
     # The telephony service alone can leave the global data preference enabled.
     commands = (
         ('cmd', 'connectivity', 'airplane-mode', 'enable'),
@@ -284,8 +284,8 @@ def disable_release_api35_radios(report):
 
 
 def disable_network_radios(report):
-    if report['kind'] == 'release' and report['api'] == '35':
-        disable_release_api35_radios(report)
+    if report['api'] == '35' and (report['kind'] == 'release' or 'deviceChecks' in report):
+        disable_api35_radios(report)
         return
     adb('shell', 'svc', 'wifi', 'disable')
     adb('shell', 'svc', 'data', 'disable')
@@ -301,7 +301,231 @@ def disable_network_radios(report):
         time.sleep(1)
 
 
-def capture(kind, demo=False):
+def require_package_absent(package):
+    probe = adb('shell', 'pm', 'path', package, check=False)
+    if probe.returncode not in (0, 1) or probe.stdout.strip() or probe.stderr.strip():
+        raise RuntimeError(f'Package absence unconfirmed: {package}')
+
+
+def verify_installed_bytes(package, digest):
+    installed_path = adb('shell', 'pm', 'path', package).stdout.decode().strip()
+    if not installed_path.startswith('package:/data/app/') or '\n' in installed_path:
+        raise RuntimeError('Unexpected installed APK path')
+    with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as directory:
+        copy = Path(directory) / 'installed.apk'
+        adb('pull', installed_path.removeprefix('package:'), str(copy))
+        if sha256(copy) != digest:
+            raise RuntimeError('Installed APK differs from verified artifact')
+
+
+def find_device_control(package, description, matches, search=None, rotation=None):
+    deadline = time.monotonic() + 30
+    moves = 0
+    while time.monotonic() < deadline:
+        try:
+            raw, tree = hierarchy()
+        except (ET.ParseError, subprocess.CalledProcessError):
+            time.sleep(0.5)
+            continue
+        if rotation is not None and tree.get('rotation') != rotation:
+            time.sleep(0.5)
+            continue
+        for node in tree.iter('node'):
+            if node.get('package') == package and node.get('enabled') == 'true' and matches(node):
+                return raw, node
+        if search is not None and moves < 5:
+            search()
+            moves += 1
+        time.sleep(0.5)
+    raise RuntimeError(f'Expected device control: {description}')
+
+
+def text_matches(label):
+    return lambda node: node.get('text') == label or node.get('text', '').startswith((label + '\n', label + ', '))
+
+
+def focus_with_tab(package, description, matches):
+    def tab():
+        adb('shell', 'input', 'keyevent', 'KEYCODE_TAB')
+
+    tab()
+    return find_device_control(package, description, lambda node: node.get('focused') == 'true' and matches(node), tab)
+
+
+def display_size():
+    png = adb('exec-out', 'screencap', '-p').stdout
+    if len(png) < 24 or png[:8] != b'\x89PNG\r\n\x1a\n' or png[12:16] != b'IHDR':
+        raise RuntimeError('Unable to determine the device display size')
+    return int.from_bytes(png[16:20], 'big'), int.from_bytes(png[20:24], 'big')
+
+
+def scroll_down(x_ratio=0.5):
+    width, height = display_size()
+    x = str(round(width * x_ratio))
+    adb('shell', 'input', 'swipe', x, str(height * 3 // 4), x, str(height // 3), '350')
+
+
+def verify_rotation(package, label, output):
+    raw, _ = find_device_control(package, label, text_matches(label), rotation='0')
+    output.with_name(output.stem + '-portrait.xml').write_bytes(raw)
+    settings = ('accelerometer_rotation', 'user_rotation')
+    original = {name: adb('shell', 'settings', 'get', 'system', name).stdout.decode().strip() for name in settings}
+    if (original['accelerometer_rotation'] not in ('null', '0', '1')
+            or original['user_rotation'] not in ('null', '0', '1', '2', '3')):
+        raise RuntimeError('Unexpected initial rotation configuration')
+    try:
+        adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0')
+        adb('shell', 'settings', 'put', 'system', 'user_rotation', '1')
+        raw, _ = find_device_control(package, label, text_matches(label), rotation='1')
+        output.with_name(output.stem + '-landscape.xml').write_bytes(raw)
+    finally:
+        owned_device()
+        for name in reversed(settings):
+            value = original[name]
+            arguments = ('delete', 'system', name) if value == 'null' else ('put', 'system', name, value)
+            adb('shell', 'settings', *arguments)
+        for name, value in original.items():
+            if adb('shell', 'settings', 'get', 'system', name).stdout.decode().strip() != value:
+                raise RuntimeError('Rotation configuration restore unconfirmed')
+    find_device_control(package, label, text_matches(label), rotation='0')
+
+
+def verify_main_controls(package, output, report):
+    checks = report['deviceChecks']
+    arabic_start = localized_label('launch_connect_server', 'ar')
+    raw, _ = find_device_control(package, arabic_start, text_matches(arabic_start))
+    (output / 'startup-ar.xml').write_bytes(raw)
+    checks.append('arabic-startup')
+    language_prefix = localized_label('language_picker_selection', 'ar').split('%1$s')[0]
+    _, language = find_device_control(package, 'language picker',
+                                      lambda node: node.get('text', '').startswith(language_prefix), scroll_down)
+    tap_node(language)
+    _, english = find_device_control(package, 'English choice', text_matches('English'))
+    tap_node(english)
+    start = localized_label('launch_connect_server', 'en')
+    raw, connect = find_device_control(package, start, text_matches(start))
+    (output / 'startup-en.xml').write_bytes(raw)
+    checks.append('english-startup')
+    tap_node(connect)
+    title = localized_label('server_setup_title', 'en')
+    verify_rotation(package, title, output / 'setup.xml')
+    checks.append('setup-rotation')
+
+    raw, _ = focus_with_tab(package, 'keyboard focus in server address',
+                            lambda node: node.get('class') == 'android.widget.EditText')
+    (output / 'keyboard-focus.xml').write_bytes(raw)
+    adb('shell', 'input', 'text', 'invalid-address')
+    submit = localized_label('server_continue', 'en')
+    _, button = find_device_control(package, submit, text_matches(submit), scroll_down)
+    tap_node(button)
+    error = localized_label('server_invalid_address', 'en')
+    raw, _ = find_device_control(package, error, text_matches(error), scroll_down)
+    (output / 'validation.xml').write_bytes(raw)
+    checks.append('keyboard-validation')
+
+    # Relaunch verifies the language preference and clears the unsaved address.
+    adb('shell', 'am', 'force-stop', package)
+    adb('shell', 'am', 'start', '-W', '-n', package + '/.MainActivity')
+    _, connect = find_device_control(package, start, text_matches(start))
+    tap_node(connect)
+    normal = wait_for_text_geometry(package, title, output / 'setup-normal-text.xml')
+    set_font_scale(1.3, report)
+    large = wait_for_text_geometry(package, title, output / 'setup-large-text.xml', normal)
+    report['mainFontBounds'] = dict(normal=normal, large=large)
+    screenshot(output, 'setup-large-text')
+    checks.append('large-text')
+
+
+def demo_menu(package, language, evidence):
+    label = localized_label('demo_navigation', language, 'demo')
+    raw, menu = find_device_control(package, label, lambda node: node.get('content-desc') == label
+                                   and node.get('clickable') == 'true')
+    left, top, right, bottom = text_bounds(menu)
+    width, _ = display_size()
+    if (left + right > width) != (language == 'ar'):
+        raise RuntimeError(f'Demo navigation control did not mirror for {language}')
+    density = adb('shell', 'wm', 'density').stdout.decode()
+    dpis = re.findall(r'^(?:Physical|Override) density: (\d+)\s*$', density, re.M)
+    if not dpis or min(right - left, bottom - top) < round(48 * int(dpis[-1]) / 160):
+        raise RuntimeError('Demo navigation control does not expose a 48 dp touch target')
+    evidence.write_bytes(raw)
+    return menu
+
+
+def verify_demo_library(package, language, output):
+    menu = demo_menu(package, language, output / f'navigation-{language}.xml')
+    if language == 'en':
+        label = menu.get('content-desc')
+        raw, _ = focus_with_tab(package, 'keyboard focus in demo navigation',
+                                lambda node: node.get('content-desc') == label)
+        (output / 'navigation-keyboard-focus.xml').write_bytes(raw)
+        adb('shell', 'input', 'keyevent', 'KEYCODE_DPAD_CENTER')
+    else:
+        tap_node(menu)
+    title = localized_label('question_library', language)
+    _, library = find_device_control(package, title, text_matches(title))
+    tap_node(library)
+    practice_prefix = localized_label('library_practice', language).split('%1$s')[0]
+    raw, _ = find_device_control(package, 'practice available in the populated Library',
+                                lambda node: node.get('text', '').startswith(practice_prefix), scroll_down)
+    (output / f'library-{language}.xml').write_bytes(raw)
+
+
+def verify_demo_controls(package, output, report):
+    checks = report['deviceChecks']
+    set_font_scale(1.0, report)
+    verify_demo_library(package, 'ar', output)
+    checks.append('arabic-rtl-navigation')
+    tap_node(demo_menu(package, 'ar', output / 'navigation-ar-from-library.xml'))
+    settings_ar = localized_label('nav_settings', 'ar')
+    _, settings = find_device_control(package, settings_ar, text_matches(settings_ar), lambda: scroll_down(0.75))
+    tap_node(settings)
+    language = localized_label('language', 'ar')
+    _, section = find_device_control(package, language, text_matches(language), scroll_down)
+    tap_node(section)
+    _, english = find_device_control(package, 'English choice', text_matches('English'), scroll_down)
+    tap_node(english)
+    intro = localized_label('home_intro', 'en')
+    find_device_control(package, intro, text_matches(intro))
+    verify_demo_library(package, 'en', output)
+    checks.append('english-ltr-navigation')
+    tap_node(demo_menu(package, 'en', output / 'navigation-en-from-library.xml'))
+    settings_en = localized_label('nav_settings', 'en')
+    _, settings = find_device_control(package, settings_en, text_matches(settings_en), lambda: scroll_down(0.25))
+    tap_node(settings)
+    verify_rotation(package, settings_en, output / 'settings.xml')
+    checks.append('settings-rotation')
+
+
+def verify_coinstallation(demo, demo_identity, output, report):
+    owned_device()
+    main = PACKAGES['main']
+    require_package_absent(main)
+    apk = BUNDLE / 'main.apk'
+    digest = read_receipt(BUNDLE / RECEIPT)['main']
+    if apk.is_symlink() or sha256(apk) != digest:
+        raise RuntimeError('Main APK does not match the current receipt')
+    adb('install', '-t', str(apk), timeout=90)
+    main_identity = identity(main)
+    try:
+        verify_installed_bytes(main, digest)
+        if identity(demo) != demo_identity or main_identity['userId'] == demo_identity['userId']:
+            raise RuntimeError('Co-installed packages lack independent identities')
+        adb('shell', 'am', 'start', '-W', '-n', main + '/.MainActivity')
+        raw, _ = wait_for(main, labels('launch_connect_server'))
+        (output / 'coinstalled-main.xml').write_bytes(raw)
+        adb('shell', 'am', 'start', '-W', '-n', demo + '/.DemoActivity')
+        demo_menu(demo, 'en', output / 'coinstalled-demo.xml')
+    finally:
+        owned_device()
+        if identity(main) != main_identity:
+            raise RuntimeError('Co-installed package identity changed; refusing cleanup')
+        adb('uninstall', main)
+        require_package_absent(main)
+    report['deviceChecks'].append('co-installation')
+
+
+def capture(kind, demo=False, device_checks=False):
     app = 'demo' if demo else 'main'
     package = PACKAGES[app]
     activity = '.DemoActivity' if demo else '.MainActivity'
@@ -309,6 +533,8 @@ def capture(kind, demo=False):
     output.mkdir(parents=True, exist_ok=True)
     report = dict(origin(), api=os.environ['CI_EXPECTED_API'], avd=os.environ['CI_AVD_NAME'], serial=SERIAL,
                   package=package, kind=kind, phase='prepare', captures=[], cleanupErrors=[], inProgress=True)
+    if device_checks:
+        report['deviceChecks'] = []
     record_report(output, report)
     ownership_verified = False
     font_changed = False
@@ -321,9 +547,7 @@ def capture(kind, demo=False):
     try:
         owned_device()
         ownership_verified = True
-        probe = adb('shell', 'pm', 'path', package, check=False)
-        if probe.returncode not in (0, 1) or probe.stdout.strip() or probe.stderr.strip():
-            raise RuntimeError('Existing package found; refusing replacement or data clearing')
+        require_package_absent(package)
         tools = Path(os.environ['ANDROID_HOME']) / 'build-tools/34.0.0'
         if kind == 'debug':
             apk = BUNDLE / f'{app}.apk'
@@ -376,17 +600,11 @@ def capture(kind, demo=False):
         adb('install', '-t', str(apk), timeout=90)
         installed = identity(package)
         report['installation'] = installed
-        installed_path = adb('shell', 'pm', 'path', package).stdout.decode().strip()
-        if not installed_path.startswith('package:/data/app/') or '\n' in installed_path:
-            raise RuntimeError('Unexpected installed APK path')
-        copy = Path(os.environ['RUNNER_TEMP']) / 'mukhtabir-installed.apk'
-        adb('pull', installed_path.removeprefix('package:'), str(copy))
-        if sha256(copy) != report['apkSha256']:
-            raise RuntimeError('Installed APK differs from verified artifact')
+        verify_installed_bytes(package, report['apkSha256'])
         report['installedBytesMatch'] = True
         report['phase'] = 'disable network radios'
         disable_network_radios(report)
-        if demo:
+        if demo or device_checks:
             report['phase'] = 'normal font configuration'
             font_changed = True
             font = report['fontScaleEvidence'] = dict(normalScale=set_font_scale(1.0, report))
@@ -428,6 +646,14 @@ def capture(kind, demo=False):
             (output / 'startup.xml').write_bytes(raw)
             screenshot(output, 'startup')
             report['captures'].append('startup')
+        if device_checks:
+            report['phase'] = 'device UI checks'
+            record_report(output, report)
+            if demo:
+                verify_demo_controls(package, output, report)
+                verify_coinstallation(package, installed, output, report)
+            else:
+                verify_main_controls(package, output, report)
         if kind == 'release':
             pid = application_process(package, report['api'])
             for _ in range(3):
@@ -491,9 +717,7 @@ def capture(kind, demo=False):
                 except Exception:
                     report['cleanupErrors'].append('Owned hierarchy file removal unconfirmed')
                 adb('uninstall', package)
-                probe = adb('shell', 'pm', 'path', package, check=False)
-                if probe.returncode not in (0, 1) or probe.stdout.strip() or probe.stderr.strip():
-                    raise RuntimeError('Owned package cleanup not confirmed')
+                require_package_absent(package)
                 report['ownedPackageCleanup'] = 'absent'
             except Exception:
                 report['cleanupErrors'].append('Owned package cleanup unconfirmed')
@@ -506,9 +730,11 @@ def capture(kind, demo=False):
                 report['cleanupErrors'].append('Throwaway signing workspace cleanup unconfirmed')
         report['inProgress'] = False
         record_report(output, report)
+        scope = ('Device checks: ' + ', '.join(report['deviceChecks']) + '.\n'
+                 if device_checks else 'Startup and demo capture.\n')
         text = ('## Emulator visual capture\n\n' + f'{kind} build; API {report["api"]}; last phase: {report["phase"]}.\n'
                 + f'Captured: {", ".join(report["captures"]) or "none"}. Cleanup/capture limitations: {len(report["cleanupErrors"])}.\n\n'
-                'Startup/demo evidence only. No instrumentation suite, functional-regression, accessibility or human visual acceptance claim.\n'
+                + scope + 'Live server behavior, TalkBack traversal and human visual acceptance require separate evidence.\n'
                 'Network radios were requested off; this is not packet-level network isolation proof.\n')
         (output / 'results.md').write_text(text)
         with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a') as summary:
@@ -519,8 +745,10 @@ def capture(kind, demo=False):
 
 if __name__ == '__main__':
     kind = os.environ.get('CI_CAPTURE_KIND', 'debug')
-    if kind not in ('debug', 'release'):
-        raise RuntimeError('Unknown capture build type')
-    capture(kind)
+    checks = os.environ.get('CI_EMULATOR_CHECKS', 'capture')
+    if (kind not in ('debug', 'release') or checks not in ('capture', 'device')
+            or (kind == 'release' and checks != 'capture')):
+        raise RuntimeError('Unexpected emulator build type or check selection')
+    capture(kind, device_checks=checks == 'device')
     if kind == 'debug':
-        capture(kind, demo=True)
+        capture(kind, demo=True, device_checks=checks == 'device')

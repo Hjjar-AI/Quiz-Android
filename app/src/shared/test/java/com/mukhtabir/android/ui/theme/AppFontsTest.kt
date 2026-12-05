@@ -11,7 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
+@Config(sdk = [26, 33])
 class AppFontsTest {
     @Test fun `reading font weights match the bundled variable and static faces`() {
         assertTrue(supportsAppFontWeights("cairo"))
@@ -21,6 +21,16 @@ class AppFontsTest {
         assertEquals(listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold),
             cairo.map { it.weight })
         assertEquals(listOf(FontWeight.Normal), amiri.map { it.weight })
+        assertEquals(FontFamily.Default, appFontFamily(0, "system"))
+    }
+
+    @Config(sdk = [23, 25])
+    @Test fun `legacy devices fall back to one static face for a bundled variable font`() {
+        assertFalse(supportsAppFontWeights("cairo"))
+        val cairo = appFontFamily(R.font.cairo, "cairo") as FontListFontFamily
+        val amiri = appFontFamily(R.font.amiri, "amiri") as FontListFontFamily
+        assertEquals(listOf(FontWeight.Normal), cairo.map { it.weight })
+        assertEquals(amiri.single(), cairo.single())
         assertEquals(FontFamily.Default, appFontFamily(0, "system"))
     }
 }

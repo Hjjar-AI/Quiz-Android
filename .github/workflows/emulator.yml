@@ -8,10 +8,15 @@ on:
         type: boolean
         default: false
       api:
-        description: 'Options: both = API 29 and 35 on separate runners, or choose one of API 23, 25, 26, 29, 34, 35. Default: both.'
+        description: 'Both selects API 29 and 35. All selects API 23, 25, 26, 29, 34, and 35.'
         type: choice
-        options: [both, '23', '25', '26', '29', '34', '35']
+        options: [both, all, '23', '25', '26', '29', '34', '35']
         default: both
+      checks:
+        description: 'Capture records startup and demo visuals. Device also checks language, keyboard, rotation and co-installation.'
+        type: choice
+        options: [capture, device]
+        default: capture
 
 permissions:
   contents: read
@@ -49,6 +54,7 @@ jobs:
           path: |
             ci-output/debug-apk/gradle*.log
             ci-output/demo-apk/gradle*.log
+            ci-output/demo-apk/desktop-export.txt
           retention-days: 1
           if-no-files-found: warn
       - name: Upload the APK bundle
@@ -79,7 +85,8 @@ jobs:
       max-parallel: 2
       matrix:
         api: >-
-          ${{ fromJSON(inputs.api == 'both' && '[29,35]' || inputs.api == '23' && '[23]'
+          ${{ fromJSON(inputs.api == 'both' && '[29,35]' || inputs.api == 'all' && '[23,25,26,29,34,35]'
+          || inputs.api == '23' && '[23]'
           || inputs.api == '25' && '[25]' || inputs.api == '26' && '[26]'
           || inputs.api == '29' && '[29]' || inputs.api == '34' && '[34]'
           || inputs.api == '35' && '[35]' || 'invalid-api-selection') }}
@@ -111,6 +118,7 @@ jobs:
         env:
           CI_EXPECTED_API: ${{ matrix.api }}
           CI_AVD_NAME: mukhtabir-ci-api${{ matrix.api }}
+          CI_EMULATOR_CHECKS: ${{ inputs.checks }}
         with:
           api-level: ${{ matrix.api }}
           target: default
@@ -161,6 +169,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           CI_API_SELECTION: ${{ inputs.api }}
+          CI_EMULATOR_CHECKS: ${{ inputs.checks }}
           CI_BUILD_RESULT: ${{ needs.build.result }}
           CI_EMULATOR_RESULT: ${{ needs.emulator.result }}
         run: python3 .github/scripts/emulator_evidence.py summarize

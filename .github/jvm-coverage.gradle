@@ -1,0 +1,12 @@
+// Enabled only by the explicitly selected JVM coverage operation.
+gradle.beforeProject { project ->
+    if (project.path in [':app', ':shared', ':demo']) {
+        ['com.android.application', 'com.android.library'].each { pluginId ->
+            project.pluginManager.withPlugin(pluginId) {
+                project.extensions.getByName('android').buildTypes.named('debug') { debug ->
+                    debug.enableUnitTestCoverage = true
+                }
+            }
+        }
+    }
+}
