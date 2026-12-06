@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / 'ci-output/emulator'
 SERIAL = 'emulator-5554'
 HIERARCHY_FILE = '/sdcard/mukhtabir-ci-window.xml'
+CONSOLE_RECORDING_SECONDS = 20
 
 
 def adb(*arguments, check=True, timeout=30):
@@ -124,8 +125,14 @@ def text_bounds(node):
     return left, top, right, bottom
 
 
-def tap_node(node):
+def tap_node(node, within=None):
     left, top, right, bottom = text_bounds(node)
+    if within is not None:
+        view_left, view_top, view_right, view_bottom = text_bounds(within)
+        left, top = max(left, view_left), max(top, view_top)
+        right, bottom = min(right, view_right), min(bottom, view_bottom)
+        if right <= left or bottom <= top:
+            raise RuntimeError('Tap target is outside the visible viewport')
     adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
 
 
@@ -387,12 +394,12 @@ def text_matches(label):
     return lambda node: node.get('text') == label or node.get('text', '').startswith((label + '\n', label + ', '))
 
 
-def focus_with_tab(package, description, matches, *, clickable=False):
+def focus_with_tab(package, description, matches):
     def tab(_tree=None):
         adb('shell', 'input', 'keyevent', 'KEYCODE_TAB')
 
     tab()
-    return find_device_control(package, description, matches, tab, clickable=clickable, focused=True)
+    return find_device_control(package, description, matches, tab, focused=True)
 
 
 def display_size():
@@ -435,12 +442,15 @@ def verify_rotation(package, label, output):
 
 
 def verify_main_controls(package, output, report):
+    def setup_viewport(tree):
+        return next((node for node in tree.iter('node')
+                     if node.get('package') == package and node.get('scrollable') == 'true'), None)
+
     def scroll_setup(tree):
         # The keyboard can cover the lower half of the physical display.
-        for node in tree.iter('node'):
-            if node.get('package') == package and node.get('scrollable') == 'true':
-                scroll_down(tree, bounds=text_bounds(node))
-                return
+        viewport = setup_viewport(tree)
+        if viewport is not None:
+            scroll_down(tree, bounds=text_bounds(viewport))
 
     checks = report['deviceChecks']
     arabic_start = localized_label('launch_connect_server', 'ar')
@@ -469,7 +479,10 @@ def verify_main_controls(package, output, report):
     submit = localized_label('server_continue', 'en')
     raw, button = find_device_control(package, submit, text_matches(submit), scroll_setup, clickable=True)
     (output / 'setup-submit.xml').write_bytes(raw)
-    tap_node(button)
+    viewport = setup_viewport(ET.fromstring(raw))
+    if viewport is None:
+        raise RuntimeError('Server setup viewport missing before submission')
+    tap_node(button, within=viewport)
     error = localized_label('server_invalid_address', 'en')
     raw, _ = find_device_control(package, error, text_matches(error), scroll_setup)
     (output / 'validation.xml').write_bytes(raw)
@@ -507,10 +520,25 @@ def verify_demo_library(package, language, output):
     menu = demo_menu(package, language, output / f'navigation-{language}.xml')
     if language == 'en':
         label = localized_label('demo_navigation', language, 'demo')
-        raw, _ = focus_with_tab(package, 'keyboard focus in demo navigation',
-                                lambda node: node.get('content-desc') == label, clickable=True)
+        _, _, _, menu_bottom = text_bounds(menu)
+
+        def move_toward_menu(tree):
+            # Tab enters keyboard mode. From Home's body, directional focus
+            # reaches the top bar without traversing the rest of the page.
+            focused = next((node for node in tree.iter('node') if node.get('package') == package
+                            and node.get('focusable') == 'true' and node.get('focused') == 'true'), None)
+            key = 'KEYCODE_DPAD_UP'
+            if focused is not None and text_bounds(focused)[1] < menu_bottom:
+                key = 'KEYCODE_DPAD_LEFT'
+            (output / 'navigation-keyboard-search.xml').write_bytes(ET.tostring(tree, encoding='utf-8'))
+            adb('shell', 'input', 'dpad', 'keyevent', key)
+
+        adb('shell', 'input', 'keyevent', 'KEYCODE_TAB')
+        raw, _ = find_device_control(package, 'keyboard focus in demo navigation',
+                                     lambda node: node.get('content-desc') == label, move_toward_menu,
+                                     clickable=True, focused=True)
         (output / 'navigation-keyboard-focus.xml').write_bytes(raw)
-        adb('shell', 'input', 'keyevent', 'KEYCODE_DPAD_CENTER')
+        adb('shell', 'input', 'dpad', 'keyevent', 'KEYCODE_DPAD_CENTER')
     else:
         tap_node(menu)
     title = localized_label('question_library', language)
@@ -576,6 +604,30 @@ def verify_coinstallation(demo, demo_identity, output, report):
     report['deviceChecks'].append('co-installation')
 
 
+def start_console_recording(path, log):
+    # API 25's AOSP image has no guest screenrecord. The emulator writes
+    # this WebM directly to the runner using its bounded console recorder.
+    if path.exists() or any(character.isspace() for character in str(path)):
+        raise RuntimeError('Console recording requires a fresh path without whitespace')
+    result = adb('emu', 'screenrecord', 'start', '--time-limit', str(CONSOLE_RECORDING_SECONDS),
+                 str(path), check=False)
+    response = result.stdout + result.stderr
+    log.write(response)
+    if result.returncode or b'KO:' in response:
+        raise RuntimeError('Emulator console could not start the launch recording')
+    return time.monotonic() + CONSOLE_RECORDING_SECONDS
+
+
+def finish_console_recording(path, recording_end):
+    # Let the emulator close the container on its own after the time limit.
+    time.sleep(max(0, recording_end + 2 - time.monotonic()))
+    if not path.is_file():
+        raise RuntimeError('Emulator console recording was not created')
+    data = path.read_bytes()
+    if not data.startswith(b'\x1a\x45\xdf\xa3') or b'\x1f\x43\xb6\x75' not in data:
+        raise RuntimeError('Emulator console recording has no WebM media cluster')
+
+
 def capture(kind, demo=False, device_checks=False):
     app = 'demo' if demo else 'main'
     package = PACKAGES[app]
@@ -593,6 +645,7 @@ def capture(kind, demo=False, device_checks=False):
     installation_started = False
     recorder = None
     recorder_log = None
+    console_recording_end = None
     signing_workspace = None
     remote = f'/sdcard/mukhtabir-ci-{report["run"]}-{report["attempt"]}-{app}.mp4'
     try:
@@ -660,9 +713,13 @@ def capture(kind, demo=False, device_checks=False):
             font_changed = True
             font = report['fontScaleEvidence'] = dict(normalScale=set_font_scale(1.0, report))
         recorder_log = (output / 'recorder.log').open('wb')
-        recorder = subprocess.Popen(['adb', '-s', SERIAL, 'shell', 'screenrecord', '--size', '360x640',
-                                     '--bit-rate', '1000000', '--time-limit', '45', remote],
-                                    stdout=recorder_log, stderr=subprocess.STDOUT)
+        report['phase'] = 'start launch recording'
+        if report['api'] == '25':
+            console_recording_end = start_console_recording(output / 'launch.webm', recorder_log)
+        else:
+            recorder = subprocess.Popen(['adb', '-s', SERIAL, 'shell', 'screenrecord', '--size', '360x640',
+                                         '--bit-rate', '1000000', '--time-limit', '45', remote],
+                                        stdout=recorder_log, stderr=subprocess.STDOUT)
         report['phase'] = 'startup'
         launch = adb('shell', 'am', 'start', '-W', '-n', package + '/' + activity)
         (output / 'launch.txt').write_bytes(launch.stdout + launch.stderr)
@@ -725,6 +782,14 @@ def capture(kind, demo=False, device_checks=False):
                 report['cleanupErrors'].append('Failure capture unavailable')
         raise
     finally:
+        if console_recording_end is not None:
+            try:
+                owned_device()
+                finish_console_recording(output / 'launch.webm', console_recording_end)
+                report['recordingRetained'] = True
+                report['recordingFormat'] = 'webm'
+            except Exception as error:
+                report['cleanupErrors'].append(f'Console recording incomplete: {error}')
         if recorder is not None:
             try:
                 owned_device()

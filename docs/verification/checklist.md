@@ -133,7 +133,27 @@ The JaCoCo XML reports show line and branch coverage of 1.62% and 1.05% for main
 | 25, 26 | `svc wifi disable` exited 137 during emulator setup. Logcat shows the Wi-Fi service denied `CHANGE_WIFI_STATE` to the shell user. Demo checks did not run. |
 | 29, 34, 35 | The demo capture script expected one node to carry both the Arabic navigation label and the click action. The saved UI hierarchy shows the label on a child and the click action on its parent. |
 
-The follow-up enables JaCoCo probes for Robolectric-loaded Mukhtabir classes and flags module reports with zero line hits. The emulator helper scrolls within the visible form, resolves demo navigation to the clickable control, and uses temporary root for radio requests on the owned API 25 and 26 AOSP emulators. Python and Groovy syntax, workflow policy and repository checks passed. The saved artifacts establish the corrected swipe geometry and navigation target and confirm that the old demo report now registers as incomplete. Fresh hosted results are pending.
+The follow-up enables JaCoCo probes for Robolectric-loaded Mukhtabir classes and flags module reports with zero line hits. The emulator helper scrolls within the visible form, resolves demo navigation to the clickable control, and uses temporary root for radio requests on the owned API 25 and 26 AOSP emulators. Python and Groovy syntax, workflow policy and repository checks passed.
+
+Both follow-up runs completed on `main` at `79d6b529345e91db70ac839f8899d2e962822eda`. Both dispatches used `confirm=true` and ran on attempt 1.
+
+| Run | Other inputs | Dispatch UTC | Result |
+| --- | --- | --- | --- |
+| [03 JVM suites and JaCoCo](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47574219762) | `operation=jvm-coverage` | 2026-12-05 21:58:57 | All 377 tests passed with zero skips. Gradle completed in 3m 49s and all three reports recorded coverage. |
+| [07 Android device checks](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47574233486) | `api=all`, `checks=device` | 2026-12-05 21:59:06 | Both debug APKs built. Main passed on API 23. All six emulator jobs and the final verdict failed. |
+
+| Module | JaCoCo lines | JaCoCo branches |
+| --- | --- | --- |
+| Main | 2,445/11,329 (21.58%) | 2,110/17,390 (12.13%) |
+| Shared | 771/10,788 (7.15%) | 693/16,796 (4.13%) |
+| Demo | 475/944 (50.32%) | 451/901 (50.06%) |
+
+| API | Follow-up device evidence |
+| --- | --- |
+| 23 | Main passed all device checks, including invalid-address validation. Demo passed Arabic navigation and reached the English menu, then timed out waiting for keyboard focus on that control. |
+| 25, 26, 29, 34, 35 | Main reached the submit button with the invalid address entered. Its clickable bounds ended at y=1082, while the visible scroll area ended at y=1019. The scripted tap at y=1032 landed outside the form, and the expected validation message never appeared. Demo checks did not run. APIs 25 and 26 confirmed both radios off and shell UID restoration. API 25 also reported that `screenrecord` was unavailable. |
+
+The capture helper now taps within the intersection of the submit button and the form viewport. The saved hierarchies reproduce a tap at y=1001 on the five affected APIs and preserve the passing API 23 tap at y=1045. The English demo check uses directional keys to reach the menu, records keyboard focus and requires keyboard activation before checking Library. API 25 uses the emulator console to retain a time-limited WebM. Python syntax, workflow YAML and policy, repository integrity and diff checks passed. Hosted verification is pending.
 
 ## 2026-12-05 workflow and Android API follow-up
 

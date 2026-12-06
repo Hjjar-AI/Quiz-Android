@@ -138,6 +138,7 @@ jobs:
             ci-output/emulator/
             !ci-output/emulator/**/*.png
             !ci-output/emulator/**/*.mp4
+            !ci-output/emulator/**/*.webm
           retention-days: 1
           if-no-files-found: warn
       - name: Retain screenshots and recordings
@@ -148,6 +149,7 @@ jobs:
           path: |
             ci-output/emulator/**/*.png
             ci-output/emulator/**/*.mp4
+            ci-output/emulator/**/*.webm
           retention-days: 1
           if-no-files-found: error
 
