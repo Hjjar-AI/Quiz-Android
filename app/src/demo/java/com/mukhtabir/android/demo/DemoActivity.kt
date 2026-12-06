@@ -8,9 +8,12 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -62,16 +65,18 @@ class DemoActivity : ComponentActivity() {
                             else SystemBarStyle.light(barColor, barColor),
                     )
                 }
-                DemoShell(runtime, onReset = {
-                    runtime.reset()
-                    restart()
-                }, onLanguageChanged = { language ->
-                    if (language != preferences.language.value) {
-                        runtime.store.retire()
-                        preferences.setLanguage(language)
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    DemoShell(runtime, onReset = {
+                        runtime.reset()
                         restart()
-                    }
-                })
+                    }, onLanguageChanged = { language ->
+                        if (language != preferences.language.value) {
+                            runtime.store.retire()
+                            preferences.setLanguage(language)
+                            restart()
+                        }
+                    })
+                }
             }
         }
     }

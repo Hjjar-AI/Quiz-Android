@@ -346,6 +346,14 @@ def require_package_absent(package):
         raise RuntimeError(f'Package absence unconfirmed: {package}')
 
 
+def install_apk(apk, api):
+    if api == '25':
+        # Keep the transfer separate from Package Manager on the legacy AVD.
+        adb('install', '--no-streaming', '-t', str(apk), timeout=150)
+    else:
+        adb('install', '-t', str(apk), timeout=90)
+
+
 def verify_installed_bytes(package, digest):
     installed_path = adb('shell', 'pm', 'path', package).stdout.decode().strip()
     if not installed_path.startswith('package:/data/app/') or '\n' in installed_path:
@@ -394,12 +402,12 @@ def text_matches(label):
     return lambda node: node.get('text') == label or node.get('text', '').startswith((label + '\n', label + ', '))
 
 
-def focus_with_tab(package, description, matches):
+def focus_with_tab(package, description, matches, *, clickable=False):
     def tab(_tree=None):
         adb('shell', 'input', 'keyevent', 'KEYCODE_TAB')
 
     tab()
-    return find_device_control(package, description, matches, tab, focused=True)
+    return find_device_control(package, description, matches, tab, clickable=clickable, focused=True)
 
 
 def display_size():
@@ -520,23 +528,8 @@ def verify_demo_library(package, language, output):
     menu = demo_menu(package, language, output / f'navigation-{language}.xml')
     if language == 'en':
         label = localized_label('demo_navigation', language, 'demo')
-        _, _, _, menu_bottom = text_bounds(menu)
-
-        def move_toward_menu(tree):
-            # Tab enters keyboard mode. From Home's body, directional focus
-            # reaches the top bar without traversing the rest of the page.
-            focused = next((node for node in tree.iter('node') if node.get('package') == package
-                            and node.get('focusable') == 'true' and node.get('focused') == 'true'), None)
-            key = 'KEYCODE_DPAD_UP'
-            if focused is not None and text_bounds(focused)[1] < menu_bottom:
-                key = 'KEYCODE_DPAD_LEFT'
-            (output / 'navigation-keyboard-search.xml').write_bytes(ET.tostring(tree, encoding='utf-8'))
-            adb('shell', 'input', 'dpad', 'keyevent', key)
-
-        adb('shell', 'input', 'keyevent', 'KEYCODE_TAB')
-        raw, _ = find_device_control(package, 'keyboard focus in demo navigation',
-                                     lambda node: node.get('content-desc') == label, move_toward_menu,
-                                     clickable=True, focused=True)
+        raw, _ = focus_with_tab(package, 'keyboard focus in demo navigation',
+                                lambda node: node.get('content-desc') == label, clickable=True)
         (output / 'navigation-keyboard-focus.xml').write_bytes(raw)
         adb('shell', 'input', 'dpad', 'keyevent', 'KEYCODE_DPAD_CENTER')
     else:
@@ -584,7 +577,7 @@ def verify_coinstallation(demo, demo_identity, output, report):
     digest = read_receipt(BUNDLE / RECEIPT)['main']
     if apk.is_symlink() or sha256(apk) != digest:
         raise RuntimeError('Main APK does not match the current receipt')
-    adb('install', '-t', str(apk), timeout=90)
+    install_apk(apk, report['api'])
     main_identity = identity(main)
     try:
         verify_installed_bytes(main, digest)
@@ -701,7 +694,8 @@ def capture(kind, demo=False, device_checks=False):
             if executable == 'aapt' and demo and 'android.permission.INTERNET' in result:
                 raise RuntimeError('Standalone demo requests Internet permission')
         installation_started = True
-        adb('install', '-t', str(apk), timeout=90)
+        report['phase'] = 'install and verify APK'
+        install_apk(apk, report['api'])
         installed = identity(package)
         report['installation'] = installed
         verify_installed_bytes(package, report['apkSha256'])

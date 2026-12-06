@@ -114,24 +114,26 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
             }
         },
     ) {
-        Scaffold(
-            topBar = {
-                AppTopBar(
-                    stringResource(R.string.demo_launcher_name),
-                    enabled = !routeBusy,
-                    onMenu = { scope.launch { drawer.open() } },
-                    menuLabel = stringResource(R.string.demo_navigation),
-                ) {
-                    val screen = entry?.destination?.route?.substringBefore('?')
-                    if (nav.previousBackStackEntry != null && screen != Destination.QUIZZES.route &&
-                        screen != Destination.OFFLINE.route) {
-                        AppTextButton(back, enabled = !routeBusy) { Text(stringResource(SharedR.string.back)) }
-                    }
+        Column(Modifier.fillMaxSize()) {
+            // Keep keyboard traversal in the same order as the visible shell.
+            AppTopBar(
+                stringResource(R.string.demo_launcher_name),
+                enabled = !routeBusy,
+                onMenu = { scope.launch { drawer.open() } },
+                menuLabel = stringResource(R.string.demo_navigation),
+            ) {
+                val screen = entry?.destination?.route?.substringBefore('?')
+                if (nav.previousBackStackEntry != null && screen != Destination.QUIZZES.route &&
+                    screen != Destination.OFFLINE.route) {
+                    AppTextButton(back, enabled = !routeBusy) { Text(stringResource(SharedR.string.back)) }
                 }
-            },
-        ) { padding ->
-            NavHost(nav, startDestination = Destination.HOME.route, modifier = Modifier
-                .padding(padding).consumeWindowInsets(padding).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+            }
+            NavHost(
+                nav, startDestination = Destination.HOME.route,
+                modifier = Modifier.weight(1f)
+                    .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
+            ) {
                 composable(Destination.LIBRARY.route) {
                     QuestionLibraryRoute(runtime.questions, display.difficulty, runtime.categories, runtime.images,
                         canReview = false, canCreate = false, canStartSessions = true, pageSize = pageSize,
