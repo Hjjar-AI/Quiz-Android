@@ -167,6 +167,10 @@ The follow-up keeps the focus assertion, activates the menu with keyboard Enter 
 
 The follow-up uses the localized Library row to confirm the drawer opened and saves the last observed hierarchy on a timeout. English activation uses Enter on APIs 23, 25 and 26 and retains the D-pad Center path previously verified on APIs 29 and 34. Hosted verification is pending.
 
+[Workflow 07](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47695289333) was dispatched at 2026-12-06 20:04:14 UTC on `main` at `22f75f9efb661677e81d36ee73111ff39bd1220f`, attempt 1, with `confirm=true`, `api=all`, and `checks=device`. Both APKs built. Main passed on every API, and demo passed on APIs 29, 34 and 35. On APIs 23, 25 and 26, demo passed Arabic navigation. The English menu took focus, but the saved hierarchies show Home and the still-focused menu after Enter. The drawer stayed closed and the final verdict failed.
+
+The demo menu now handles activation keys on the focused button before IME processing and through Compose preview dispatch. A completed, uncancelled key press invokes the existing drawer action. Repeats, focus loss and route-busy state cannot activate the button. Workflow 07 still requires both observed focus and the Library row after keyboard activation. Hosted verification is pending.
+
 ## 2026-12-05 workflow and Android API follow-up
 
 - Static route analysis matched **163 concrete Android route samples** and **194 verb/path combinations** across 156 service call sites plus five transport calls, including dynamic builders and inherited Django view methods. Compared the master delete query fields, explicit master answer/navigation baselines, attempt/result fields, offline pack and frozen completion identities, question choices and translations, history, planner, admin writes, import file parts and streamed exports. Android's activity calendar uses Analytics streak history. The Excel export path resolved but failed the POST handler's format check, so ordinary Android exports now map Excel to the `excel` route while state packages use `xlsx`.
