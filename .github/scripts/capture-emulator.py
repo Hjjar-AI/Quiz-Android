@@ -24,26 +24,60 @@ def adb(*arguments, check=True, timeout=30):
                           timeout=timeout, check=check)
 
 
-def owned_device():
+def require_hosted_device():
     if (os.environ.get('GITHUB_ACTIONS') != 'true'
             or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted'):
         raise RuntimeError('Refusing a local or non-hosted device')
-    api = adb('shell', 'getprop', 'ro.build.version.sdk').stdout.decode().strip()
-    avd = adb('emu', 'avd', 'name').stdout.decode().splitlines()
-    if (adb('shell', 'getprop', 'ro.kernel.qemu').stdout.strip() != b'1'
+
+
+def owned_device(*, timeout=30):
+    require_hosted_device()
+    api = adb('shell', 'getprop', 'ro.build.version.sdk', timeout=timeout).stdout.decode().strip()
+    avd = adb('emu', 'avd', 'name', timeout=timeout).stdout.decode().splitlines()
+    if (adb('shell', 'getprop', 'ro.kernel.qemu', timeout=timeout).stdout.strip() != b'1'
             or api != os.environ['CI_EXPECTED_API']
             or not avd or avd[0].strip() != os.environ['CI_AVD_NAME']):
         raise RuntimeError('Owned AVD identity mismatch')
     if api == '23':
         # Android 6 has no am get-current-user. Require user 0 as the sole
         # registered and running user. splitlines handles legacy shell CRLF.
-        output = adb('shell', 'pm', 'list', 'users').stdout.decode()
+        output = adb('shell', 'pm', 'list', 'users', timeout=timeout).stdout.decode()
         lines = [line.strip() for line in output.splitlines() if line.strip()]
         if (len(lines) != 2 or lines[0] != 'Users:'
                 or not re.fullmatch(r'UserInfo\{0:[^\r\n]*\}\s+running', lines[1])):
             raise RuntimeError('Android 6 requires user 0 as the sole registered running user')
-    elif adb('shell', 'am', 'get-current-user').stdout.strip() != b'0':
+    elif adb('shell', 'am', 'get-current-user', timeout=timeout).stdout.strip() != b'0':
         raise RuntimeError('Owned AVD must be running user 0')
+
+
+def wait_for_api35_transport():
+    require_hosted_device()
+    # The first boot-complete response can precede a brief adbd disconnect.
+    deadline = time.monotonic() + 30
+    ready = 0
+    while time.monotonic() < deadline:
+        try:
+            probe = adb('shell', 'getprop', 'sys.boot_completed', check=False, timeout=3)
+            ready = ready + 1 if probe.returncode == 0 and probe.stdout.strip() == b'1' else 0
+            if ready == 3:
+                owned_device(timeout=3)
+                return
+        except subprocess.TimeoutExpired:
+            ready = 0
+        except subprocess.CalledProcessError as error:
+            if not adb_transport_interrupted(error):
+                raise
+            ready = 0
+        time.sleep(2)
+    raise RuntimeError('API 35 ADB transport did not settle after boot or reconnect')
+
+
+def adb_transport_interrupted(error):
+    diagnostic = (error.stderr or b'').lower()
+    return any(message in diagnostic for message in (
+        b'device offline', f"device '{SERIAL}' not found".encode(), b'no devices/emulators found',
+        b'transport is closing', b'connection reset by peer',
+    ))
 
 
 def identity(package):
@@ -372,15 +406,25 @@ def install_apk(apk, api):
         adb('install', '-t', str(apk), timeout=90)
 
 
-def verify_installed_bytes(package, digest):
-    installed_path = adb('shell', 'pm', 'path', package).stdout.decode().strip()
-    if not installed_path.startswith('package:/data/app/') or '\n' in installed_path:
-        raise RuntimeError('Unexpected installed APK path')
-    with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as directory:
-        copy = Path(directory) / 'installed.apk'
-        adb('pull', installed_path.removeprefix('package:'), str(copy))
-        if sha256(copy) != digest:
-            raise RuntimeError('Installed APK differs from verified artifact')
+def verify_installed_bytes(package, digest, installed):
+    for attempt in range(2):
+        try:
+            installed_path = adb('shell', 'pm', 'path', package).stdout.decode().strip()
+            if not installed_path.startswith('package:/data/app/') or '\n' in installed_path:
+                raise RuntimeError('Unexpected installed APK path')
+            with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as directory:
+                copy = Path(directory) / 'installed.apk'
+                adb('pull', installed_path.removeprefix('package:'), str(copy))
+                if sha256(copy) != digest:
+                    raise RuntimeError('Installed APK differs from verified artifact')
+            return
+        except subprocess.CalledProcessError as error:
+            if attempt or os.environ['CI_EXPECTED_API'] != '35' or not adb_transport_interrupted(error):
+                raise
+            print('API 35 lost ADB during installed APK readback. Waiting to verify the same installation.', flush=True)
+            wait_for_api35_transport()
+            if identity(package) != installed:
+                raise RuntimeError('Installation identity changed after ADB reconnect') from error
 
 
 def clickable_target(tree, node, package):
@@ -633,7 +677,7 @@ def verify_coinstallation(demo, demo_identity, output, report):
     install_apk(apk, report['api'])
     main_identity = identity(main)
     try:
-        verify_installed_bytes(main, digest)
+        verify_installed_bytes(main, digest, main_identity)
         if identity(demo) != demo_identity or main_identity['userId'] == demo_identity['userId']:
             raise RuntimeError('Co-installed packages lack independent identities')
         adb('shell', 'am', 'start', '-W', '-n', main + '/.MainActivity')
@@ -696,7 +740,10 @@ def capture(kind, demo=False, device_checks=False):
     signing_workspace = None
     remote = f'/sdcard/mukhtabir-ci-{report["run"]}-{report["attempt"]}-{app}.mp4'
     try:
-        owned_device()
+        if report['api'] == '35':
+            wait_for_api35_transport()
+        else:
+            owned_device()
         ownership_verified = True
         require_package_absent(package)
         tools = Path(os.environ['ANDROID_HOME']) / 'build-tools/34.0.0'
@@ -752,7 +799,7 @@ def capture(kind, demo=False, device_checks=False):
         install_apk(apk, report['api'])
         installed = identity(package)
         report['installation'] = installed
-        verify_installed_bytes(package, report['apkSha256'])
+        verify_installed_bytes(package, report['apkSha256'], installed)
         report['installedBytesMatch'] = True
         report['phase'] = 'disable network radios'
         disable_network_radios(report)

@@ -173,7 +173,11 @@ The demo menu now handles activation keys on the focused button before IME proce
 
 [Workflow 07](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47697992106) was dispatched at 2026-12-06 20:29:58 UTC on `main` at `be3ad024219f7707e1a1f9a90ee75d1239d6988d`, attempt 1, with `confirm=true`, `api=all`, and `checks=device`. Both APKs built. Both apps passed on APIs 29, 34 and 35. Main passed on APIs 23 and 26, while demo timed out after reaching focus on the English menu. Android logged both Tab events and neither Enter event. API 25 launched main successfully, but a Contacts Storage crash dialog covered the app. The final verdict failed.
 
-The legacy Android `input` command rejects a single key when a source prefix is supplied and exits after printing usage. The helper now uses bare `input keyevent` for Enter on APIs 23, 25 and 26 and checks the command's output. The demo uses the standard menu button for activation. Startup recovery on an owned API 25 AVD matches the system dialog title and Close app resource, records its hierarchy and dismisses it once. The original screen checks remain required. Hosted verification is pending.
+The legacy Android `input` command rejects a single key when a source prefix is supplied and exits after printing usage. The helper now uses bare `input keyevent` for Enter on APIs 23, 25 and 26 and checks the command's output. The demo uses the standard menu button for activation. Startup recovery on an owned API 25 AVD matches the system dialog title and Close app resource, records its hierarchy and dismisses it once. The original screen checks remain required. Python syntax, workflow policy, repository integrity and diff checks passed.
+
+[Workflow 07](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47700540521) was dispatched at 2026-12-06 20:54:35 UTC on `main` at `7ef95c65b17c1252b0c5454612b35a3253712bf8`, attempt 1, with `confirm=true`, `api=all`, and `checks=device`. Both APKs built and both apps passed on APIs 23, 25, 26, 29 and 34. API 35 went offline in ADB while the helper read back the installed main APK. This blocked startup, demo and the final verdict.
+
+API 35 now waits for three spaced boot checks before installation. If ADB disconnects during installed-APK readback, the helper waits for the transport, verifies the owned AVD and the original package identity, and retries the read once. APK hash and cleanup checks still apply. Hosted verification is pending.
 
 ## 2026-12-05 workflow and Android API follow-up
 
