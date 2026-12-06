@@ -157,7 +157,11 @@ The capture helper now taps within the intersection of the submit button and the
 
 [Workflow 07](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47688119729) was dispatched at 2026-12-06 18:54:34 UTC on `main` at `c7172a8612d8c47dbf674addd2484320634d6191`, attempt 1, with `confirm=true`, `api=all`, and `checks=device`. The run failed. Both APKs built, and main passed on all six APIs, including API 25 WebM recording. Demo passed Arabic navigation on APIs 23, 26, 29, 34 and 35, then timed out on English menu focus. The captured keyboard hierarchies show focus remaining in Home content. On API 25, the demo APK install timed out before startup.
 
-The demo now lays out the measured toolbar before content so Tab reaches the menu in visual order. API 25 uses a bounded non-streaming ADB install for both packages, including the co-installation check. Hosted verification is pending.
+The demo now lays out the measured toolbar before content so Tab reaches the menu in visual order. API 25 uses a bounded non-streaming ADB install for both packages, including the co-installation check. Kotlin and Python syntax, workflow policy, repository integrity and diff checks passed. The prior API 25 WebM was confirmed to contain 20 seconds of VP9 video.
+
+[Workflow 07](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47690724694) was dispatched at 2026-12-06 19:19:27 UTC on `main` at `0a4ec11e28f3117d5c547d7be2d2d5051e5a5df6`, attempt 1, with `confirm=true`, `api=all`, and `checks=device`. Both APKs built. Main and demo passed on APIs 29 and 34. On APIs 23, 25 and 26, main passed and demo reached keyboard focus on the English menu, then failed to open the drawer with D-pad Center. API 25 installed the demo and reached the same keyboard check. API 35 returned to portrait but failed the rotation-settings readback, so demo did not run on that API. The final verdict failed.
+
+The follow-up keeps the focus assertion, activates the menu with keyboard Enter and checks for the drawer's Home row before retaining the drawer hierarchy and opening Library. Rotation restoration now allows bounded settling, reissues only mismatched values once, and records the original settings and observations. Python syntax, workflow policy, repository integrity and diff checks passed. Hosted verification is pending.
 
 ## 2026-12-05 workflow and Android API follow-up
 

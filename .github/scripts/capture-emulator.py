@@ -424,6 +424,33 @@ def scroll_down(_tree, x_ratio=0.5, *, bounds=None):
     adb('shell', 'input', 'swipe', x, str(top + height * 3 // 4), x, str(top + height // 3), '350')
 
 
+def restore_rotation_settings(original, evidence):
+    observed = {}
+    observations = []
+    # Window Manager applies settings changes through observers. Confirm the
+    # original values across two reads and reissue only values that disagree.
+    try:
+        for attempt in range(2):
+            for name in reversed(original):
+                if observed.get(name) != original[name]:
+                    value = original[name]
+                    arguments = ('delete', 'system', name) if value == 'null' else ('put', 'system', name, value)
+                    adb('shell', 'settings', *arguments, timeout=5)
+            deadline = time.monotonic() + 5
+            matches = 0
+            while time.monotonic() < deadline:
+                observed = {name: adb('shell', 'settings', 'get', 'system', name, timeout=5)
+                            .stdout.decode().strip() for name in original}
+                observations.append(dict(observed, attempt=attempt + 1))
+                matches = matches + 1 if observed == original else 0
+                if matches == 2:
+                    return
+                time.sleep(0.5)
+        raise RuntimeError(f'Rotation configuration restore unconfirmed: expected {original}, last read {observed}')
+    finally:
+        evidence.write_text(json.dumps(dict(original=original, observations=observations), indent=2) + '\n')
+
+
 def verify_rotation(package, label, output):
     raw, _ = find_device_control(package, label, text_matches(label), rotation='0')
     output.with_name(output.stem + '-portrait.xml').write_bytes(raw)
@@ -439,13 +466,7 @@ def verify_rotation(package, label, output):
         output.with_name(output.stem + '-landscape.xml').write_bytes(raw)
     finally:
         owned_device()
-        for name in reversed(settings):
-            value = original[name]
-            arguments = ('delete', 'system', name) if value == 'null' else ('put', 'system', name, value)
-            adb('shell', 'settings', *arguments)
-        for name, value in original.items():
-            if adb('shell', 'settings', 'get', 'system', name).stdout.decode().strip() != value:
-                raise RuntimeError('Rotation configuration restore unconfirmed')
+        restore_rotation_settings(original, output.with_name(output.stem + '-rotation-settings.json'))
     find_device_control(package, label, text_matches(label), rotation='0')
 
 
@@ -531,11 +552,14 @@ def verify_demo_library(package, language, output):
         raw, _ = focus_with_tab(package, 'keyboard focus in demo navigation',
                                 lambda node: node.get('content-desc') == label, clickable=True)
         (output / 'navigation-keyboard-focus.xml').write_bytes(raw)
-        adb('shell', 'input', 'dpad', 'keyevent', 'KEYCODE_DPAD_CENTER')
+        adb('shell', 'input', 'keyboard', 'keyevent', 'KEYCODE_ENTER')
     else:
         tap_node(menu)
+    home = localized_label('home', language)
+    find_device_control(package, 'open demo navigation drawer', text_matches(home), clickable=True)
     title = localized_label('question_library', language)
-    _, library = find_device_control(package, title, text_matches(title))
+    raw, library = find_device_control(package, title, text_matches(title), clickable=True)
+    (output / f'navigation-{language}-drawer.xml').write_bytes(raw)
     tap_node(library)
     practice_prefix = localized_label('library_practice', language).split('%1$s')[0]
     raw, _ = find_device_control(package, 'practice available in the populated Library',
