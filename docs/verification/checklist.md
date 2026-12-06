@@ -169,7 +169,11 @@ The follow-up uses the localized Library row to confirm the drawer opened and sa
 
 [Workflow 07](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47695289333) was dispatched at 2026-12-06 20:04:14 UTC on `main` at `22f75f9efb661677e81d36ee73111ff39bd1220f`, attempt 1, with `confirm=true`, `api=all`, and `checks=device`. Both APKs built. Main passed on every API, and demo passed on APIs 29, 34 and 35. On APIs 23, 25 and 26, demo passed Arabic navigation. The English menu took focus, but the saved hierarchies show Home and the still-focused menu after Enter. The drawer stayed closed and the final verdict failed.
 
-The demo menu now handles activation keys on the focused button before IME processing and through Compose preview dispatch. A completed, uncancelled key press invokes the existing drawer action. Repeats, focus loss and route-busy state cannot activate the button. Workflow 07 still requires both observed focus and the Library row after keyboard activation. Hosted verification is pending.
+The demo menu now handles activation keys on the focused button before IME processing and through Compose preview dispatch. A completed, uncancelled key press invokes the existing drawer action. Repeats, focus loss and route-busy state cannot activate the button. Workflow 07 still requires both observed focus and the Library row after keyboard activation. Kotlin syntax, workflow policy, repository integrity and diff checks passed.
+
+[Workflow 07](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47697992106) was dispatched at 2026-12-06 20:29:58 UTC on `main` at `be3ad024219f7707e1a1f9a90ee75d1239d6988d`, attempt 1, with `confirm=true`, `api=all`, and `checks=device`. Both APKs built. Both apps passed on APIs 29, 34 and 35. Main passed on APIs 23 and 26, while demo timed out after reaching focus on the English menu. Android logged both Tab events and neither Enter event. API 25 launched main successfully, but a Contacts Storage crash dialog covered the app. The final verdict failed.
+
+The legacy Android `input` command rejects a single key when a source prefix is supplied and exits after printing usage. The helper now uses bare `input keyevent` for Enter on APIs 23, 25 and 26 and checks the command's output. The demo uses the standard menu button for activation. Startup recovery on an owned API 25 AVD matches the system dialog title and Close app resource, records its hierarchy and dismisses it once. The original screen checks remain required. Hosted verification is pending.
 
 ## 2026-12-05 workflow and Android API follow-up
 

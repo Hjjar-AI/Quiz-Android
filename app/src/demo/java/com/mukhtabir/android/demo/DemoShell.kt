@@ -2,7 +2,6 @@
 
 package com.mukhtabir.android.demo
 
-import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,12 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
-import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -63,7 +57,7 @@ private enum class Destination(val route: String, val label: Int) {
     CONNECTION("connection", R.string.demo_connection_title),
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLanguageChanged: (String) -> Unit) {
     val nav = rememberNavController()
@@ -74,32 +68,6 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
     val pageSize = display.perPage.takeIf { it > 0 } ?: 4
     val user = runtime.fixtures.user
     var routeBusy by remember { mutableStateOf(false) }
-    var pressedMenuKey by remember { mutableStateOf(KeyEvent.KEYCODE_UNKNOWN) }
-    val openDrawer: () -> Unit = { scope.launch { drawer.open() } }
-    val handleMenuKey: (ComposeKeyEvent) -> Boolean = handleMenuKey@ { event ->
-        val key = event.nativeKeyEvent
-        if (routeBusy || drawer.isOpen || !key.hasNoModifiers()) {
-            pressedMenuKey = KeyEvent.KEYCODE_UNKNOWN
-            return@handleMenuKey false
-        }
-        when (key.keyCode) {
-            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE -> when (key.action) {
-                KeyEvent.ACTION_DOWN -> {
-                    if (key.repeatCount == 0) pressedMenuKey = key.keyCode
-                    true
-                }
-                KeyEvent.ACTION_UP -> {
-                    val activate = pressedMenuKey == key.keyCode && !key.isCanceled
-                    pressedMenuKey = KeyEvent.KEYCODE_UNKNOWN
-                    if (activate) openDrawer()
-                    true
-                }
-                else -> false
-            }
-            else -> false
-        }
-    }
     val go: (Destination) -> Unit = { destination ->
         if (entry?.destination?.route?.substringBefore('?') != destination.route &&
             !nav.popBackStack(destination.route, false)) {
@@ -151,11 +119,8 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
             AppTopBar(
                 stringResource(R.string.demo_launcher_name),
                 enabled = !routeBusy,
-                onMenu = openDrawer,
+                onMenu = { scope.launch { drawer.open() } },
                 menuLabel = stringResource(R.string.demo_navigation),
-                menuModifier = Modifier.onFocusChanged {
-                    if (!it.isFocused) pressedMenuKey = KeyEvent.KEYCODE_UNKNOWN
-                }.onPreInterceptKeyBeforeSoftKeyboard(handleMenuKey).onPreviewKeyEvent(handleMenuKey),
             ) {
                 val screen = entry?.destination?.route?.substringBefore('?')
                 if (nav.previousBackStackEntry != null && screen != Destination.QUIZZES.route &&

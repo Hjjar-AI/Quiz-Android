@@ -41,11 +41,10 @@ fun AppTopBar(
     onMenu: () -> Unit,
     onSettings: (() -> Unit)? = null,
     menuLabel: String = stringResource(R.string.drawer_open),
-    menuModifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     AppScreenBar(title, navigation = {
-        AppIconButton(onMenu, modifier = menuModifier, enabled = enabled) {
+        AppIconButton(onMenu, enabled = enabled) {
             Icon(Icons.Filled.Menu, menuLabel)
         }
     }, actions = {

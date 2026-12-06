@@ -97,14 +97,32 @@ def localized_label(key, language, source='shared'):
     return next(''.join(node.itertext()) for node in tree.findall('string') if node.get('name') == key)
 
 
-def wait_for(package, label_values, node_class=None):
+def contacts_crash_close(tree):
+    system_nodes = [node for node in tree.iter('node') if node.get('package') == 'android']
+    if any(node.get('text') == 'Contacts Storage has stopped' for node in system_nodes):
+        return next((node for node in system_nodes if node.get('resource-id') == 'android:id/aerr_close'
+                     and node.get('enabled') == 'true'), None)
+    return None
+
+
+def wait_for(package, label_values, node_class=None, *, contacts_dialog_evidence=None):
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
+        close = None
         try:
             raw, tree = hierarchy()
+            if (contacts_dialog_evidence is not None and os.environ['CI_EXPECTED_API'] == '25'
+                    and not contacts_dialog_evidence.exists() and contacts_crash_close(tree) is not None):
+                owned_device()
+                raw, tree = hierarchy()
+                close = contacts_crash_close(tree)
         except (ET.ParseError, subprocess.CalledProcessError):
             # The accessibility hierarchy can be unavailable while an activity starts.
             time.sleep(1)
+            continue
+        if close is not None:
+            contacts_dialog_evidence.write_bytes(raw)
+            tap_node(close)
             continue
         for node in tree.iter('node'):
             text = node.get('text', '')
@@ -558,9 +576,13 @@ def verify_demo_library(package, language, output, api):
                                 lambda node: node.get('content-desc') == label, clickable=True)
         (output / 'navigation-keyboard-focus.xml').write_bytes(raw)
         if api in ('23', '25', '26'):
-            adb('shell', 'input', 'keyboard', 'keyevent', 'KEYCODE_ENTER')
+            # Legacy input rejects a single key if a source prefix is supplied.
+            result = adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
         else:
-            adb('shell', 'input', 'dpad', 'keyevent', 'KEYCODE_DPAD_CENTER')
+            result = adb('shell', 'input', 'dpad', 'keyevent', 'KEYCODE_DPAD_CENTER')
+        diagnostic = (result.stdout + result.stderr).decode(errors='replace').strip()
+        if diagnostic:
+            raise RuntimeError(f'Demo menu key injection reported an error: {diagnostic.splitlines()[0]}')
     else:
         tap_node(menu)
     title = localized_label('question_library', language)
@@ -615,7 +637,8 @@ def verify_coinstallation(demo, demo_identity, output, report):
         if identity(demo) != demo_identity or main_identity['userId'] == demo_identity['userId']:
             raise RuntimeError('Co-installed packages lack independent identities')
         adb('shell', 'am', 'start', '-W', '-n', main + '/.MainActivity')
-        raw, _ = wait_for(main, labels('launch_connect_server'))
+        raw, _ = wait_for(main, labels('launch_connect_server'),
+                          contacts_dialog_evidence=output / 'coinstalled-contacts-dialog.xml')
         (output / 'coinstalled-main.xml').write_bytes(raw)
         adb('shell', 'am', 'start', '-W', '-n', demo + '/.DemoActivity')
         demo_menu(demo, 'en', output / 'coinstalled-demo.xml')
@@ -748,8 +771,9 @@ def capture(kind, demo=False, device_checks=False):
         report['phase'] = 'startup'
         launch = adb('shell', 'am', 'start', '-W', '-n', package + '/' + activity)
         (output / 'launch.txt').write_bytes(launch.stdout + launch.stderr)
+        contacts_dialog = output / 'startup-contacts-dialog.xml'
         if demo:
-            wait_for(package, labels('home_intro'))
+            wait_for(package, labels('home_intro'), contacts_dialog_evidence=contacts_dialog)
             wait_for(package, labels('demo_launcher_name', 'demo'))
             _, heading = wait_for(package, labels('study_now_title'))
             heading_text = heading.get('text')
@@ -775,7 +799,8 @@ def capture(kind, demo=False, device_checks=False):
             font['effectiveAfterRelaunch'] = True
             report['captures'].append('demo-large-text')
         else:
-            raw, _ = wait_for(package, labels('launch_connect_server') | labels('server_setup_title'))
+            raw, _ = wait_for(package, labels('launch_connect_server') | labels('server_setup_title'),
+                              contacts_dialog_evidence=contacts_dialog)
             (output / 'startup.xml').write_bytes(raw)
             screenshot(output, 'startup')
             report['captures'].append('startup')
