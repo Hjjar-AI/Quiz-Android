@@ -374,15 +374,18 @@ def clickable_target(tree, node, package):
     return None
 
 
-def find_device_control(package, description, matches, search=None, rotation=None, *, clickable=False, focused=False):
+def find_device_control(package, description, matches, search=None, rotation=None, *,
+                        clickable=False, focused=False, failure_evidence=None):
     deadline = time.monotonic() + 30
     moves = 0
+    last_hierarchy = None
     while time.monotonic() < deadline:
         try:
             raw, tree = hierarchy()
         except (ET.ParseError, subprocess.CalledProcessError):
             time.sleep(0.5)
             continue
+        last_hierarchy = raw
         if rotation is not None and tree.get('rotation') != rotation:
             time.sleep(0.5)
             continue
@@ -395,6 +398,8 @@ def find_device_control(package, description, matches, search=None, rotation=Non
             search(tree)
             moves += 1
         time.sleep(0.5)
+    if failure_evidence is not None and last_hierarchy is not None:
+        failure_evidence.write_bytes(last_hierarchy)
     raise RuntimeError(f'Expected device control: {description}')
 
 
@@ -545,20 +550,22 @@ def demo_menu(package, language, evidence):
     return menu
 
 
-def verify_demo_library(package, language, output):
+def verify_demo_library(package, language, output, api):
     menu = demo_menu(package, language, output / f'navigation-{language}.xml')
     if language == 'en':
         label = localized_label('demo_navigation', language, 'demo')
         raw, _ = focus_with_tab(package, 'keyboard focus in demo navigation',
                                 lambda node: node.get('content-desc') == label, clickable=True)
         (output / 'navigation-keyboard-focus.xml').write_bytes(raw)
-        adb('shell', 'input', 'keyboard', 'keyevent', 'KEYCODE_ENTER')
+        if api in ('23', '25', '26'):
+            adb('shell', 'input', 'keyboard', 'keyevent', 'KEYCODE_ENTER')
+        else:
+            adb('shell', 'input', 'dpad', 'keyevent', 'KEYCODE_DPAD_CENTER')
     else:
         tap_node(menu)
-    home = localized_label('home', language)
-    find_device_control(package, 'open demo navigation drawer', text_matches(home), clickable=True)
     title = localized_label('question_library', language)
-    raw, library = find_device_control(package, title, text_matches(title), clickable=True)
+    raw, library = find_device_control(package, title, text_matches(title),
+                                       failure_evidence=output / f'navigation-{language}-drawer-search.xml')
     (output / f'navigation-{language}-drawer.xml').write_bytes(raw)
     tap_node(library)
     practice_prefix = localized_label('library_practice', language).split('%1$s')[0]
@@ -570,7 +577,7 @@ def verify_demo_library(package, language, output):
 def verify_demo_controls(package, output, report):
     checks = report['deviceChecks']
     set_font_scale(1.0, report)
-    verify_demo_library(package, 'ar', output)
+    verify_demo_library(package, 'ar', output, report['api'])
     checks.append('arabic-rtl-navigation')
     tap_node(demo_menu(package, 'ar', output / 'navigation-ar-from-library.xml'))
     settings_ar = localized_label('nav_settings', 'ar')
@@ -583,7 +590,7 @@ def verify_demo_controls(package, output, report):
     tap_node(english)
     intro = localized_label('home_intro', 'en')
     find_device_control(package, intro, text_matches(intro))
-    verify_demo_library(package, 'en', output)
+    verify_demo_library(package, 'en', output, report['api'])
     checks.append('english-ltr-navigation')
     tap_node(demo_menu(package, 'en', output / 'navigation-en-from-library.xml'))
     settings_en = localized_label('nav_settings', 'en')

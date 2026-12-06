@@ -163,6 +163,10 @@ The demo now lays out the measured toolbar before content so Tab reaches the men
 
 The follow-up keeps the focus assertion, activates the menu with keyboard Enter and checks for the drawer's Home row before retaining the drawer hierarchy and opening Library. Rotation restoration now allows bounded settling, reissues only mismatched values once, and records the original settings and observations. Python syntax, workflow policy, repository integrity and diff checks passed. Hosted verification is pending.
 
+[Workflow 07](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47693196086) was dispatched at 2026-12-06 19:43:35 UTC on `main` at `ced3516997f987bda3994845362886868befaa4d`, attempt 1, with `confirm=true`, `api=all`, and `checks=device`. Both APKs built and main passed on all six APIs. API 35 confirmed both original rotation settings on two reads. All demo jobs timed out on the new Arabic drawer Home-row assertion. The API 29 failure screenshot shows the drawer open with Home selected and Library visible. The English keyboard step was not reached in this run.
+
+The follow-up uses the localized Library row to confirm the drawer opened and saves the last observed hierarchy on a timeout. English activation uses Enter on APIs 23, 25 and 26 and retains the D-pad Center path previously verified on APIs 29 and 34. Hosted verification is pending.
+
 ## 2026-12-05 workflow and Android API follow-up
 
 - Static route analysis matched **163 concrete Android route samples** and **194 verb/path combinations** across 156 service call sites plus five transport calls, including dynamic builders and inherited Django view methods. Compared the master delete query fields, explicit master answer/navigation baselines, attempt/result fields, offline pack and frozen completion identities, question choices and translations, history, planner, admin writes, import file parts and streamed exports. Android's activity calendar uses Analytics streak history. The Excel export path resolved but failed the POST handler's format check, so ordinary Android exports now map Excel to the `excel` route while state packages use `xlsx`.
