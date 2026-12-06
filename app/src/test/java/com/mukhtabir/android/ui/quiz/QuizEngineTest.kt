@@ -19,6 +19,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
@@ -181,28 +182,53 @@ class QuizEngineTest : HttpViewModelTest() {
     }
 
     @Test fun `revoking blueprint use cancels its selection but preserves ordinary setup filters`() = runTest {
-        val vm = ready(canUseBlueprint = true) { request -> when (request.requestUrl?.encodedPath) {
-            "/api/v1/exam/blueprints/" -> envelope("""{"items":[{"id":5,"name":"Active","is_active":true},{"id":6,"name":"Inactive"}]}""")
-            else -> null
-        } }
+        val countPath = "/api/v1/questions/available-count/"
+        fun countRequests() = requests.filter { it.requestUrl?.encodedPath == countPath }
+        val vm = ready(canUseBlueprint = true) { request ->
+            val url = request.requestUrl ?: return@ready null
+            when (url.encodedPath) {
+                "/api/v1/exam/blueprints/" -> envelope("""{"items":[{"id":5,"name":"Active","is_active":true},{"id":6,"name":"Inactive"}]}""")
+                countPath -> when {
+                    url.queryParameter("blueprint_id") != null -> envelope("""{"count":3}""")
+                    url.queryParameter("difficulty") == "hard" -> envelope("""{"count":4}""")
+                    else -> envelope("""{"count":2}""")
+                }
+                else -> null
+            }
+        }
+        fun awaitCount(expected: Int) = runBlocking {
+            // The debounce uses virtual time, while MockWebServer responds on a real thread.
+            withTimeout(5_000) {
+                while (true) {
+                    testScheduler.advanceUntilIdle()
+                    val state = vm.state.value
+                    state.countError?.let { throw AssertionError("Count request failed", it) }
+                    if (!state.isCountLoading && state.availableCount == expected) break
+                    delay(10)
+                }
+            }
+        }
+
+        awaitCount(2)
+        val initialRequests = countRequests().size
         assertEquals(listOf(5L), vm.state.value.blueprints.map { it.id })
         vm.setSource(QuizSource.BLUEPRINT)
         vm.selectBlueprint(6)
         assertNull(vm.state.value.selectedBlueprintId)
         vm.selectBlueprint(5)
         vm.setDifficulty("hard")
-        testScheduler.advanceUntilIdle()
-        await(vm.state) { !it.isCountLoading && it.availableCount == 2 }
-        val blueprintCount = requests.last { it.requestUrl?.encodedPath == "/api/v1/questions/available-count/" }
+        awaitCount(3)
+        val blueprintCount = countRequests().drop(initialRequests).single()
         assertEquals("5", blueprintCount.requestUrl?.queryParameter("blueprint_id"))
+        assertEquals("hard", blueprintCount.requestUrl?.queryParameter("difficulty"))
         vm.configureBlueprintPermission(false)
         vm.selectBlueprint(5)
-        testScheduler.advanceUntilIdle()
-        await(vm.state) { !it.isCountLoading && it.source == QuizSource.BOOK && it.availableCount == 2 }
+        awaitCount(4)
+        assertEquals(QuizSource.BOOK, vm.state.value.source)
         assertNull(vm.state.value.selectedBlueprintId)
         assertTrue(vm.state.value.blueprints.isEmpty())
         assertEquals("hard", vm.state.value.difficulty)
-        val ordinaryCount = requests.last { it.requestUrl?.encodedPath == "/api/v1/questions/available-count/" }
+        val ordinaryCount = countRequests().drop(initialRequests + 1).single()
         assertNull(ordinaryCount.requestUrl?.queryParameter("blueprint_id"))
         assertEquals("hard", ordinaryCount.requestUrl?.queryParameter("difficulty"))
     }
