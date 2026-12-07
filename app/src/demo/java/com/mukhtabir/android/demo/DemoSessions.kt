@@ -33,7 +33,7 @@ internal class DemoSessions(private val data: DemoStore, private val fixtures: D
             val session = ExamSessionDto(
                 sessionId = UUID.randomUUID().toString(), mode = mode.path, questionIds = ids,
                 tag = request.sessionLabel, startedAt = Instant.now().toString(),
-                durationMinutes = if (mode == TestMode.EXAM) 8 else null,
+                durationMinutes = if (mode == TestMode.EXAM) 60 else null,
             )
             snapshot.withSession(DemoSession(session)) to session
         }

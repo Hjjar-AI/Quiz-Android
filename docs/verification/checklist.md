@@ -2,6 +2,12 @@
 
 Current evidence and pending verification only. Reusable implementation guidance stays in the [native UI](../guides/native-ui.md) and [offline/recovery](../guides/offline-and-recovery.md) guides.
 
+## 2026-12-07 Android launcher, splash and demo limits
+
+Both apps use one launcher asset set and show the same calligraphy on their splash screens. The demo allows 100 questions per session or pack and gives new exams 60 minutes. Checked the seven moved PNGs against their original bytes, splash XML and mask geometry, demo limits and local storage paths in production source, and diff whitespace. APK builds, automated suites and device rendering remain unverified. [Remaining checks](../workPlan.md).
+
+The demo remains available through January 19, 2027, in Damascus time. The activity and local store enforce the same cutoff, and the expiry screen uses the release date from `DemoExpiry.kt`. Checked the boundary immediately before, at and after midnight, the production call sites, and the Arabic and English XML. APK builds and device checks, including a foreground session crossing the cutoff, remain pending.
+
 ## 2026-12-05 GitHub run handoff
 
 All 14 runs finished with five passes and nine failures. They used `Hjjar-AI/Quiz-Android` `main`, commit `b69a10173dab919e76c9f22928ecb4a0014c6eff`, with `confirm=true` wherever the workflow defines that input. A duplicate `@Synchronized` on `clearTransportSession()` in [ApiClient.kt](../../app/src/main/java/com/mukhtabir/android/data/remote/ApiClient.kt#L150) blocked main-app debug and release compilation.

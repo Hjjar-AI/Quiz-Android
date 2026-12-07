@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="demo_launcher_name">مُختبِر التجريبي</string>
+    <string name="demo_expired_title">انتهت صلاحية النسخة التجريبية</string>
+    <string name="demo_expired_message">كانت النسخة التجريبية متاحة حتى %1$s.</string>
     <string name="sample_learner">متعلّم تجريبي</string>
     <string name="demo_navigation">فتح قائمة النسخة التجريبية</string>
     <string name="demo_connection_title">الاتصال التجريبي</string>

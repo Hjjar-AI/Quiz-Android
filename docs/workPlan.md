@@ -11,6 +11,8 @@ The [latest JVM run](verification/checklist.md#android-device-and-contract-test-
 
 ## Standalone demo
 
+- Verify launch and resume on each side of the expiry boundary, an open session crossing midnight, clock changes, and the Arabic and English expiry screen.
+- Verify the 100-question session and pack limits, the 60-minute timer for new exams, and retained progress across restart in airplane mode.
 - Verify the new JVM demo cases for source-filtered practice and downloads, completed history, offline packs and retired sample sessions. Review Arabic question rendering in both locales on a matching app build.
 - Verify main sign-in and saved-download behavior against a matching backend. Workflow 07 confirmed both debug APKs launch side by side on all six APIs.
 - Confirm the next approved local demo assemble exports the versioned APK to `Desktop/Mukhtabir/demo/debug/`. The hosted producer verifies the same export layout under its runner directory.
@@ -18,6 +20,7 @@ The [latest JVM run](verification/checklist.md#android-device-and-contract-test-
 
 ## Other Android work
 
+- Verify the shared launcher artwork in both apps on cold start in light and dark system modes on API 23 and API 31 or later. Check the main app's first-run and saved-session reveal with system animations enabled and disabled, and the demo's transition to Home.
 - Complete the pending [Android screen design verification](verification/checklist.md#android-screen-design-pass) on matching main and demo builds after approval.
 
 Application/device/API work remains in the [verification checklist](verification/checklist.md#remaining-checks). The [complete workflow audit](guides/workflow-audit.md) accounts for Aqaqeer 01–15 and Mukhtabir 00; source preparation grants no execution authorization.

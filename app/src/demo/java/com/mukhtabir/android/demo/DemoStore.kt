@@ -24,7 +24,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 internal const val SAMPLE_USER_ID = 1L
-internal const val SAMPLE_LIMIT = 8
+internal const val SAMPLE_LIMIT = 100
 internal val RETIRED_SAMPLE_IDS = 1L..8L
 
 internal enum class DemoFailure { READ, ANSWER, FINISH, UPLOAD }
@@ -96,6 +96,7 @@ internal data class DemoConnection(val connected: Boolean = true, val armed: Set
 /** A single transaction boundary for public fixtures, practice state and recovery markers. */
 internal class DemoStore(context: Context, seed: () -> DemoData) : LearnerStorage {
     private val connectionMessage = context.getString(R.string.demo_connection_failed)
+    private val expiredMessage = context.getString(R.string.demo_expired_title)
     private val file = AtomicFile(File(context.filesDir, "demo-progress.json"))
     private val json = Json { ignoreUnknownKeys = true }
     private var current = runCatching {
@@ -123,6 +124,7 @@ internal class DemoStore(context: Context, seed: () -> DemoData) : LearnerStorag
 
     @Synchronized
     fun <T> readLocal(block: (DemoData) -> T): T {
+        check(!DemoExpiry.hasExpired()) { expiredMessage }
         check(!retired)
         return block(current.getOrThrow())
     }
@@ -175,6 +177,7 @@ internal class DemoStore(context: Context, seed: () -> DemoData) : LearnerStorag
     }
 
     private fun save(data: DemoData) {
+        check(!DemoExpiry.hasExpired()) { expiredMessage }
         val stream = file.startWrite()
         try {
             stream.write(json.encodeToString(DemoData.serializer(), data).encodeToByteArray())
