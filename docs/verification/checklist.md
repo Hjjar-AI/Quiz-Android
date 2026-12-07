@@ -187,7 +187,9 @@ The [previous workflow 03 JVM and JaCoCo result](https://github.com/Hjjar-AI/Qui
 
 Shared passed all 72 cases and reported 7.15% line and 4.13% branch coverage. Demo passed all 11 cases and reported 50.11% line and 50.06% branch coverage. The failed main suite did not produce a JaCoCo report. TalkBack traversal, pseudolocales, full visual review, process-death recovery and live backend behavior remain separate verification.
 
-The blueprint regression now waits for the startup bank count before changing sources. Its HTTP fixture returns distinct counts for the startup bank, the blueprint and the filtered bank after revocation. It checks the count requests within each phase and verifies that the ordinary difficulty filter survives revocation. Kotlin syntax and repository checks passed. Hosted JVM verification of the test correction is pending.
+The blueprint regression now waits for the startup bank count before changing sources. Its HTTP fixture returns distinct counts for the startup bank, the blueprint and the filtered bank after revocation. It checks the count requests within each phase and verifies that the ordinary difficulty filter survives revocation.
+
+[Workflow 03](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/47708296195) passed on `main` at `3f8bb69e4b1a350728716b460b6ba80938fae1c3` on 2026-12-07 at 01:14 Damascus time. The first attempt with `confirm=true` and `operation=jvm-coverage` passed all 377 tests with no failures or skips. The downloaded XML confirmed the blueprint revocation regression passed. All three JaCoCo reports were present. Main passed 294 tests with 21.6% line and 12.1% branch coverage, shared passed 72 with 7.1% and 4.1%, and demo passed 11 with 50.1% and 50.1%.
 
 ## 2026-12-05 workflow and Android API follow-up
 
