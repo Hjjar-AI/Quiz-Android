@@ -2,7 +2,6 @@
 
 package com.mukhtabir.android.demo
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -10,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -18,7 +16,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.mukhtabir.android.core.AppDestinationCatalog
+import com.mukhtabir.android.core.MaterialIcons
+import com.mukhtabir.android.core.MoreDestination
+import com.mukhtabir.android.core.MoreSection
 import com.mukhtabir.android.core.QuizPreset
+import com.mukhtabir.android.data.remote.PublicConfigDto
 import com.mukhtabir.android.data.remote.TestMode
 import com.mukhtabir.android.shared.R as SharedR
 import com.mukhtabir.android.ui.analytics.ActivityRoute
@@ -29,51 +32,47 @@ import com.mukhtabir.android.ui.fragile.FragileRoute
 import com.mukhtabir.android.ui.history.HistoryRoute
 import com.mukhtabir.android.ui.home.HomeRoute
 import com.mukhtabir.android.ui.mistakes.MistakesRoute
+import com.mukhtabir.android.ui.navigation.LearnerAppShell
 import com.mukhtabir.android.ui.offline.OfflineStudyRoute
 import com.mukhtabir.android.ui.planner.PlannerRoute
 import com.mukhtabir.android.ui.profile.ProfileScreen
 import com.mukhtabir.android.ui.questions.QuestionDetailRoute
 import com.mukhtabir.android.ui.questions.QuestionLibraryRoute
 import com.mukhtabir.android.ui.quiz.QuizRoute
-import com.mukhtabir.android.ui.settings.ReadingComfortSettings
+import com.mukhtabir.android.ui.settings.LearnerSettings
 import com.mukhtabir.android.ui.theme.AppTheme
-import com.mukhtabir.android.ui.theme.themeLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private enum class Destination(val route: String, val label: Int) {
-    HOME("home", SharedR.string.home),
-    LIBRARY("library", SharedR.string.question_library),
-    QUIZZES("quizzes", SharedR.string.nav_practice),
-    BOOKMARKS("bookmarks", SharedR.string.bookmarks),
-    HISTORY("history", SharedR.string.history),
-    MISTAKES("mistakes", SharedR.string.nav_mistakes),
-    FRAGILE("fragile", SharedR.string.nav_fragile),
-    ANALYTICS("analytics", SharedR.string.nav_analytics),
-    ACTIVITY("activity", SharedR.string.activity_title),
-    PLANNER("planner", SharedR.string.nav_planner),
-    OFFLINE("offline", SharedR.string.offline_title),
-    PROFILE("profile", SharedR.string.nav_profile),
-    SETTINGS("settings", SharedR.string.nav_settings),
-    CONNECTION("connection", R.string.demo_connection_title),
+// Keep the demo's saved NavHost routes while using the app's identities in the shared shell.
+private enum class Destination(val route: String, val shellRoute: String = route) {
+    HOME("home"),
+    LIBRARY("library", "more/questions"),
+    QUIZZES("quizzes"),
+    BOOKMARKS("bookmarks"),
+    HISTORY("history"),
+    MISTAKES("mistakes", "more/mistakes"),
+    FRAGILE("fragile", "more/fragile"),
+    ANALYTICS("analytics", "more/analytics"),
+    ACTIVITY("activity", "more/activity"),
+    PLANNER("planner", "more/planner"),
+    OFFLINE("offline", "more/offline"),
+    PROFILE("profile", "more/profile"),
+    SETTINGS("settings", "more/settings"),
+    CONNECTION("connection"),
 }
 
-private val demoPrimaryRoutes = mapOf(
-    AppPrimaryDestination.HOME to Destination.HOME,
-    AppPrimaryDestination.LIBRARY to Destination.LIBRARY,
-    AppPrimaryDestination.PRACTICE to Destination.QUIZZES,
-    AppPrimaryDestination.BOOKMARKS to Destination.BOOKMARKS,
-)
+private val destinationsByShellRoute = Destination.entries.associateBy { it.shellRoute }
+private val demoDrawerDestinations = AppDestinationCatalog.moreDestinations.filter { it.route in destinationsByShellRoute } +
+    MoreDestination(Destination.CONNECTION.shellRoute, R.string.demo_connection_title, MaterialIcons.SETTINGS,
+        section = MoreSection.ACCOUNT)
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLanguageChanged: (String) -> Unit) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
-    val drawer = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
     val display by runtime.preferences.display.collectAsLifecycleState()
-    val pageSize = display.perPage.takeIf { it > 0 } ?: 4
+    val pageSize = display.perPage.takeIf { it > 0 } ?: PublicConfigDto.DEFAULT_ITEMS_PER_PAGE
     val user = runtime.fixtures.user
     var routeBusy by remember { mutableStateOf(false) }
     val go: (Destination) -> Unit = { destination ->
@@ -84,16 +83,8 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
     }
     var sessionActive by remember { mutableStateOf(false) }
     val screen = entry?.destination?.route?.substringBefore('?')
-    var selectedRoute by rememberSaveable { mutableStateOf(Destination.HOME.route) }
-    LaunchedEffect(screen) {
-        if (screen != null && !screen.startsWith("question/")) {
-            selectedRoute = screen.takeIf { route -> demoPrimaryRoutes.values.any { it.route == route } }
-                ?: Destination.HOME.route
-        }
-    }
-    val primaryItems = demoPrimaryRoutes.keys.toList()
-    val selected = demoPrimaryRoutes.entries.firstOrNull { it.value.route == selectedRoute }?.key
-    val navigatePrimary: (AppPrimaryDestination) -> Unit = { go(demoPrimaryRoutes.getValue(it)) }
+    val shellRoute = if (screen == "question/{id}") "more/questions/{questionId}"
+        else Destination.entries.firstOrNull { it.route == screen }?.shellRoute
     val back: () -> Unit = { nav.popBackStack() }
     val openQuestion: (Long) -> Unit = { nav.navigate("question/$it") { launchSingleTop = true } }
     val openPractice: (TestMode, List<Long>, String) -> Unit = { mode, ids, label ->
@@ -104,126 +95,88 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
         nav.navigate("offline?ids=${ids.joinToString(",")}") { launchSingleTop = true }
     }
 
-    BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        gesturesEnabled = false,
-        drawerContent = {
-            ModalDrawerSheet {
-                Column(
-                    Modifier.verticalScroll(rememberScrollState())
-                        .padding(horizontal = AppLayoutTokens.drawerHorizontalPadding),
-                    verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.tightGap),
-                ) {
-                    AppDrawerHeader(stringResource(R.string.demo_launcher_name))
-                    AppDivider()
-                    Destination.entries.forEach { destination ->
-                        AppDrawerItem(
-                            label = stringResource(destination.label),
-                            selected = entry?.destination?.route?.substringBefore('?') == destination.route,
-                            enabled = !routeBusy && !sessionActive,
-                            onClick = {
-                                scope.launch {
-                                    drawer.close()
-                                    go(destination)
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-        },
+    LearnerAppShell(
+        title = stringResource(R.string.demo_launcher_name),
+        user = user,
+        preferences = runtime.preferences,
+        drawerDestinations = demoDrawerDestinations,
+        currentRoute = shellRoute,
+        busy = routeBusy,
+        sessionActive = sessionActive,
+        onNavigate = { destinationsByShellRoute[it]?.let(go) },
+        menuLabel = stringResource(R.string.demo_navigation),
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
-            val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-            val showPrimaryNavigation = !sessionActive && screen != Destination.OFFLINE.route
-            val useRail = showPrimaryNavigation && maxWidth >= AppLayoutTokens.navigationRailBreakpoint * scale
-            Scaffold(topBar = {
-                if (showPrimaryNavigation) AppTopBar(
-                    stringResource(R.string.demo_launcher_name),
-                    enabled = !routeBusy,
-                    onMenu = { scope.launch { drawer.open() } },
-                    menuLabel = stringResource(R.string.demo_navigation),
-                ) {
-                    if (nav.previousBackStackEntry != null && screen != Destination.QUIZZES.route) {
-                        AppTextButton(back, enabled = !routeBusy) { Text(stringResource(SharedR.string.back)) }
-                    }
-                }
-            }, bottomBar = {
-                if (showPrimaryNavigation && !useRail) AppPrimaryNavBar(primaryItems, selected, !routeBusy, navigatePrimary)
-            }) { padding ->
-                Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                    if (useRail) AppPrimaryNavRail(primaryItems, selected, !routeBusy, scale, navigatePrimary)
-                    NavHost(nav, startDestination = Destination.HOME.route, modifier = Modifier.weight(1f)) {
-                composable(Destination.LIBRARY.route) {
-                    QuestionLibraryRoute(runtime.questions, display.difficulty, runtime.categories, runtime.images,
-                        canReview = false, canCreate = false, canStartSessions = true, pageSize = pageSize,
-                        maxQuestions = SAMPLE_LIMIT, bankRevision = 0, userId = user.id, removedQuestionIds = emptySet(),
-                        onOpenQuestion = openQuestion, onCreateQuestion = {}, onStartQuestions = openPractice,
-                        onDownloadOffline = download, detailStateOwner = "demo",
-                        detailContent = { id, _, onPaneLock ->
-                            DemoQuestionDetail(runtime, id, openPractice, onPaneLock) { routeBusy = it }
-                        })
-                }
-                composable("question/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { detail ->
-                    DemoQuestionDetail(runtime, requireNotNull(detail.arguments).getLong("id"), openPractice) { routeBusy = it }
-                }
-                composable(Destination.QUIZZES.route) {
-                    QuizRoute(runtime.questions, runtime.sessions, runtime.bookmarks, runtime.categories, runtime.blueprints,
-                        runtime.images, runtime.presets, canUseBlueprint = false, maxQuizQuestions = SAMPLE_LIMIT,
-                        userId = user.id, draftStore = runtime.store, preferences = runtime.preferences, onBack = back,
-                        onOpenHistory = { go(Destination.HISTORY) }, onSessionActiveChanged = { sessionActive = it })
-                }
-                composable(Destination.BOOKMARKS.route) {
-                    BookmarksRoute(runtime.bookmarks, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id,
-                        openQuestion, openPractice, back, download)
-                }
-                composable(Destination.HOME.route) {
-                    val label = stringResource(SharedR.string.study_now_title)
-                    HomeRoute(user, runtime.bookmarks, runtime.questions, runtime.tips, runtime.analytics, runtime.planner,
-                        runtime.notices, runtime.images, onOpenLibrary = { go(Destination.LIBRARY) },
-                        onOpenQuestion = openQuestion, onOpenPlanner = { go(Destination.PLANNER) },
-                        onOpenActivity = { go(Destination.ACTIVITY) },
-                        onOpenStudyMode = { runtime.presets.configure(it); go(Destination.QUIZZES) },
-                        onOpenExam = {}, onCreateQuestion = null, canStartTests = true, canViewHistory = true,
-                        maxQuizQuestions = SAMPLE_LIMIT, onStartStudyNow = { openPractice(TestMode.STUDY, it, label) },
-                        onOpenQuizzes = { go(Destination.QUIZZES) }, onOpenBookmarks = { go(Destination.BOOKMARKS) },
-                        onOpenAnalytics = { go(Destination.ANALYTICS) }, onOpenHistory = { go(Destination.HISTORY) },
-                        onOpenMistakes = { go(Destination.MISTAKES) }, onOpenFragile = { go(Destination.FRAGILE) },
-                        draftStore = runtime.store, onOpenAssignedExam = {}, onOpenOfflineStudy = { go(Destination.OFFLINE) })
-                }
-                composable(Destination.HISTORY.route) {
-                    HistoryRoute(user.id, pageSize = pageSize, service = runtime.history, imageRepository = runtime.images, onBack = back)
-                }
-                composable(Destination.MISTAKES.route) {
-                    MistakesRoute(runtime.questions, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id, openPractice, openQuestion)
-                }
-                composable(Destination.FRAGILE.route) {
-                    FragileRoute(runtime.questions, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id, openPractice, openQuestion)
-                }
-                composable(Destination.ANALYTICS.route) {
-                    AnalyticsRoute(runtime.analytics, false, false, user.id, back, onPracticeCategory = { categoryId ->
-                        runtime.presets.configure(TestMode.STUDY, categoryId)
-                        go(Destination.QUIZZES)
+        val connection by runtime.store.connection.collectAsLifecycleState()
+        if (!connection.connected) AppBanner(stringResource(R.string.demo_disconnected), kind = AppStatusKind.WARNING)
+        NavHost(nav, startDestination = Destination.HOME.route, modifier = Modifier.fillMaxWidth().weight(1f)) {
+            composable(Destination.LIBRARY.route) {
+                QuestionLibraryRoute(runtime.questions, display.difficulty, runtime.categories, runtime.images,
+                    canReview = false, canCreate = false, canStartSessions = true, pageSize = pageSize,
+                    maxQuestions = SAMPLE_LIMIT, bankRevision = 0, userId = user.id, removedQuestionIds = emptySet(),
+                    onOpenQuestion = openQuestion, onCreateQuestion = {}, onStartQuestions = openPractice,
+                    onDownloadOffline = download, detailStateOwner = "demo",
+                    detailContent = { id, _, onPaneLock ->
+                        DemoQuestionDetail(runtime, id, openPractice, onPaneLock) { routeBusy = it }
                     })
-                }
-                composable(Destination.ACTIVITY.route) {
-                    ActivityRoute(runtime.analytics, user.id, runtime.preferences)
-                }
-                composable(Destination.PLANNER.route) {
-                    PlannerRoute(runtime.planner, runtime.categories, runtime.questions, user.id, runtime.store, back) { routeBusy = it }
-                }
-                composable("offline?ids={ids}", arguments = listOf(navArgument("ids") { defaultValue = "" })) { offline ->
-                    OfflineStudyRoute(runtime.offline, runtime.store, user.id, localOnly = false, canSync = true,
-                        maxQuestions = SAMPLE_LIMIT, initialIds = offline.arguments?.getString("ids").orEmpty(),
-                        onBack = back, onBusy = { routeBusy = it })
-                }
-                composable(Destination.PROFILE.route) { DemoProfile(runtime) }
-                composable(Destination.SETTINGS.route) { DemoSettings(runtime, onLanguageChanged) }
-                composable(Destination.CONNECTION.route) { DemoConnections(runtime.store, onReset) }
-                    }
-                }
             }
+            composable("question/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { detail ->
+                DemoQuestionDetail(runtime, requireNotNull(detail.arguments).getLong("id"), openPractice) { routeBusy = it }
+            }
+            composable(Destination.QUIZZES.route) {
+                QuizRoute(runtime.questions, runtime.sessions, runtime.bookmarks, runtime.categories, runtime.blueprints,
+                    runtime.images, runtime.presets, canUseBlueprint = false, maxQuizQuestions = SAMPLE_LIMIT,
+                    userId = user.id, draftStore = runtime.store, preferences = runtime.preferences, onBack = back,
+                    onOpenHistory = { go(Destination.HISTORY) }, onSessionActiveChanged = { sessionActive = it })
+            }
+            composable(Destination.BOOKMARKS.route) {
+                BookmarksRoute(runtime.bookmarks, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id,
+                    openQuestion, openPractice, back, download)
+            }
+            composable(Destination.HOME.route) {
+                val label = stringResource(SharedR.string.study_now_title)
+                HomeRoute(user, runtime.bookmarks, runtime.questions, runtime.tips, runtime.analytics, runtime.planner,
+                    runtime.notices, runtime.images, onOpenLibrary = { go(Destination.LIBRARY) },
+                    onOpenQuestion = openQuestion, onOpenPlanner = { go(Destination.PLANNER) },
+                    onOpenActivity = { go(Destination.ACTIVITY) },
+                    onOpenStudyMode = { runtime.presets.configure(it); go(Destination.QUIZZES) },
+                    onOpenExam = {}, onCreateQuestion = null, canStartTests = true, canViewHistory = true,
+                    maxQuizQuestions = SAMPLE_LIMIT, onStartStudyNow = { openPractice(TestMode.STUDY, it, label) },
+                    onOpenQuizzes = { go(Destination.QUIZZES) }, onOpenBookmarks = { go(Destination.BOOKMARKS) },
+                    onOpenAnalytics = { go(Destination.ANALYTICS) }, onOpenHistory = { go(Destination.HISTORY) },
+                    onOpenMistakes = { go(Destination.MISTAKES) }, onOpenFragile = { go(Destination.FRAGILE) },
+                    draftStore = runtime.store, onOpenAssignedExam = {}, onOpenOfflineStudy = { go(Destination.OFFLINE) })
+            }
+            composable(Destination.HISTORY.route) {
+                HistoryRoute(user.id, pageSize = pageSize, service = runtime.history, imageRepository = runtime.images, onBack = back)
+            }
+            composable(Destination.MISTAKES.route) {
+                MistakesRoute(runtime.questions, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id, openPractice, openQuestion)
+            }
+            composable(Destination.FRAGILE.route) {
+                FragileRoute(runtime.questions, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id, openPractice, openQuestion)
+            }
+            composable(Destination.ANALYTICS.route) {
+                AnalyticsRoute(runtime.analytics, false, false, user.id, back, onPracticeCategory = { categoryId ->
+                    runtime.presets.configure(TestMode.STUDY, categoryId)
+                    go(Destination.QUIZZES)
+                })
+            }
+            composable(Destination.ACTIVITY.route) {
+                ActivityRoute(runtime.analytics, user.id, runtime.preferences)
+            }
+            composable(Destination.PLANNER.route) {
+                PlannerRoute(runtime.planner, runtime.categories, runtime.questions, user.id, runtime.store, back) { routeBusy = it }
+            }
+            composable("offline?ids={ids}", arguments = listOf(navArgument("ids") { defaultValue = "" })) { offline ->
+                OfflineStudyRoute(runtime.offline, runtime.store, user.id, localOnly = false, canSync = true,
+                    maxQuestions = SAMPLE_LIMIT, initialIds = offline.arguments?.getString("ids").orEmpty(),
+                    onBack = back, onBusy = { routeBusy = it })
+            }
+            composable(Destination.PROFILE.route) { DemoProfile(runtime) }
+            composable(Destination.SETTINGS.route) {
+                LearnerSettings(runtime.preferences, onLanguageChanged)
+            }
+            composable(Destination.CONNECTION.route) { DemoConnections(runtime.store, onReset) }
         }
     }
 }
@@ -268,31 +221,6 @@ private fun DemoProfile(runtime: DemoRuntime) {
     ProfileScreen(user, onChangePassword = null, onAbout = null, onSignOut = null,
         onAdminUsers = {}, onAdminSettings = {}, onAdminPermissions = {},
         onRefresh = refresh, refreshing = refreshing, refreshError = error)
-}
-
-@Composable
-private fun DemoSettings(runtime: DemoRuntime, onLanguageChanged: (String) -> Unit) {
-    val display by runtime.preferences.display.collectAsLifecycleState()
-    val language by runtime.preferences.language.collectAsLifecycleState()
-    val theme by runtime.preferences.theme.collectAsLifecycleState()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(AppLayoutTokens.pageInsets),
-        verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
-        AppPageHeading(stringResource(SharedR.string.nav_settings))
-        ReadingComfortSettings(runtime.preferences, display)
-        AppSection(stringResource(SharedR.string.settings_appearance), subtitle = listOf(
-            themeLabel(theme),
-            stringResource(if (display.compact) SharedR.string.preferences_compact else SharedR.string.ui_spacing_standard),
-        ).joinToString(" · ")) {
-            AppSwitchRow(stringResource(SharedR.string.preferences_compact), display.compact, {
-                runtime.preferences.setDisplay(display.copy(compact = it))
-            })
-            AppSectionHeading(stringResource(SharedR.string.theme))
-            AppThemePicker(runtime.preferences)
-        }
-        AppSection(stringResource(SharedR.string.language), subtitle = appLanguageLabel(language)) {
-            AppLanguageChoices(language, onLanguageChanged)
-        }
-    }
 }
 
 @Composable

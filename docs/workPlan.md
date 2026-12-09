@@ -11,6 +11,8 @@ The [latest JVM run](verification/checklist.md#android-device-and-contract-test-
 
 ## Standalone demo
 
+- Compare the shared learner shell and Settings on matching debug APKs. Include the grouped drawer, Settings shortcut, Back from History, the Weather background, pagination, Arabic RTL, large text, tablet rail and Downloads. Check demo connection and offline actions after navigating through the shared shell.
+
 - Verify launch and resume on each side of the expiry boundary, an open session crossing midnight, clock changes, and the Arabic and English expiry screen.
 - Verify the 100-question session and pack limits, the 60-minute timer for new exams, and retained progress across restart in airplane mode.
 - Verify the new JVM demo cases for source-filtered practice and downloads, completed history, offline packs and retired sample sessions. Review Arabic question rendering in both locales on a matching app build.

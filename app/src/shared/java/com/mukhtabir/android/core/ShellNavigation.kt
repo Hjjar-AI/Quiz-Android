@@ -1,7 +1,7 @@
 package com.mukhtabir.android.core
 
 import androidx.annotation.StringRes
-import com.mukhtabir.android.R
+import com.mukhtabir.android.shared.R
 
 /** Destination templates and concrete navigation targets share the same chrome identity. */
 object ShellNavigation {
@@ -9,7 +9,7 @@ object ShellNavigation {
     fun matches(route: String?, parent: String): Boolean = base(route).let { it == parent || it.startsWith("$parent/") }
     fun parent(route: String?): MoreDestination? {
         val identity = if (matches(route, "more/knowledge")) "more/knowledge_map" else base(route)
-        return NavigationCatalog.moreDestinations.filter { matches(identity, it.route) }.maxByOrNull { it.route.length }
+        return AppDestinationCatalog.moreDestinations.filter { matches(identity, it.route) }.maxByOrNull { it.route.length }
     }
 
     private val focused = setOf(

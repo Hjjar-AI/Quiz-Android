@@ -1,74 +1,38 @@
 package com.mukhtabir.android.ui.navigation
 
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.mukhtabir.android.R
 import com.mukhtabir.android.core.AppContainer
+import com.mukhtabir.android.core.NavigationCatalog
 import com.mukhtabir.android.core.QuizPreset
 import com.mukhtabir.android.core.ShellNavigation
 import com.mukhtabir.android.core.has
 import com.mukhtabir.android.data.remote.PublicConfigDto
 import com.mukhtabir.android.data.remote.TestMode
 import com.mukhtabir.android.data.remote.UserDto
-import com.mukhtabir.android.ui.components.AppBackBar
 import com.mukhtabir.android.ui.components.AppBanner
 import com.mukhtabir.android.ui.components.AppConfirmationDialog
-import com.mukhtabir.android.ui.components.AppLayoutTokens
-import com.mukhtabir.android.ui.components.AppPrimaryDestination
-import com.mukhtabir.android.ui.components.AppPrimaryNavBar
-import com.mukhtabir.android.ui.components.AppPrimaryNavRail
 import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.components.AppTextButton
-import com.mukhtabir.android.ui.components.AppTopBar
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
-import com.mukhtabir.android.ui.navigation.AppDrawerContent
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
-private val primaryRoutes = mapOf(
-    AppPrimaryDestination.HOME to AppRoutes.HOME,
-    AppPrimaryDestination.LIBRARY to AppRoutes.MORE_QUESTIONS,
-    AppPrimaryDestination.PRACTICE to AppRoutes.QUIZZES,
-    AppPrimaryDestination.BOOKMARKS to AppRoutes.BOOKMARKS,
-)
-
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun AuthenticatedAppShell(
     container: AppContainer,
@@ -86,8 +50,6 @@ internal fun AuthenticatedAppShell(
     val displayPreferences by container.preferences.display.collectAsLifecycleState()
 
     val navController = rememberNavController()
-    val destinations = primaryRoutes.keys.filter { it != AppPrimaryDestination.PRACTICE || user.has("tests.start") }
-    val navigatePrimary: (AppPrimaryDestination) -> Unit = { navController.navigateTopLevel(primaryRoutes.getValue(it)) }
     val appContext = androidx.compose.ui.platform.LocalContext.current
     val shareLink: (String,Long) -> Unit = {kind,id ->
         val link=com.mukhtabir.android.core.AppLink(kind,id,container.apiBaseUrl).uri().toString()
@@ -97,26 +59,8 @@ internal fun AuthenticatedAppShell(
     val navigationState = remember { AppNavigationState() }
     var questionActionBusy by navigationState.questionActionBusy
     var quizSessionActive by navigationState.quizSessionActive
-    var selectedTab by rememberSaveable(user.id) { mutableStateOf(AppRoutes.HOME) }
     val currentEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentEntry?.destination?.route
-    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-    LaunchedEffect(currentRoute) {
-        when {
-            currentRoute in primaryRoutes.values -> selectedTab = requireNotNull(currentRoute)
-            currentRoute?.startsWith("more/questions/") == true -> Unit // Keep the originating tab.
-            currentRoute != null -> selectedTab = when {
-                ShellNavigation.matches(currentRoute, "more/cases") || ShellNavigation.matches(currentRoute, "more/knowledge") ||
-                    currentRoute == AppRoutes.MORE_QUESTIONS -> AppRoutes.MORE_QUESTIONS
-                currentRoute.startsWith("more/master") || currentRoute == AppRoutes.HISTORY -> AppRoutes.QUIZZES
-                else -> AppRoutes.HOME
-            }
-        }
-    }
-    val selectedDestination = primaryRoutes.entries.firstOrNull { it.value == selectedTab }?.key
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
-    val drawerScope = rememberCoroutineScope()
-    val focusedRoute = ShellNavigation.isFocused(currentRoute)
     val profileSensitiveRoutes = setOf(AppRoutes.MORE_CATEGORIES, AppRoutes.MORE_ADMIN_SETTINGS, AppRoutes.MORE_ADMIN_PERMISSIONS+"?user={targetUser}")
     DisposableEffect(questionActionBusy,quizSessionActive,currentRoute) {
         onProfileApplicationAllowed(!questionActionBusy && !quizSessionActive && !ShellNavigation.preservesDraft(currentRoute) && currentRoute !in profileSensitiveRoutes &&
@@ -127,9 +71,6 @@ internal fun AuthenticatedAppShell(
     LaunchedEffect(currentRoute) {
         if(!questionActionBusy && !quizSessionActive && !ShellNavigation.preservesDraft(currentRoute)) onProfileRefresh()
     }
-    val drawerNavigationAllowed = !questionActionBusy && !quizSessionActive && !focusedRoute
-    LaunchedEffect(drawerNavigationAllowed) { if (!drawerNavigationAllowed) drawerState.close() }
-    val openDrawer: () -> Unit = { if (drawerNavigationAllowed) drawerScope.launch { drawerState.open() } }
     val isOnline by container.networkMonitor.isOnline.collectAsLifecycleState()
     val expiryDays by produceState(user.remainingDays(), user) {
         while (true) { value=user.remainingDays(); delay(60_000) }
@@ -152,63 +93,26 @@ internal fun AuthenticatedAppShell(
             }) { Text(stringResource(R.string.notice_open_link)) }},
             dismissButton={AppTextButton(onConsumeLink) {Text(stringResource(R.string.cancel))}})
     }
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        gesturesEnabled = drawerNavigationAllowed,
-        drawerContent = {
-            ModalDrawerSheet {
-                AppDrawerContent(user, currentRoute, enabled = drawerNavigationAllowed, preferences = container.preferences) { route ->
-                    if (drawerNavigationAllowed) {
-                        if (currentRoute != route) {
-                            navController.navigateTopLevel(route)
-                        }
-                        drawerScope.launch { drawerState.close() }
-                    }
-                }
-            }
-        },
-    ) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val useRail = maxWidth >= AppLayoutTokens.navigationRailBreakpoint * scale && !focusedRoute && !quizSessionActive
-    val pageBackground = com.mukhtabir.android.ui.theme.LocalAppBackground.current
-    Scaffold(
-        modifier = (if (pageBackground != null) Modifier.background(pageBackground) else Modifier).imePadding(),
-        containerColor = if (pageBackground != null) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.material3.MaterialTheme.colorScheme.background,
-        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
-        topBar = {
-            when {
-                ShellNavigation.base(currentRoute) == "more/offline" -> Unit // The collection owns Back.
-                currentRoute != null && currentRoute !in primaryRoutes.values -> {
-                    AppBackBar(stringResource(ShellNavigation.title(currentRoute)), enabled = !questionActionBusy) {
-                        backDispatcher?.onBackPressed()
-                    }
-                }
-                !quizSessionActive -> AppTopBar(stringResource(R.string.app_name), enabled = drawerNavigationAllowed,
-                    onMenu = openDrawer,
-                    onSettings = { if (drawerNavigationAllowed) navController.navigateTopLevel(AppRoutes.MORE_SETTINGS) })
-                else -> Unit
-            }
-        },
-        bottomBar = {
-            if (!quizSessionActive && !useRail && !focusedRoute) {
-                AppPrimaryNavBar(destinations, selectedDestination, !questionActionBusy, navigatePrimary)
-            }
-        },
+    LearnerAppShell(
+        title = stringResource(R.string.app_name),
+        user = user,
+        preferences = container.preferences,
+        drawerDestinations = NavigationCatalog.visibleFor(user),
+        currentRoute = currentRoute,
+        busy = questionActionBusy,
+        sessionActive = quizSessionActive,
+        onNavigate = { navController.navigateTopLevel(it) },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-    ) { contentPadding ->
-        Row(Modifier.fillMaxSize().padding(contentPadding).consumeWindowInsets(contentPadding)) {
-        if (useRail) AppPrimaryNavRail(destinations, selectedDestination, !questionActionBusy, scale, navigatePrimary)
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            if (pendingLink != null && currentRoute !in setOf(AppRoutes.HOME, AppRoutes.MORE)) {
-                AppBanner(stringResource(R.string.link_pending))
-            }
-            if (!isOnline) AppBanner(stringResource(R.string.offline_banner), kind = AppStatusKind.WARNING)
-            if (expiryDays != null && requireNotNull(expiryDays) <= 7) {
-                AppBanner(stringResource(R.string.account_expiry_warning,
-                    com.mukhtabir.android.util.formatNumber(requireNotNull(expiryDays).coerceAtLeast(0))),
-                    kind = AppStatusKind.WARNING)
-            }
+    ) {
+        if (pendingLink != null && currentRoute !in setOf(AppRoutes.HOME, AppRoutes.MORE)) {
+            AppBanner(stringResource(R.string.link_pending))
+        }
+        if (!isOnline) AppBanner(stringResource(R.string.offline_banner), kind = AppStatusKind.WARNING)
+        if (expiryDays != null && requireNotNull(expiryDays) <= 7) {
+            AppBanner(stringResource(R.string.account_expiry_warning,
+                com.mukhtabir.android.util.formatNumber(requireNotNull(expiryDays).coerceAtLeast(0))),
+                kind = AppStatusKind.WARNING)
+        }
         NavHost(
             navController = navController,
             startDestination = AppRoutes.HOME,
@@ -224,10 +128,5 @@ internal fun AuthenticatedAppShell(
                 onProfileRefresh = onProfileRefresh, profileRefreshing = profileRefreshing, profileError = profileError,
             )
         }
-        }
-        }
-    }
-    }
-    BackHandler(drawerState.isOpen) { drawerScope.launch { drawerState.close() } }
     }
 }

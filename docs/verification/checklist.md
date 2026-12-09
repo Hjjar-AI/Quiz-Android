@@ -2,6 +2,12 @@
 
 Current evidence and pending verification only. Reusable implementation guidance stays in the [native UI](../guides/native-ui.md) and [offline/recovery](../guides/offline-and-recovery.md) guides.
 
+## 2026-12-10 Shared learner shell and Settings
+
+Main and demo now use the same [Compose shell](../../app/src/shared/java/com/mukhtabir/android/ui/navigation/LearnerAppShell.kt), [drawer catalog](../../app/src/shared/java/com/mukhtabir/android/core/AppDestinationCatalog.kt) and [learner settings](../../app/src/shared/java/com/mukhtabir/android/ui/settings/LearnerSettings.kt). The demo uses the main app's default list page size and displays its simulated connection status in the shared banner. The two apps supply their own routes, stores, account or sample data, and connection controls.
+
+Kotlin PSI parsed 11 production files. Checked all 44 main drawer entries and their permission filter, 14 existing demo route identities and two parameterized routes, 246 localized resource references across Arabic and English, and diff whitespace. Application compilation, JVM tests and [side-by-side device verification](../workPlan.md#standalone-demo) are pending.
+
 ## 2026-12-10 Original launcher artwork on the splash
 
 Both system splash layouts reference the same untinted PNG as the launcher. The main and demo share the in-app right-to-left reveal over a dark background. Checked all seven launcher PNGs byte for byte, the system mask geometry, the reveal direction, reduced motion and demo expiry routing in source. APK and device rendering checks remain pending. [Remaining checks](../workPlan.md#other-android-work).

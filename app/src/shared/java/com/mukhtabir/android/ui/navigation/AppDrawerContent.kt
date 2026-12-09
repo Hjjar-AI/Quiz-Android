@@ -30,11 +30,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import com.mukhtabir.android.R
 import com.mukhtabir.android.core.AppPreferences
 import com.mukhtabir.android.core.MoreSection
-import com.mukhtabir.android.core.NavigationCatalog
-import com.mukhtabir.android.data.remote.UserDto
+import com.mukhtabir.android.core.MoreDestination
+import com.mukhtabir.android.core.ShellNavigation
+import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.ui.components.AppDivider
 import com.mukhtabir.android.ui.components.AppDrawerHeader
 import com.mukhtabir.android.ui.components.AppDrawerItem
@@ -44,9 +44,18 @@ import com.mukhtabir.android.ui.components.AppThemePicker
 import com.mukhtabir.android.ui.components.iconFor
 
 @Composable
-fun AppDrawerContent(user: UserDto, currentRoute: String?, enabled: Boolean, preferences: AppPreferences? = null, onNavigate: (String) -> Unit) {
-    val destinations = NavigationCatalog.visibleFor(user)
-    val selectedRoute = com.mukhtabir.android.core.ShellNavigation.parent(currentRoute)?.route
+fun AppDrawerContent(
+    title: String,
+    userId: Long,
+    subtitle: String,
+    destinations: List<MoreDestination>,
+    currentRoute: String?,
+    enabled: Boolean,
+    preferences: AppPreferences? = null,
+    onNavigate: (String) -> Unit,
+) {
+    val selectedRoute = destinations.firstOrNull { it.route == currentRoute }?.route
+        ?: ShellNavigation.parent(currentRoute)?.route
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxHeight()) {
         val pinSettings = maxHeight >= AppLayoutTokens.drawerPinnedMinHeight * fontScale
@@ -54,7 +63,7 @@ fun AppDrawerContent(user: UserDto, currentRoute: String?, enabled: Boolean, pre
             .then(if (pinSettings) Modifier else Modifier.verticalScroll(rememberScrollState()))
             .padding(horizontal = AppLayoutTokens.drawerHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.tightGap)) {
-            AppDrawerHeader(stringResource(R.string.app_name), subtitle = user.displayName, action = {
+            AppDrawerHeader(title, subtitle = subtitle, action = {
                 preferences?.let { AppThemePicker(it, enabled, iconOnly = true) }
             })
             // On short/large-text screens the whole drawer scrolls so no links are clipped.
@@ -72,7 +81,7 @@ fun AppDrawerContent(user: UserDto, currentRoute: String?, enabled: Boolean, pre
                         val containsSelection = rows.any { it.route == selectedRoute }
                         val everyday = section in setOf(MoreSection.LEARN, MoreSection.REVIEW, MoreSection.EXAMS,
                             MoreSection.ACCOUNT, MoreSection.SUPPORT)
-                        var expanded by rememberSaveable(user.id, section.name) { mutableStateOf(everyday || containsSelection) }
+                        var expanded by rememberSaveable(userId, section.name) { mutableStateOf(everyday || containsSelection) }
                         LaunchedEffect(selectedRoute) { if (containsSelection) expanded = true }
                         val description = stringResource(if (expanded) R.string.ui_expanded else R.string.ui_collapsed)
                         AppListRow(Modifier
@@ -96,7 +105,7 @@ fun AppDrawerContent(user: UserDto, currentRoute: String?, enabled: Boolean, pre
 }
 
 @Composable
-private fun DrawerDestination(destination: com.mukhtabir.android.core.MoreDestination,
+private fun DrawerDestination(destination: MoreDestination,
     selectedRoute: String?, enabled: Boolean, onNavigate: (String) -> Unit) {
     AppDrawerItem(
         label = stringResource(destination.labelRes),

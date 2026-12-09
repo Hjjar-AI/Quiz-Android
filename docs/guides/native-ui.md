@@ -7,8 +7,9 @@ Production code is under `app/src/main`, standalone demo code under `app/src/dem
 | Owner | Responsibility |
 | --- | --- |
 | `core`, `data`, `ui`, `util` | Storage/preferences/navigation; auth/HTTP/domain DTOs; Compose; formatting. |
-| `MukhtabirApp.kt`, `ui/navigation/AuthenticatedAppShell.kt` | Startup/auth; shell/routes/capability gates. `AppDrawerContent.kt` owns the drawer; More is legacy. |
+| `MukhtabirApp.kt`, `ui/navigation/AuthenticatedAppShell.kt` | Startup, authentication, main app routes, capability gates and account banners. More is legacy. |
 | `app/src/demo`, `app/src/shared` | Standalone launcher and local services, and the shared learner screens, controllers, storage interfaces and resources. Open the demo from its own launcher. |
+| `:shared` `LearnerAppShell.kt`, `AppDestinationCatalog.kt`, `LearnerSettings.kt` | Layout, drawer grouping and labels, navigation controls, and local Settings for both APKs. |
 | Question editor State/ViewModel/Screen/Preview | Serializable state, writes, form, previews. Other features similarly separate controllers/state/screens. |
 | `QuizSetupController.kt`, `QuizSetupStateStore.kt` | Filters/count jobs; account-checked lightweight restoration. |
 | `QuizViewModel.kt`, session chrome | Writes/deadlines/download/sync/recovery; separate lifecycle-collected clock flow. |
@@ -26,14 +27,14 @@ Trace route → controller → service/DTO → Django/Vue before contract change
 
 ## Adaptive layouts
 
-- Main and demo share the Home, Library, Practice and Bookmarks tabs and rail. Font scale and width choose the rail (600dp base) and the library/results panes (900dp base). Each shell owns its route, capability and busy gates. Preserve selected detail through resize and keep account/server ownership.
+- Main and demo share the Home, Library, Practice and Bookmarks tabs and rail. Font scale and width choose the rail (600dp base) and the library/results panes (900dp base). The shared shell handles the adaptive layout, screen headers, selected tab, drawer, theme background and busy navigation controls. Each app owns its route registration, capabilities and busy state. Preserve selected detail through resize and keep account/server ownership.
 - Practice puts mode and count before optional source filters. Start shows the selected scope and validates against availability/runtime caps. Start pins when height permits. An Analytics category request configures Study after setup and category reads settle, then waits for the learner to start.
 - Ordinary results and History share the frozen review list. Wide review opens the reader beside the list and narrow review opens a full sheet. Keep saved summary and explicit refresh when review is withheld. In assigned attempts, the compact clock and question navigation stay above and below the reader, and a pending current answer makes Save the primary action.
 - Downloads leads with saved packs. Manage downloads keeps bank controls and the ID entry separate. The Planner shows today and the last seven server-dated days above Edit plan. Settings remains reachable above the main drawer destinations.
 
 ## Learner demo
 
-The standalone app opens on Home. The drawer exposes the shared Library, practice setup and session, bookmarks, results and History, mistakes/fragile notebooks, planner, analytics, activity, profile and downloaded practice. Both apps use the same screens and controllers. The demo saves answers, unfinished sessions, History, bookmarks, planner data and offline packs in app-private storage across restarts. Clearing app data, uninstalling or selecting Reset Demo clears personal progress. Demo Connection controls simulated availability and one-shot failures. Ordinary practice uses the bundled bank even in airplane mode while the simulated connection is enabled.
+The standalone app opens on Home. The drawer exposes the shared Library, practice setup and session, bookmarks, results and History, mistakes/fragile notebooks, planner, analytics, activity, profile and downloaded practice. Both apps use the same learner screens, controllers and local Settings. Changes to shared UI appear in both APKs when built from the same revision. For new learner destinations, register the route in both apps when the demo can supply it from local data. The demo saves answers, unfinished sessions, History, bookmarks, planner data and offline packs in app-private storage across restarts. Clearing app data, uninstalling or selecting Reset Demo clears personal progress. Demo Connection controls simulated availability and one-shot failures. Ordinary practice uses the bundled bank even in airplane mode while the simulated connection is enabled.
 
 The demo bank includes 547 Arabic questions from seven reviewed exam collections. Practice setup shows the original source titles and counts. Study, exam and recall allow up to 100 questions per session, with one unfinished session per mode. New exams have a 60-minute timer. Offline packs allow up to 100 selected questions each. Full-bank download, assigned exams, groups, authoring and administration require the main app.
 
@@ -49,13 +50,13 @@ Study and exam send queued answers at explicit sync. Recall submits directly. A 
 - `AppScreenBar` shares title/insets/navigation/actions; tabs/rail share the icon pill. `AppSheetSize`: Half/Standard/Full = 50/85/100%, bounded by available height; default Standard, question map Full; constrained sheets scroll actions.
 - `AppShapes`/`AppSurfaces` own semantic geometry/fills; keep component-only dimensions local. Titles 22/19/17sp, labels 15/14/13sp, headlines 34/30/26sp; preserve Arabic line-height floors. `SharedComponentPreviews.kt` covers modes/narrow Arabic/large text/Compact; source is not rendered evidence.
 
-- `AppDrawerHeader`, `AppDrawerItem`, `AppTopBar`, and the primary navigation bar/rail give both shells the same styling. The main app owns grouped destinations and account information. The demo owns its flat drawer list, launcher title and Back action. `AppDivider` separates Library and moderation rows as well as drawer, Profile and Login content.
+- `AppDrawerHeader`, `AppDrawerItem`, `AppTopBar`, and the primary navigation bar/rail are composed by the shared shell. Both apps use the shared grouped drawer and Settings shortcut. The demo supplies its branded title, local learner and connection simulation; the main app supplies the account and server controls. `AppDivider` separates Library and moderation rows as well as drawer, Profile and Login content.
 - `AppCheckboxRow` accepts a plain label or custom label and supporting content. Keep the checkbox passive inside the 48dp-minimum toggle row. Admin Users and Permissions keep their own selection and enablement rules.
 - `EditorSectionsMenu` supplies section navigation for the question and assigned-exam editors. The screens retain their validation and dirty-exit guards. Transfers keeps independent Import and Export scroll positions and retains the drafts and queue across tab changes.
 - `AppCategoryField` uses a read-only anchored field and bounded menu. Callers supply the choices, current selection, missing-category label and validation focus. `AppMenuItem` supports standard category rows and compact quiz command rows.
 - `AppActionPanel` shares card insets. Use Selection for the tinted library actions and Elevated for the quiz setup summary. Callers choose when and where the panel appears.
 - `AppProgressBar` defaults to Standard (4dp). Thin (2dp) and Thick (8dp) are available and are shown alongside Standard in the shared preview. All three share the same colors and range semantics.
-- Name measurements by design role even when today’s values match. Keep renderer-specific measurements with their component, such as analytics chart marks, startup artwork and the profile avatar. Shells keep their own inset handling and route behavior.
+- Name measurements by design role even when today’s values match. Keep renderer-specific measurements with their component, such as analytics chart marks, startup artwork and the profile avatar. The shared shell handles insets. Each app supplies navigation callbacks.
 
 ### Shared feature presentation
 
