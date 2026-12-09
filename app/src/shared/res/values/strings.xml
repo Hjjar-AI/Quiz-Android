@@ -1856,4 +1856,24 @@
     <string name="ui_result_summary">%1$s correct · %2$s answered · %3$s unanswered</string>
     <string name="quiz_review_correct_title">Question %1$s · Correct</string>
     <string name="quiz_review_wrong_title">Question %1$s · Incorrect</string>
+    <string name="nav_practice">Practice</string>
+    <string name="master_attempt_actions">Exam actions</string>
+    <string name="master_answer_pending">Answer awaiting submission.</string>
+    <string name="home_review_assigned_exam">Review saved exam progress</string>
+    <string name="home_review_saved_study">Review study answers waiting to sync</string>
+    <string name="home_review_offline_uploads">Review practice waiting to upload</string>
+    <string name="offline_manage_downloads">Manage downloads</string>
+    <string name="offline_review_upload">Review and upload</string>
+    <string name="library_select_questions">Select questions</string>
+    <string name="review_missed_questions">Review mistakes</string>
+    <string name="planner_last_seven_days">Last seven days</string>
+    <string name="planner_create_plan">Create a study plan</string>
+    <string name="planner_edit_plan">Edit study plan</string>
+    <string name="analytics_practice_category">Practise %1$s</string>
+    <string name="moderation_batch_details">Batch changes</string>
+    <string name="editor_sections">Sections</string>
+    <string name="editor_answer_choices">Answer choices</string>
+    <string name="library_practice_page">Practise this page (%1$s)</string>
+    <string name="quiz_waiting_for_category">Waiting for category information to set up targeted practice.</string>
+    <string name="offline_saved_packs">Saved practice packs</string>
 </resources>

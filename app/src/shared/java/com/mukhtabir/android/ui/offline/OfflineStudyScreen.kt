@@ -43,6 +43,7 @@ import com.mukhtabir.android.ui.components.AppDangerTextButton
 import com.mukhtabir.android.ui.components.AppFilterChip
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
+import com.mukhtabir.android.ui.components.AppLoadingRow
 import com.mukhtabir.android.ui.components.AppOutlinedButton
 import com.mukhtabir.android.ui.components.AppProgressBar
 import com.mukhtabir.android.ui.components.AppStatus
@@ -66,6 +67,10 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
     var leaving by remember {mutableStateOf(false)}
     var confirmBank by remember {mutableStateOf(false)}
     val row=s.current
+    var managingDownloads by rememberSaveable(userId, localOnly, initialIds) {
+        mutableStateOf(!localOnly && canSync && initialIds.isNotBlank())
+    }
+    val showDownloadManager = managingDownloads && !localOnly && row == null
     var renameOpen by remember(s.selected) { mutableStateOf(false) }
     var collectionTitle by remember(s.selected) { mutableStateOf("") }
     var renameSubmitted by remember(s.selected) { mutableStateOf(false) }
@@ -110,7 +115,7 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
     val shownIndex = if (row?.frozenTime != null && reviewing) row.index.takeIf { it in visibleReview } ?: visibleReview.firstOrNull()
         else row?.index
     val q = shownIndex?.let { row?.pack?.questions?.getOrNull(it) }
-    androidx.compose.runtime.LaunchedEffect(s.selected, shownIndex, reviewToken, reviewing, reviewFilter) { listState.scrollToItem(0) }
+    androidx.compose.runtime.LaunchedEffect(s.selected, shownIndex, reviewToken, reviewing, reviewFilter, showDownloadManager) { listState.scrollToItem(0) }
     val showQuestion = row?.completionId != null && (row.frozenTime == null || reviewing)
     if (confirmFinish) AppConfirmationDialog(onDismissRequest = { if (!s.busy) confirmFinish = false },
         title = { Text(stringResource(R.string.flow_final_review)) }, text = { Column {
@@ -123,7 +128,16 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
         dismissButton = { AppTextButton({ confirmFinish = false }, enabled = !s.busy) { Text(stringResource(R.string.cancel)) } })
     var readingLocale by androidx.compose.runtime.saveable.rememberSaveable(userId, row?.completionId) { mutableStateOf<String?>(null) }
     var confidence by remember(row?.completionId,q?.id) {mutableStateOf(3)}
-    val back: () -> Unit={if(!s.busy) {if(s.selected!=null) vm.back() else if(s.pendingStorage) leaving=true else onBack()}}
+    val back: () -> Unit = {
+        if (!s.busy) {
+            when {
+                s.selected != null -> vm.back()
+                showDownloadManager -> managingDownloads = false
+                s.pendingStorage -> leaving = true
+                else -> onBack()
+            }
+        }
+    }
     BackHandler(onBack=back)
     ScreenBusyEffect(s.busy || s.pendingStorage, onBusy)
     if(leaving) AppConfirmationDialog(onDismissRequest={leaving=false},title={Text(stringResource(R.string.leave_screen_action))},
@@ -144,8 +158,11 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
         ?: stringResource(R.string.flow_collection)
     Scaffold(topBar = {
         Column {
-        AppBackBar(if (row == null) stringResource(R.string.offline_title) else collectionTitleForDisplay,
-            enabled = !s.busy, onBack = back)
+        AppBackBar(when {
+            row != null -> collectionTitleForDisplay
+            showDownloadManager -> stringResource(R.string.offline_manage_downloads)
+            else -> stringResource(R.string.offline_title)
+        }, enabled = !s.busy, onBack = back)
         if (showQuestion && q != null && row != null) LearningSessionHeader(shownIndex, row.pack.questions.size, row.answers.size,
             tools = {
                 if (row.frozenTime == null) AppIconButton({ vm.toggleFlag(shownIndex) }, enabled = !s.busy && !s.storageFailed && !s.pendingStorage) {
@@ -170,7 +187,7 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
     }) { insets ->
     Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).padding(AppLayoutTokens.pageInsets)) {
     LazyColumn(Modifier.fillMaxSize(),state=listState,verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
-        if (row == null) item { Text(stringResource(R.string.offline_hint)) }
+        if (showDownloadManager) item { Text(stringResource(R.string.offline_hint)) }
         if(s.busy && !showQuestion) item {AppLoadingIndicator()}
         val showSaveStatus = row != null &&
             (row.frozenTime != null || row.pack.id in s.syncingIds || s.syncErrors[row.pack.id] != null)
@@ -200,7 +217,7 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
             AppRecoveryPanel(
                 message=stringResource(R.string.offline_storage_error),onRetry=vm::retryStorage,retryEnabled=!s.busy)
         }
-        if(row==null) {
+        if (showDownloadManager) {
             s.bank?.let {progress -> item {
                 Text(stringResource(R.string.offline_bank_progress, com.mukhtabir.android.util.formatNumber(progress.downloaded), com.mukhtabir.android.util.formatNumber(progress.total), com.mukhtabir.android.util.formatNumber(progress.excluded)))
                 Text(stringResource(if(progress.complete) R.string.offline_bank_completed else if(s.bankDownloading) R.string.offline_bank_running else R.string.offline_bank_paused))
@@ -255,12 +272,22 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
                 Text(stringResource(R.string.offline_limits, com.mukhtabir.android.util.formatNumber(maxQuestions.coerceAtMost(200))))
                 AppButton(vm::download,modifier=Modifier.fillMaxWidth(),enabled=!s.busy && !s.storageFailed && s.syncingIds.isEmpty()) {Text(stringResource(R.string.offline_download))}
             }
-            if(s.materials.isEmpty() && !s.busy && !s.storageFailed && s.error==null) item {EmptyState(stringResource(R.string.offline_empty))}
+        } else if (row == null) {
+            item {
+                AppPageHeading(stringResource(R.string.offline_saved_packs), action = {
+                    if (!localOnly) AppTextButton({ managingDownloads = true }, enabled = !s.busy) {
+                        Text(stringResource(R.string.offline_manage_downloads))
+                    }
+                })
+                if (s.bankDownloading) AppLoadingRow(stringResource(R.string.offline_bank_running))
+            }
+            if (s.materials.isEmpty() && !s.busy && !s.storageFailed && s.error == null) item {
+                EmptyState(stringResource(R.string.offline_empty))
+            }
             s.materials.forEach {material -> item(key=material.pack.id) {
                 AppCard(Modifier.fillMaxWidth()) {Column(Modifier.padding(AppLayoutTokens.denseCardInsets),verticalArrangement=Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
                     val summary = material.summary ?: material.summaryOnly().summary
                     Text(summary?.title?.takeIf(String::isNotBlank) ?: stringResource(R.string.flow_collection), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.flow_offline_ready), style = MaterialTheme.typography.labelMedium)
                     if (summary?.sources.isNullOrEmpty()) Text(stringResource(R.string.flow_source_unknown), style = MaterialTheme.typography.bodySmall)
                     else AppMetadataRow(summary?.sources.orEmpty())
                     Text(summary?.lastStudiedAt?.let { stringResource(R.string.flow_last_studied,
@@ -282,11 +309,24 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
                         else if(material.summary?.synced==true || material.result!=null) R.string.offline_synced
                         else if(material.summary?.finished==true || material.frozenTime!=null) R.string.offline_ready else R.string.offline_local),
                         )
-                    AppOutlinedButton({vm.open(material.pack.id)},enabled=!s.busy) {Text(stringResource(R.string.offline_open))}
-                    s.syncErrors[material.pack.id]?.let { AppRecoveryPanel(throwable=it) }
-                    AppDangerOutlinedButton({deleting=material.pack.id},enabled=s.canDelete && material.pack.id !in s.syncingIds) {Text(stringResource(R.string.ux_delete_download))}
+                    val finished = summary?.finished == true || material.frozenTime != null
+                    val synced = summary?.synced == true || material.result != null
+                    AppOutlinedButton({ vm.open(material.pack.id) }, enabled = !s.busy && !s.pendingStorage) {
+                        Text(stringResource(when {
+                            finished && !synced && !localOnly && canSync -> R.string.offline_review_upload
+                            finished -> R.string.results
+                            summary?.started == true || material.completionId != null || done > 0 -> R.string.quiz_continue_session
+                            else -> R.string.offline_open
+                        }))
+                    }
+                    s.syncErrors[material.pack.id]?.let { AppRecoveryPanel(throwable = it) }
                 } }
             } }
+            item {
+                AppSection(stringResource(R.string.help_title), composeCollapsedContent = false) {
+                    Text(stringResource(R.string.offline_hint))
+                }
+            }
         } else {
             item {
                 AppMetadataRow(row.summaryOnly().summary?.sources.orEmpty())

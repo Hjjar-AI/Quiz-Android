@@ -309,6 +309,7 @@ class QuizViewModel(
     }
 
     fun setMode(mode: TestMode) { setup.setMode(mode) }
+    internal fun configureCategory(mode: TestMode, categoryId: Long): Boolean = setup.configureCategory(mode, categoryId)
     fun setSource(source: QuizSource) { setup.setSource(source) }
     fun useWholeBank() { setup.useWholeBank() }
     fun selectBook(name: String) { setup.selectBook(name) }
@@ -437,10 +438,7 @@ class QuizViewModel(
             current.categories.none { it.id == categoryId }) return
         returnToSetup()
         if (_state.value.results != null) return
-        updateSetup { it.copy(mode = TestMode.STUDY, source = QuizSource.BOOK, selectedBook = null,
-            selectedCategoryIds = setOf(categoryId), selectedTags = emptySet(), additionalTags = "",
-            selectedBlueprintId = null, difficulty = null, verifiedOnly = false) }
-        queueAvailableCount()
+        configureCategory(TestMode.STUDY, categoryId)
     }
 
     private fun loadFlags(sessionId: String, total: Int) {

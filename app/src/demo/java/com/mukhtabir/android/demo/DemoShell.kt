@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -43,7 +44,7 @@ import kotlinx.coroutines.launch
 private enum class Destination(val route: String, val label: Int) {
     HOME("home", SharedR.string.home),
     LIBRARY("library", SharedR.string.question_library),
-    QUIZZES("quizzes", SharedR.string.quizzes),
+    QUIZZES("quizzes", SharedR.string.nav_practice),
     BOOKMARKS("bookmarks", SharedR.string.bookmarks),
     HISTORY("history", SharedR.string.history),
     MISTAKES("mistakes", SharedR.string.nav_mistakes),
@@ -56,6 +57,13 @@ private enum class Destination(val route: String, val label: Int) {
     SETTINGS("settings", SharedR.string.nav_settings),
     CONNECTION("connection", R.string.demo_connection_title),
 }
+
+private val demoPrimaryRoutes = mapOf(
+    AppPrimaryDestination.HOME to Destination.HOME,
+    AppPrimaryDestination.LIBRARY to Destination.LIBRARY,
+    AppPrimaryDestination.PRACTICE to Destination.QUIZZES,
+    AppPrimaryDestination.BOOKMARKS to Destination.BOOKMARKS,
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -74,6 +82,18 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
             nav.navigate(destination.route) { launchSingleTop = true }
         }
     }
+    var sessionActive by remember { mutableStateOf(false) }
+    val screen = entry?.destination?.route?.substringBefore('?')
+    var selectedRoute by rememberSaveable { mutableStateOf(Destination.HOME.route) }
+    LaunchedEffect(screen) {
+        if (screen != null && !screen.startsWith("question/")) {
+            selectedRoute = screen.takeIf { route -> demoPrimaryRoutes.values.any { it.route == route } }
+                ?: Destination.HOME.route
+        }
+    }
+    val primaryItems = demoPrimaryRoutes.keys.toList()
+    val selected = demoPrimaryRoutes.entries.firstOrNull { it.value.route == selectedRoute }?.key
+    val navigatePrimary: (AppPrimaryDestination) -> Unit = { go(demoPrimaryRoutes.getValue(it)) }
     val back: () -> Unit = { nav.popBackStack() }
     val openQuestion: (Long) -> Unit = { nav.navigate("question/$it") { launchSingleTop = true } }
     val openPractice: (TestMode, List<Long>, String) -> Unit = { mode, ids, label ->
@@ -101,7 +121,7 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
                         AppDrawerItem(
                             label = stringResource(destination.label),
                             selected = entry?.destination?.route?.substringBefore('?') == destination.route,
-                            enabled = !routeBusy,
+                            enabled = !routeBusy && !sessionActive,
                             onClick = {
                                 scope.launch {
                                     drawer.close()
@@ -114,26 +134,27 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
             }
         },
     ) {
-        Column(Modifier.fillMaxSize()) {
-            // Keep keyboard traversal in the same order as the visible shell.
-            AppTopBar(
-                stringResource(R.string.demo_launcher_name),
-                enabled = !routeBusy,
-                onMenu = { scope.launch { drawer.open() } },
-                menuLabel = stringResource(R.string.demo_navigation),
-            ) {
-                val screen = entry?.destination?.route?.substringBefore('?')
-                if (nav.previousBackStackEntry != null && screen != Destination.QUIZZES.route &&
-                    screen != Destination.OFFLINE.route) {
-                    AppTextButton(back, enabled = !routeBusy) { Text(stringResource(SharedR.string.back)) }
+        BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
+            val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val showPrimaryNavigation = !sessionActive && screen != Destination.OFFLINE.route
+            val useRail = showPrimaryNavigation && maxWidth >= AppLayoutTokens.navigationRailBreakpoint * scale
+            Scaffold(topBar = {
+                if (showPrimaryNavigation) AppTopBar(
+                    stringResource(R.string.demo_launcher_name),
+                    enabled = !routeBusy,
+                    onMenu = { scope.launch { drawer.open() } },
+                    menuLabel = stringResource(R.string.demo_navigation),
+                ) {
+                    if (nav.previousBackStackEntry != null && screen != Destination.QUIZZES.route) {
+                        AppTextButton(back, enabled = !routeBusy) { Text(stringResource(SharedR.string.back)) }
+                    }
                 }
-            }
-            NavHost(
-                nav, startDestination = Destination.HOME.route,
-                modifier = Modifier.weight(1f)
-                    .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
-            ) {
+            }, bottomBar = {
+                if (showPrimaryNavigation && !useRail) AppPrimaryNavBar(primaryItems, selected, !routeBusy, navigatePrimary)
+            }) { padding ->
+                Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                    if (useRail) AppPrimaryNavRail(primaryItems, selected, !routeBusy, scale, navigatePrimary)
+                    NavHost(nav, startDestination = Destination.HOME.route, modifier = Modifier.weight(1f)) {
                 composable(Destination.LIBRARY.route) {
                     QuestionLibraryRoute(runtime.questions, display.difficulty, runtime.categories, runtime.images,
                         canReview = false, canCreate = false, canStartSessions = true, pageSize = pageSize,
@@ -151,7 +172,7 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
                     QuizRoute(runtime.questions, runtime.sessions, runtime.bookmarks, runtime.categories, runtime.blueprints,
                         runtime.images, runtime.presets, canUseBlueprint = false, maxQuizQuestions = SAMPLE_LIMIT,
                         userId = user.id, draftStore = runtime.store, preferences = runtime.preferences, onBack = back,
-                        onOpenHistory = { go(Destination.HISTORY) }, onSessionActiveChanged = {})
+                        onOpenHistory = { go(Destination.HISTORY) }, onSessionActiveChanged = { sessionActive = it })
                 }
                 composable(Destination.BOOKMARKS.route) {
                     BookmarksRoute(runtime.bookmarks, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id,
@@ -181,7 +202,10 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
                     FragileRoute(runtime.questions, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id, openPractice, openQuestion)
                 }
                 composable(Destination.ANALYTICS.route) {
-                    AnalyticsRoute(runtime.analytics, false, false, user.id, back)
+                    AnalyticsRoute(runtime.analytics, false, false, user.id, back, onPracticeCategory = { categoryId ->
+                        runtime.presets.configure(TestMode.STUDY, categoryId)
+                        go(Destination.QUIZZES)
+                    })
                 }
                 composable(Destination.ACTIVITY.route) {
                     ActivityRoute(runtime.analytics, user.id, runtime.preferences)
@@ -197,6 +221,8 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
                 composable(Destination.PROFILE.route) { DemoProfile(runtime) }
                 composable(Destination.SETTINGS.route) { DemoSettings(runtime, onLanguageChanged) }
                 composable(Destination.CONNECTION.route) { DemoConnections(runtime.store, onReset) }
+                    }
+                }
             }
         }
     }

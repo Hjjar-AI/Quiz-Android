@@ -212,6 +212,21 @@ The blueprint regression now waits for the startup bank count before changing so
 
 Exported the transparent **مُختبِر** calligraphy master with `python3 artwork/generate_launcher_icons.py`. Checked dimensions and alpha for the master, all seven launcher densities, and the foreground reference. The source manifest references the density-specific `@mipmap/ic_launcher` resources. APK packaging and device checks for launcher normalization and readability are pending.
 
+## Learner and operator layout follow-up
+
+The main and demo source now share primary navigation. Home can prioritize unresolved assigned-exam recovery. Assigned attempts keep the clock and navigation in view, Downloads surfaces saved packs before download management, and Practice puts mode and count before optional filters. Compact Library rows use an explicit selection mode. Results and History share a frozen reader, and Planner and Analytics link progress to the next task. The editors have section menus, moderation groups actions with the selection count, and Transfers has separate Import and Export tabs.
+
+Check matching main and demo builds for the following paths. Include Arabic RTL, English, 200% font scale, TalkBack, narrow and wide layouts, and keyboard-open states where relevant.
+
+| Area | Device acceptance |
+| --- | --- |
+| Assigned exam and Home | Read a long case in a short window with the countdown and question position visible. Choose and save an answer, confirm navigation and Finish gates, and recover a pending answer or finish from Home after restart. |
+| Practice and Library | Start a default session and a targeted category session from Analytics. Retain the requested category through a failed metadata read. Select across pages, resize with a selected detail, and verify rating and review actions. |
+| Review and Downloads | Open a long result in the list and reader on phone and tablet, then verify withheld review and retained scores. Open, continue, review and upload packs. Check Back from Manage downloads and a Library-prefilled download. |
+| Planner and operator flows | Verify seven days around server midnight. Open each editor section, save with the keyboard open, retain a draft after failure, apply a batch after scrolling, and switch Import/Export with a queued file or unsaved artifact. |
+
+Kotlin syntax parsing passed for 30 changed production files. Arabic and English XML checks covered 745 string references and 20 new label pairs. Diff whitespace and documentation anchors passed. Compilation, suites, device rendering, TalkBack, and live API verification remain pending for this follow-up.
+
 ## Android screen design pass
 
 Updated the main and demo learner screens, startup forms, content readers, editors, reports, and admin feedback. Downloads keeps route-owned Back. Library has one Practice action per selection state. Quiz results and the two long editors use height-aware action panels. Setup and CSV exam selection use bounded or lazy lists. Help and Privacy expand search matches while retaining ordinary expansion state. Existing controllers still own permissions, draft preservation, and write recovery.

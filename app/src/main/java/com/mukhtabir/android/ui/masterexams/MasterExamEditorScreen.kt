@@ -4,12 +4,16 @@ package com.mukhtabir.android.ui.masterexams
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,9 +21,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -36,6 +42,8 @@ import com.mukhtabir.android.data.remote.MasterExamService
 import com.mukhtabir.android.data.remote.QuestionService
 import com.mukhtabir.android.data.remote.UserDto
 import com.mukhtabir.android.ui.components.AppActionRow
+import com.mukhtabir.android.ui.components.AppActionPanel
+import com.mukhtabir.android.ui.components.AppActionPanelStyle
 import com.mukhtabir.android.ui.components.AppButton
 import com.mukhtabir.android.ui.components.AppCard
 import com.mukhtabir.android.ui.components.AppConfirmationDialog
@@ -48,6 +56,7 @@ import com.mukhtabir.android.ui.components.AppSection
 import com.mukhtabir.android.ui.components.AppStatus
 import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.AuthoringRecoveryPrompt
+import com.mukhtabir.android.ui.components.EditorSectionsMenu
 import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
@@ -56,6 +65,7 @@ import com.mukhtabir.android.ui.components.AppRecoveryPanel
 import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.theme.AppTheme
 import com.mukhtabir.android.util.formatNumber
+import kotlinx.coroutines.launch
 
 @Composable
 fun MasterExamEditorRoute(id: Long?, user: UserDto, service: MasterExamService, questions: QuestionService,
@@ -110,9 +120,40 @@ fun MasterExamEditorRoute(id: Long?, user: UserDto, service: MasterExamService, 
         confirmButton = { AppTextButton({ removeId = null; vm.removeQuestion(questionId) }, enabled = enabled && !s.dirty) { Text(stringResource(R.string.exam_author_remove)) } },
         dismissButton = { AppTextButton({ removeId = null }) { Text(stringResource(R.string.cancel)) } }) }
 
-    LazyColumn(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets), verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
+    val listState = rememberLazyListState()
+    val sectionScope = rememberCoroutineScope()
+    val sections = buildMap {
+        if (s.loaded) put(R.string.section_exam_details, 1)
+        s.exam?.let { exam ->
+            val questionsIndex = if (s.loaded) 2 else 1
+            put(R.string.exam_author_questions, questionsIndex)
+            put(R.string.exam_lifecycle_title, questionsIndex + 1 + exam.questionIds.size)
+        }
+    }
+    var sectionJump by remember(id, user.id) { mutableStateOf<Int?>(null) }
+    var jumpCount by remember(id, user.id) { mutableStateOf(0) }
+    val saveAction: @Composable () -> Unit = {
+        AppActionPanel(AppActionPanelStyle.ELEVATED) {
+            AppButton(vm::save, enabled = enabled && (s.exam == null || s.dirty), modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.save))
+            }
+        }
+    }
+    LaunchedEffect(s.validation) { if (s.validation) listState.scrollToItem(0) }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets)) {
+    val density = LocalDensity.current
+    val pinSave = maxHeight >= AppLayoutTokens.sessionPinnedMinHeight * density.fontScale.coerceAtLeast(1f) &&
+        WindowInsets.ime.getBottom(density) == 0
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+    LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
         item {
-            AppPageHeading(stringResource(if (id == null) R.string.exam_author_create else R.string.exam_author_edit))
+            AppPageHeading(stringResource(if (id == null) R.string.exam_author_create else R.string.exam_author_edit), action = {
+                if (sections.isNotEmpty()) EditorSectionsMenu(sections.keys.toList(), enabled = !s.busy) { section ->
+                    sectionJump = section
+                    jumpCount++
+                    sectionScope.launch { listState.scrollToItem(sections.getValue(section)) }
+                }
+            })
             AppActionRow() {
                 AppOutlinedButton(back, enabled = !s.busy) { Text(stringResource(R.string.back)) }
                 if (s.exam != null || id != null) AppOutlinedButton(vm::refresh, enabled = !s.busy) { Text(stringResource(R.string.refresh)) }
@@ -151,12 +192,11 @@ fun MasterExamEditorRoute(id: Long?, user: UserDto, service: MasterExamService, 
             }
         }
         if (s.loaded) item {
-            AppSection(stringResource(R.string.section_exam_details), initiallyExpanded = true) {
+            AppSection(stringResource(R.string.section_exam_details), initiallyExpanded = true,
+                revealError = sectionJump == R.string.section_exam_details, revealRequest = jumpCount) {
                 ExamMetadataFields(s.form, s.exam, enabled, vm::edit, vm::canLookUp, vm::openTargets, s.targetNames)
             }
-            AppButton(vm::save, enabled = enabled && (s.exam == null || s.dirty), modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.save))
-            }
+            if (!pinSave) saveAction()
         }
         s.exam?.let { exam ->
             item {
@@ -190,7 +230,8 @@ fun MasterExamEditorRoute(id: Long?, user: UserDto, service: MasterExamService, 
                 }
             }
             item {
-                AppSection(stringResource(R.string.exam_lifecycle_title)) {
+                AppSection(stringResource(R.string.exam_lifecycle_title),
+                    revealError = sectionJump == R.string.exam_lifecycle_title, revealRequest = jumpCount) {
                     Text(masterStatus(exam.status))
                     listOf("publish", "cancel", "publish-to-bank").forEach { action ->
                         if (action != "publish-to-bank" || user.has("master_exams.publish_to_bank"))
@@ -203,6 +244,9 @@ fun MasterExamEditorRoute(id: Long?, user: UserDto, service: MasterExamService, 
             }
             item { AppOutlinedButton({ deleting = true }, enabled = vm.mayDelete(s)) { Text(stringResource(R.string.exam_author_delete)) } }
         }
+    }
+    if (s.loaded && pinSave) saveAction()
+    }
     }
     if (s.pickerOpen) ExamBankPicker(s, vm)
     s.targets?.let { ExamTargetPicker(it, s, vm) }

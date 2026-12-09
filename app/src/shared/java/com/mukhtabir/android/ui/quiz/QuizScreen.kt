@@ -53,6 +53,7 @@ import com.mukhtabir.android.ui.components.AppPageHeading
 import com.mukhtabir.android.ui.components.AppRecoveryPanel
 import com.mukhtabir.android.ui.components.AppSaveStatus
 import com.mukhtabir.android.ui.components.AppStatus
+import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.PracticeLauncher
@@ -195,11 +196,28 @@ fun QuizRoute(
                 retryLaunch = false; viewModel.startPreset(com.mukhtabir.android.core.QuizPreset(mode, ids, title))
             })
     }
-    val pendingSetupMode by quizPresetHolder.setupMode.collectAsLifecycleState()
-    LaunchedEffect(pendingSetupMode, state.setupLoaded, state.isLoading, state.recoveryRequired, state.session, state.results, state.pendingDraft, state.draftStorageFailed) {
-        if (pendingSetupMode != null && state.setupLoaded && !state.isLoading && !state.recoveryRequired &&
-            state.session == null && state.results == null && state.pendingDraft == null && !state.draftStorageFailed) {
-            quizPresetHolder.consumeSetupMode()?.let(viewModel::setMode)
+    var unavailableCategory by rememberSaveable(userId) { mutableStateOf<Long?>(null) }
+    val pendingSetupTarget by quizPresetHolder.setupTarget.collectAsLifecycleState()
+    val canConfigure = state.setupLoaded && !state.isLoading && !state.recoveryRequired && state.session == null &&
+        state.results == null && state.pendingDraft == null && !state.draftStorageFailed &&
+        !state.finishPending && !state.finishStorageFailed
+    val categoryTarget = pendingSetupTarget?.categoryId
+    val canConfigureCategory = canConfigure && !state.metadataLoading &&
+        (state.metadataError == null || state.categories.any { it.id == categoryTarget })
+    LaunchedEffect(pendingSetupTarget, canConfigure, canConfigureCategory) {
+        val pending = pendingSetupTarget ?: return@LaunchedEffect
+        if (canConfigure && (pending.categoryId == null || canConfigureCategory)) {
+            quizPresetHolder.consumeSetupTarget()?.let { target ->
+                val category = target.categoryId
+                unavailableCategory = when {
+                    category == null -> {
+                        viewModel.setMode(target.mode)
+                        null
+                    }
+                    viewModel.configureCategory(target.mode, category) -> null
+                    else -> category
+                }
+            }
         }
     }
     val pendingPreset by quizPresetHolder.preset.collectAsLifecycleState()
@@ -259,7 +277,7 @@ fun QuizRoute(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppPageHeading(stringResource(R.string.quizzes))
+                AppPageHeading(stringResource(R.string.nav_practice))
             }
 
             if (state.isLoading && state.questionPage == null) AppLoadingIndicator()
@@ -373,8 +391,16 @@ fun QuizRoute(
                     (state.mode != TestMode.RECALL && !state.downloaded) ||
                     (state.syncConflict != null && state.syncConflict?.index == state.questionPage?.index)), imageRepository, viewModel)
                 state.setupLoaded -> {
-                    QuizSetupContent(state.copy(isLoading = state.isLoading || state.recoveryRequired || state.draftStorageFailed), canUseBlueprint, viewModel)
-                    if (!pinSetup) QuizSetupActions(state, canUseBlueprint, viewModel)
+                    unavailableCategory?.let { id ->
+                        AppStatus(stringResource(R.string.planner_category_unavailable, com.mukhtabir.android.util.formatNumber(id)),
+                            action = { AppTextButton({ unavailableCategory = null }) { Text(stringResource(R.string.close)) } })
+                    }
+                    if (categoryTarget != null && !canConfigureCategory) {
+                        AppStatus(stringResource(R.string.quiz_waiting_for_category), kind = AppStatusKind.INFO,
+                            action = { AppTextButton({ quizPresetHolder.consumeSetupTarget() }) { Text(stringResource(R.string.cancel)) } })
+                    }
+                    QuizSetupContent(state.copy(isLoading = state.isLoading || state.recoveryRequired || state.draftStorageFailed),
+                        canUseBlueprint, viewModel, showInlineStart = !pinSetup, startEnabled = categoryTarget == null)
                 }
             }
             if (state.results != null && !pinResults) QuizResultActions(viewModel::returnToSetup, onBack)
@@ -383,7 +409,7 @@ fun QuizRoute(
             AppLoadingIndicator(Modifier.align(Alignment.TopEnd), compact = true)
         }
         }
-        if (pinSetup) QuizSetupActions(state, canUseBlueprint, viewModel)
+        if (pinSetup) QuizSetupActions(state, canUseBlueprint, viewModel, startEnabled = categoryTarget == null)
         if (pinResults) QuizResultActions(viewModel::returnToSetup, onBack)
         if (sessionActive && state.questionPage != null) SessionNavigation(sessionUi, viewModel)
     }

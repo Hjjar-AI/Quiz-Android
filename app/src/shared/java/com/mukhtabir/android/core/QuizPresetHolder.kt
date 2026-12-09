@@ -40,19 +40,24 @@ class QuizPresetHolder {
     private val _preset = MutableStateFlow<QuizPreset?>(null)
     val preset = _preset.asStateFlow()
 
-    private val _setupMode = MutableStateFlow<TestMode?>(null)
-    val setupMode = _setupMode.asStateFlow()
-    fun configure(mode: TestMode) { _preset.value = null; _setupMode.value = mode }
-    fun consumeSetupMode(): TestMode? = _setupMode.value.also { _setupMode.value = null }
+    private val _setupTarget = MutableStateFlow<QuizSetupTarget?>(null)
+    val setupTarget = _setupTarget.asStateFlow()
+
+    fun configure(mode: TestMode, categoryId: Long? = null) {
+        _preset.value = null
+        _setupTarget.value = QuizSetupTarget(mode, categoryId)
+    }
+
+    fun consumeSetupTarget(): QuizSetupTarget? = _setupTarget.value.also { _setupTarget.value = null }
 
     fun set(value: QuizPreset) {
-        _setupMode.value = null
+        _setupTarget.value = null
         _preset.value = value
     }
 
     fun clear() {
         _preset.value = null
-        _setupMode.value = null
+        _setupTarget.value = null
     }
 
     /**
@@ -67,6 +72,8 @@ class QuizPresetHolder {
      */
     fun consume(): QuizPreset? = _preset.value.also { _preset.value = null }
 }
+
+data class QuizSetupTarget(val mode: TestMode, val categoryId: Long?)
 
 /**
  * A pending session to start.

@@ -8,9 +8,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -20,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -84,6 +87,10 @@ fun TransferRoute(service: TransferService, admin: com.mukhtabir.android.data.re
     var confirming by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var importPassword by remember { mutableStateOf("") }
+    var exportTab by rememberSaveable(user.id, initialVerified) { mutableStateOf(initialVerified) }
+    val importScroll = rememberLazyListState()
+    val exportScroll = rememberLazyListState()
+    var authorIdDrafts by remember(s.analysis) { mutableStateOf<Map<String, String>>(emptyMap()) }
     LaunchedEffect(vm) { vm.refreshImportLimit() }
     var format by vm.inputs.format
     var statePackage by vm.inputs.statePackage
@@ -156,15 +163,27 @@ fun TransferRoute(service: TransferService, admin: com.mukhtabir.android.data.re
         } }, confirmButton = { AppTextButton({ confirming = false; runImport(false); password = "" },
             enabled = !s.busy && ready && (kind != "state" || mode != "replace" || password.isNotBlank())) { Text(stringResource(R.string.confirm)) } },
         dismissButton = { AppTextButton({ confirming = false; password = "" }) { Text(stringResource(R.string.cancel)) } })
-    LazyColumn(Modifier.padding(AppLayoutTokens.pageInsets), verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
-        item {
+    Column(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets)) {
+    AppActionRow {
+        AppFilterChip(!exportTab, { exportTab = false }, enabled = !s.busy,
+            label = { Text(stringResource(R.string.transfer_import)) })
+        AppFilterChip(exportTab, { exportTab = true }, enabled = !s.busy,
+            label = { Text(stringResource(R.string.transfer_export)) })
+    }
+    LazyColumn(Modifier.weight(1f), state = if (exportTab) exportScroll else importScroll,
+        verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
+        item(key = "transfers-heading") {
             AppPageHeading(stringResource(R.string.transfer_title))
             if (s.busy) AppLoadingRow(stringResource(R.string.transfer_working))
             s.error?.takeUnless { error -> s.queue.any { it.error === error } }?.let { ErrorState(throwable = it) }
             s.message?.let { Text(stringResource(it)) }
-            if (validation) AppStatus(stringResource(R.string.transfer_invalid))
-            if (shareError) AppStatus(stringResource(R.string.transfer_share_error))
-            AppSectionHeading(stringResource(R.string.transfer_import))
+            if (exportTab && validation) AppStatus(stringResource(R.string.transfer_invalid))
+            if (exportTab && shareError) AppStatus(stringResource(R.string.transfer_share_error))
+            if (exportTab && s.uncertain) AppStatus(stringResource(R.string.transfer_uncertain), kind = AppStatusKind.WARNING,
+                action = { AppTextButton({ exportTab = false }, enabled = !s.busy) { Text(stringResource(R.string.transfer_review)) } })
+        }
+        if (!exportTab) {
+        item(key = "import-options") {
             if (s.importUnlockedUntil > 0) AppStatus(stringResource(R.string.transfer_unlock_active), kind = AppStatusKind.INFO)
             AppSection(stringResource(R.string.transfer_unlock_title)) {
                 Text(stringResource(R.string.transfer_unlock_hint))
@@ -256,15 +275,17 @@ fun TransferRoute(service: TransferService, admin: com.mukhtabir.android.data.re
             Text(stringResource(R.string.transfer_author, name))
             val current = (mapping[name] as? JsonObject)?.get("action")?.jsonPrimitive?.content.orEmpty()
             Choice(current, listOf("stub" to R.string.transfer_stub, "null" to R.string.transfer_unassigned), !s.busy && !s.uncertain) { action ->
+                authorIdDrafts = authorIdDrafts - name
                 mapping = mapping + (name to buildJsonObject { put("action", action) })
             }
             if (user.has("admin.users")) AuthorUserLookup(admin, !s.busy && !s.uncertain, pageSize) { person ->
+                authorIdDrafts = authorIdDrafts + (name to person.id.toString())
                 mapping = mapping + (name to buildJsonObject { put("action", "user"); put("user_id", person.id) })
             }
             (mapping[name] as? JsonObject)?.get("user_id")?.jsonPrimitive?.content?.let { Text(stringResource(R.string.transfer_local_user) + ": " + it) }
-            var id by remember(name, s.analysis) { mutableStateOf((mapping[name] as? JsonObject)?.get("user_id")?.jsonPrimitive?.content.orEmpty()) }
+            val id = authorIdDrafts[name] ?: (mapping[name] as? JsonObject)?.get("user_id")?.jsonPrimitive?.content.orEmpty()
             AppTextField(id, { value ->
-                id = value
+                authorIdDrafts = authorIdDrafts + (name to value)
                 val parsed = value.trim().toLongOrNull()?.takeIf { it > 0 }
                 mapping = if (parsed == null) mapping - name else mapping + (name to buildJsonObject { put("action", "user"); put("user_id", parsed) })
             }, enabled = !s.busy && !s.uncertain, label = { Text(stringResource(R.string.transfer_local_user)) })
@@ -278,10 +299,10 @@ fun TransferRoute(service: TransferService, admin: com.mukhtabir.android.data.re
             Text((c["changed_fields"] as? JsonArray).orEmpty().joinToString { it.jsonPrimitive.content.replace('_', ' ') })
             Choice(resolutions[uuid]?.jsonPrimitive?.content.orEmpty(), listOf("keep_local" to R.string.transfer_keep, "use_imported" to R.string.transfer_use), !s.busy && !s.uncertain) { resolutions = resolutions + (uuid to JsonPrimitive(it)) }
         } }
-        item {
+        item(key = "import-action") {
             AppOutlinedButton({ confirming = true }, enabled = !s.busy && !s.uncertain && (if (kind == "simple") s.queue.any { it.status in setOf(ImportStatus.Pending, ImportStatus.Limited) } else s.file != null) && ready) { Text(stringResource(R.string.transfer_import)) }
-            AppSection(stringResource(R.string.transfer_export), initiallyExpanded = true) {
-            Text(stringResource(R.string.transfer_export))
+        }
+        } else item(key = "export-options") {
             Check(statePackage, R.string.transfer_state, !s.busy) { statePackage = it; if (it && format !in setOf("json", "xlsx")) format = "json" }
             Choice(format, (if (statePackage) listOf("json", "xlsx") else listOf("json", "csv", "xlsx", "pdf")).map { it to 0 }, !s.busy) { format = it }
             Check(verified, R.string.transfer_verified, !s.busy) { verified = it }
@@ -368,7 +389,6 @@ fun TransferRoute(service: TransferService, admin: com.mukhtabir.android.data.re
                     AppOutlinedButton({ fields = fields + ("" to "") }, enabled = !s.busy && fields.size < 10) { Text(stringResource(R.string.transfer_add_field)) }
                 }
             }
-            }
             AppOutlinedButton({
                 val ids = parseTransferIds(categoryIds)
                 val categoryArray = JsonArray(ids.orEmpty().map { JsonPrimitive(it) })
@@ -403,6 +423,7 @@ fun TransferRoute(service: TransferService, admin: com.mukhtabir.android.data.re
                     onSave = { saver.launch(info.filename) }, onShareFailed = { shareError = true })
             }
         }
+    }
     }
 }
 

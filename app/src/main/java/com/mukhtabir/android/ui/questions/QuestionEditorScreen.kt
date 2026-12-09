@@ -4,6 +4,8 @@ import com.mukhtabir.android.util.QuestionContentLimits
 import com.mukhtabir.android.util.contentLength
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -57,6 +60,7 @@ import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.AppTextField
 import com.mukhtabir.android.ui.components.AuthoringChoiceEditor
 import com.mukhtabir.android.ui.components.AuthoringRecoveryPrompt
+import com.mukhtabir.android.ui.components.EditorSectionsMenu
 import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.MarkdownField
 import com.mukhtabir.android.ui.components.MarkdownText
@@ -66,8 +70,10 @@ import com.mukhtabir.android.ui.components.AppActionPanel
 import com.mukhtabir.android.ui.components.AppActionPanelStyle
 import com.mukhtabir.android.ui.components.AppRecoveryPanel
 import com.mukhtabir.android.ui.theme.AppTheme
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun QuestionEditorRoute(
     questionId: Long?, questionService: QuestionService, categoryService: CategoryService,
@@ -146,6 +152,15 @@ fun QuestionEditorRoute(
             AppButton(vm::save, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.save)) }
         }
     }
+    val sections = remember {
+        listOf(R.string.question_text, R.string.editor_answer_choices, R.string.explanation,
+            R.string.section_reference, R.string.section_associations, R.string.editor_translations, R.string.section_organization)
+            .associateWith { BringIntoViewRequester() }
+    }
+    val sectionScope = rememberCoroutineScope()
+    var sectionJump by remember(questionId, userId) { mutableStateOf<Int?>(null) }
+    var jumpCount by remember(questionId, userId) { mutableStateOf(0) }
+
     BoxWithConstraints(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets)) {
         val density = LocalDensity.current
         val pinSave = maxHeight >= AppLayoutTokens.sessionPinnedMinHeight * density.fontScale.coerceAtLeast(1f) &&
@@ -153,7 +168,13 @@ fun QuestionEditorRoute(
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
-                AppPageHeading(stringResource(if (questionId == null) R.string.create_question else R.string.edit_question))
+                AppPageHeading(stringResource(if (questionId == null) R.string.create_question else R.string.edit_question), action = {
+                    EditorSectionsMenu(sections.keys.toList(), enabled = s.loaded && !s.loading && !s.accessDenied) { section ->
+                        sectionJump = section
+                        jumpCount++
+                        sectionScope.launch { sections.getValue(section).bringIntoView() }
+                    }
+                })
                 AppTextButton(leave, enabled = !s.loading) { Text(stringResource(R.string.cancel)) }
                 if (s.loading) AppLoadingIndicator()
                 if (s.conflict) {
@@ -207,9 +228,20 @@ fun QuestionEditorRoute(
                 s.error?.let {
                     ErrorState(throwable=it,onRetry=if(!s.loaded && !s.loading) vm::load else null)
                 }
-                AppSection(stringResource(R.string.section_question_content), initiallyExpanded = true, revealRequest = s.validationAttempt, revealError = s.validationError in setOf(QuestionEditorValidationError.INVALID_FORM, QuestionEditorValidationError.TOO_MANY_CHOICES, QuestionEditorValidationError.TEXT_TOO_LONG, QuestionEditorValidationError.CHOICE_TOO_LONG, QuestionEditorValidationError.DUPLICATE_CHOICES)) {
+                AppSection(stringResource(R.string.question_text), initiallyExpanded = true,
+                    revealRequest = s.validationAttempt + jumpCount,
+                    revealError = sectionJump == R.string.question_text || s.validationError in setOf(
+                        QuestionEditorValidationError.INVALID_FORM, QuestionEditorValidationError.TEXT_TOO_LONG),
+                    headerModifier = Modifier.bringIntoViewRequester(sections.getValue(R.string.question_text))) {
                     MarkdownField(s.text, { vm.field("text", it) }, enabled = enabled,
                         label = stringResource(R.string.question_text), error = fieldError(s.text.isBlank() || s.text.contentLength() > QuestionContentLimits.QUESTION), minLines = 3, modifier = Modifier.fillMaxWidth())
+                }
+                AppSection(stringResource(R.string.editor_answer_choices), initiallyExpanded = true,
+                    revealRequest = s.validationAttempt + jumpCount,
+                    revealError = sectionJump == R.string.editor_answer_choices || s.validationError in setOf(
+                        QuestionEditorValidationError.INVALID_FORM, QuestionEditorValidationError.TOO_MANY_CHOICES,
+                        QuestionEditorValidationError.CHOICE_TOO_LONG, QuestionEditorValidationError.DUPLICATE_CHOICES),
+                    headerModifier = Modifier.bringIntoViewRequester(sections.getValue(R.string.editor_answer_choices))) {
                     Text(stringResource(R.string.maximum_choices, com.mukhtabir.android.util.formatNumber(s.maxChoices)))
                     s.choices.forEachIndexed { index, choice ->
                         key(choice.id) {
@@ -224,11 +256,13 @@ fun QuestionEditorRoute(
                     }
                     AppOutlinedButton(vm::addChoice, enabled = enabled && s.choices.size < s.maxChoices) { Text(stringResource(R.string.add_choice)) }
                 }
-                AppSection(stringResource(R.string.explanation), initiallyExpanded = true, revealRequest = s.validationAttempt, revealError = validationMessage != null && s.explanation.contentLength() > QuestionContentLimits.EXPLANATION) {
+                AppSection(stringResource(R.string.explanation), initiallyExpanded = true, revealRequest = s.validationAttempt + jumpCount, revealError = sectionJump == R.string.explanation || validationMessage != null && s.explanation.contentLength() > QuestionContentLimits.EXPLANATION,
+                    headerModifier = Modifier.bringIntoViewRequester(sections.getValue(R.string.explanation))) {
                     MarkdownField(s.explanation, { vm.field("explanation", it) }, enabled = enabled,
                         label = stringResource(R.string.explanation), error = fieldError(s.explanation.contentLength() > QuestionContentLimits.EXPLANATION), minLines = 2, modifier = Modifier.fillMaxWidth())
                 }
-                AppSection(stringResource(R.string.section_reference), revealRequest = s.validationAttempt, revealError = s.validationError in setOf(QuestionEditorValidationError.INVALID_SOURCE_PAGE, QuestionEditorValidationError.SOURCE_TOO_LONG)) {
+                AppSection(stringResource(R.string.section_reference), revealRequest = s.validationAttempt + jumpCount, revealError = sectionJump == R.string.section_reference || s.validationError in setOf(QuestionEditorValidationError.INVALID_SOURCE_PAGE, QuestionEditorValidationError.SOURCE_TOO_LONG),
+                    headerModifier = Modifier.bringIntoViewRequester(sections.getValue(R.string.section_reference))) {
                     AppTextField(s.source,{vm.field("source",it)},enabled=enabled,
                         label={Text(stringResource(R.string.question_source))},isError=fieldError(s.source.length > 200)!=null, supportingText=fieldError(s.source.length > 200)?.let { message -> { Text(message) } },modifier=Modifier.fillMaxWidth())
                     AppTextField(s.sourceDocument,{vm.field("sourceDocument",it)},enabled=enabled,
@@ -236,11 +270,13 @@ fun QuestionEditorRoute(
                     AppTextField(s.sourcePage,{vm.field("sourcePage",it)},enabled=enabled,
                         label={Text(stringResource(R.string.editor_source_page))},isError=fieldError(s.validationError == QuestionEditorValidationError.INVALID_SOURCE_PAGE)!=null, supportingText=fieldError(s.validationError == QuestionEditorValidationError.INVALID_SOURCE_PAGE)?.let { message -> { Text(message) } },modifier=Modifier.fillMaxWidth())
                 }
-                AppSection(stringResource(R.string.section_associations), revealRequest = s.validationAttempt, revealError = s.validationError == QuestionEditorValidationError.INVALID_ASSOCIATION) {
+                AppSection(stringResource(R.string.section_associations), revealRequest = s.validationAttempt + jumpCount, revealError = sectionJump == R.string.section_associations || s.validationError == QuestionEditorValidationError.INVALID_ASSOCIATION,
+                    headerModifier = Modifier.bringIntoViewRequester(sections.getValue(R.string.section_associations))) {
                     Text(stringResource(R.string.editor_image_after_save))
                     QuestionAssociationFields(s,vm,enabled)
                 }
-                AppSection(stringResource(R.string.editor_translations), revealRequest = s.validationAttempt, revealError = s.validationError in setOf(QuestionEditorValidationError.INVALID_LOCALE, QuestionEditorValidationError.TRANSLATION_REQUIRED, QuestionEditorValidationError.TRANSLATION_CHOICES) || (validationMessage != null && s.translations.values.any { it.question.contentLength() > QuestionContentLimits.QUESTION || it.explanation.contentLength() > QuestionContentLimits.EXPLANATION || it.choices.values.any { text -> text.contentLength() > QuestionContentLimits.CHOICE } })) {
+                AppSection(stringResource(R.string.editor_translations), revealRequest = s.validationAttempt + jumpCount, revealError = sectionJump == R.string.editor_translations || s.validationError in setOf(QuestionEditorValidationError.INVALID_LOCALE, QuestionEditorValidationError.TRANSLATION_REQUIRED, QuestionEditorValidationError.TRANSLATION_CHOICES) || (validationMessage != null && s.translations.values.any { it.question.contentLength() > QuestionContentLimits.QUESTION || it.explanation.contentLength() > QuestionContentLimits.EXPLANATION || it.choices.values.any { text -> text.contentLength() > QuestionContentLimits.CHOICE } }),
+                    headerModifier = Modifier.bringIntoViewRequester(sections.getValue(R.string.editor_translations))) {
                     Text(stringResource(R.string.editor_translation_hint))
                     AppTextField(localeInput,{localeInput=it},enabled=enabled,
                         label={Text(stringResource(R.string.editor_translation_locale))},isError=s.validationError==QuestionEditorValidationError.INVALID_LOCALE, supportingText=fieldError(s.validationError==QuestionEditorValidationError.INVALID_LOCALE)?.let { message -> { Text(message) } },modifier=Modifier.fillMaxWidth(),singleLine=true)
@@ -268,7 +304,8 @@ fun QuestionEditorRoute(
                         }
                     }
                 }
-                AppSection(stringResource(R.string.section_organization), revealRequest = s.validationAttempt, revealError = s.validationError==QuestionEditorValidationError.INVALID_FORM && s.difficulty !in listOf("easy", "medium", "hard")) {
+                AppSection(stringResource(R.string.section_organization), revealRequest = s.validationAttempt + jumpCount, revealError = sectionJump == R.string.section_organization || s.validationError==QuestionEditorValidationError.INVALID_FORM && s.difficulty !in listOf("easy", "medium", "hard"),
+                    headerModifier = Modifier.bringIntoViewRequester(sections.getValue(R.string.section_organization))) {
                     QuestionTagFields(s,vm,enabled)
                     Text(stringResource(R.string.difficulty))
                     AppActionRow() {

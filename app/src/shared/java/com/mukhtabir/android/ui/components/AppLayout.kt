@@ -108,6 +108,7 @@ fun AppPageHeading(title: String, subtitle: String? = null, action: @Composable 
 fun AppSection(title: String, modifier: Modifier = Modifier, initiallyExpanded: Boolean = false,
     subtitle: String? = null, revealError: Boolean = false, revealRequest: Int = 0, expandedOverride: Boolean? = null,
     onExpandedChange: ((Boolean) -> Unit)? = null, composeCollapsedContent: Boolean = true, enabled: Boolean = true,
+    headerModifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit) {
     var savedExpanded by rememberSaveable(title) { mutableStateOf(initiallyExpanded) }
     val expanded = expandedOverride ?: savedExpanded
@@ -116,7 +117,7 @@ fun AppSection(title: String, modifier: Modifier = Modifier, initiallyExpanded: 
     val state = stringResource(if (expanded) R.string.ui_expanded else R.string.ui_collapsed)
     val motionEnabled = rememberMotionEnabled()
     AppCard(modifier.fillMaxWidth().then(if (motionEnabled) Modifier.animateContentSize() else Modifier)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = AppLayoutTokens.touchTarget).clickable(enabled = enabled, role = Role.Button) { if (expanded) focusManager.clearFocus(); savedExpanded = !expanded; onExpandedChange?.invoke(!expanded) }
+        Row(headerModifier.fillMaxWidth().heightIn(min = AppLayoutTokens.touchTarget).clickable(enabled = enabled, role = Role.Button) { if (expanded) focusManager.clearFocus(); savedExpanded = !expanded; onExpandedChange?.invoke(!expanded) }
             .semantics { stateDescription = state }.padding(AppLayoutTokens.cardInsets),
             horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap), verticalAlignment = Alignment.CenterVertically) {
             AppSectionHeading(title,subtitle=subtitle,modifier=Modifier.weight(1f),action={

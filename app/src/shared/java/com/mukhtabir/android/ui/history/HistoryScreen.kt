@@ -44,7 +44,7 @@ import com.mukhtabir.android.ui.components.PullToRefresh
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.ResultReviewFilters
 import com.mukhtabir.android.ui.components.ReviewFilter
-import com.mukhtabir.android.ui.components.SessionResultReview
+import com.mukhtabir.android.ui.components.FrozenQuestionReview
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.theme.AppTheme
 import com.mukhtabir.android.util.formatLocalDateTime
@@ -116,17 +116,16 @@ fun HistoryRoute(
                     val detailState = stringResource(if (expanded) R.string.history_expanded else R.string.history_collapsed)
                     val detailAction = stringResource(if (expanded) R.string.history_collapse else R.string.history_expand, com.mukhtabir.android.util.formatNumber(item.id))
                     AppCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .semantics { stateDescription = detailState }
-                            .clickable(role = androidx.compose.ui.semantics.Role.Button, enabled = !state.isLoading, onClickLabel = detailAction) {
-                                viewModel.toggleDetails(item.id)
-                            },
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
                             modifier = Modifier.padding(AppLayoutTokens.denseCardInsets),
                             verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap),
                         ) {
+                            Column(Modifier.fillMaxWidth().semantics { stateDescription = detailState }
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button, enabled = !state.isLoading, onClickLabel = detailAction) {
+                                    viewModel.toggleDetails(item.id)
+                                }, verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.tightGap)) {
                             if (showAllUsers) {
                                 val userName = item.fullName?.takeIf(String::isNotBlank)
                                     ?: item.username?.takeIf(String::isNotBlank)
@@ -157,7 +156,8 @@ fun HistoryRoute(
                                 Text(stringResource(R.string.report_weighted_score) + ": " + com.mukhtabir.android.util.formatDecimal(score) + "%")
                             }
                             AppMetadataRow(listOf(formatLocalDateTime(item.completedAt)))
-                            if (state.expandedId == item.id) {
+                            }
+                            if (expanded) {
                                 AppMetadataRow(listOfNotNull(
                                     item.tag?.let { stringResource(R.string.history_tag,it) },
                                     stringResource(R.string.history_answered, com.mukhtabir.android.util.formatNumber(item.answeredCount), com.mukhtabir.android.util.formatNumber(item.totalQuestions)),
@@ -178,7 +178,9 @@ fun HistoryRoute(
                                     }
                                     val visible = rows.withIndex().filter { (_, result) -> reviewFilter.includes(result.userAnswer != null, result.isCorrect) }
                                     ResultReviewFilters(reviewFilter, { reviewFilter = it }, visible.size, rows.size)
-                                    visible.forEach { (index, result) -> SessionResultReview(index + 1, result, imageRepository) }
+                                    androidx.compose.runtime.key(item.id) {
+                                        FrozenQuestionReview(visible, imageRepository)
+                                    }
                                 }
                             } else {
                                 Text(

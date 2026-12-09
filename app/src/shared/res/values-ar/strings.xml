@@ -1855,4 +1855,24 @@
     <string name="ui_result_summary">%1$s إجابات صحيحة · %2$s تمت إجابتها · %3$s دون إجابة</string>
     <string name="quiz_review_correct_title">السؤال %1$s · صحيح</string>
     <string name="quiz_review_wrong_title">السؤال %1$s · غير صحيح</string>
+    <string name="nav_practice">تدرّب</string>
+    <string name="master_attempt_actions">إجراءات الامتحان</string>
+    <string name="master_answer_pending">الإجابة بانتظار الإرسال.</string>
+    <string name="home_review_assigned_exam">راجع تقدّم الامتحان المحفوظ</string>
+    <string name="home_review_saved_study">راجع إجابات الدراسة بانتظار المزامنة</string>
+    <string name="home_review_offline_uploads">راجع التدريبات بانتظار الرفع</string>
+    <string name="offline_manage_downloads">إدارة التنزيلات</string>
+    <string name="offline_review_upload">مراجعة ورفع</string>
+    <string name="library_select_questions">حدّد الأسئلة</string>
+    <string name="review_missed_questions">راجع الأخطاء</string>
+    <string name="planner_last_seven_days">آخر سبعة أيام</string>
+    <string name="planner_create_plan">أنشئ خطة دراسة</string>
+    <string name="planner_edit_plan">عدّل خطة الدراسة</string>
+    <string name="analytics_practice_category">تدرّب على %1$s</string>
+    <string name="moderation_batch_details">تعديلات المجموعة المحددة</string>
+    <string name="editor_sections">الأقسام</string>
+    <string name="editor_answer_choices">خيارات الإجابة</string>
+    <string name="library_practice_page">تدرّب على هذه الصفحة (%1$s)</string>
+    <string name="quiz_waiting_for_category">بانتظار معلومات الفئة لإعداد تدريب موجّه.</string>
+    <string name="offline_saved_packs">حزم التدريب المحفوظة</string>
 </resources>

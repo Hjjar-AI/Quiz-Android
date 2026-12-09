@@ -30,7 +30,7 @@ fun OfflinePack.newMaterial(): OfflineMaterial {
 @Serializable
 data class OfflinePackSummary(val id: String, val title: String, val questionCount: Int,
     val answeredCount: Int, val finished: Boolean, val synced: Boolean,
-    val sources: List<String> = emptyList(), val lastStudiedAt: String? = null)
+    val sources: List<String> = emptyList(), val lastStudiedAt: String? = null, val started: Boolean = false)
 
 fun OfflineMaterial.summaryOnly(): OfflineMaterial {
     if (summary != null) return this
@@ -41,7 +41,7 @@ fun OfflineMaterial.summaryOnly(): OfflineMaterial {
             ?: pack.questions.mapNotNull { it.categoryName?.takeIf(String::isNotBlank) }.distinct().joinToString(" · ").take(160),
         pack.questions.size, answers.size, frozenTime != null, result != null,
         sources = (sourceLabels + pack.questions.flatMap { listOfNotNull(it.sourceDocument?.takeIf(String::isNotBlank), it.source?.takeIf(String::isNotBlank), it.categoryName?.takeIf(String::isNotBlank)) }).distinct().take(5),
-        lastStudiedAt = lastStudiedAt))
+        lastStudiedAt = lastStudiedAt, started = completionId != null))
 }
 
 @Serializable

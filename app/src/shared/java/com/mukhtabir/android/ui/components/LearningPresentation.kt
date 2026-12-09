@@ -33,7 +33,7 @@ import com.mukhtabir.android.util.formatSessionDuration
 /** Presentation only: callers retain navigation, deadline, ownership and write guards. */
 @Composable
 fun LearningSessionHeader(index: Int, total: Int, answered: Int, seconds: Int? = null,
-    overtime: Boolean = false, critical: Boolean = false, tools: @Composable () -> Unit = {}) {
+    overtime: Boolean = false, critical: Boolean = false, compact: Boolean = false, tools: @Composable () -> Unit = {}) {
     Surface(color = if (critical) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
         shape = MaterialTheme.shapes.medium) {
         BoxWithConstraints {
@@ -58,10 +58,12 @@ fun LearningSessionHeader(index: Int, total: Int, answered: Int, seconds: Int? =
                     StableLearningClock(seconds)
                 }
                 if (critical) AppStatus(stringResource(R.string.session_time_critical))
-                Text(stringResource(R.string.session_answered_progress, formatNumber(answered.coerceIn(0,total.coerceAtLeast(0))), formatNumber(total)),
-                    style = MaterialTheme.typography.labelSmall)
-                AppProgressBar(progress = if (total > 0) (answered.toFloat() / total).coerceIn(0f, 1f) else 0f,
-                    modifier = Modifier.fillMaxWidth())
+                if (!compact) {
+                    Text(stringResource(R.string.session_answered_progress, formatNumber(answered.coerceIn(0, total.coerceAtLeast(0))), formatNumber(total)),
+                        style = MaterialTheme.typography.labelSmall)
+                    AppProgressBar(progress = if (total > 0) (answered.toFloat() / total).coerceIn(0f, 1f) else 0f,
+                        modifier = Modifier.fillMaxWidth())
+                }
             }
         }
     }

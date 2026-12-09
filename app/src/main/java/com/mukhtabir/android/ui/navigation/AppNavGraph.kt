@@ -113,7 +113,10 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
             onOpenMistakes = { navController.navigateTopLevel(AppRoutes.MORE_MISTAKES) },
             onOpenFragile = { navController.navigateTopLevel(AppRoutes.MORE_FRAGILE) },
             draftStore = container.sessionDraftStore,
-            onOpenAssignedExam = { navController.navigateTopLevel("more/master_exams") },
+            onOpenAssignedExam = { id ->
+                if (id == null) navController.navigateTopLevel("more/master_exams")
+                else navController.navigateContent("more/master_exams/open/$id")
+            },
             onOpenOfflineStudy = { navController.navigateTopLevel("more/offline") },
         )
     }
@@ -385,6 +388,10 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
             canViewAll = user.has("analytics.view_all"),
             canViewActiveUsers = user.has("admin.active_users"),
             onBack = { navController.popBackStack() },
+            onPracticeCategory = if (user.has("tests.start")) ({ categoryId ->
+                container.quizPresetHolder.configure(TestMode.STUDY, categoryId)
+                navController.navigateTopLevel(AppRoutes.QUIZZES)
+            }) else null,
         )
     }
     composable(AppRoutes.MORE_MISTAKES) {

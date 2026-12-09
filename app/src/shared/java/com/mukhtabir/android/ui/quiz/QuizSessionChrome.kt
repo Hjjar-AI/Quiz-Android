@@ -1,7 +1,6 @@
 package com.mukhtabir.android.ui.quiz
 
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -78,7 +77,7 @@ internal fun SessionHeader(ui: SessionPresentation, clock: kotlinx.coroutines.fl
     val time by clock.collectAsLifecycleState()
     LearningSessionHeader(ui.index, ui.total, ui.answered.size,
         time.seconds, time.overtime,
-        ui.examDurationSeconds?.let { time.seconds.toLong() * 10 <= it } == true, tools)
+        ui.examDurationSeconds?.let { time.seconds.toLong() * 10 <= it } == true, tools = tools)
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Refresh
@@ -44,8 +43,6 @@ import com.mukhtabir.android.data.remote.UserDto
 import com.mukhtabir.android.ui.components.AppActionRow
 import com.mukhtabir.android.ui.components.AppActivityHeatmap
 import com.mukhtabir.android.ui.components.AppButton
-import com.mukhtabir.android.ui.components.AppCard
-import com.mukhtabir.android.ui.components.AppCardBody
 import com.mukhtabir.android.ui.components.AppHero
 import com.mukhtabir.android.ui.components.AppHeroRow
 import com.mukhtabir.android.ui.components.AppIconButton
@@ -68,6 +65,7 @@ import com.mukhtabir.android.ui.components.activityCalendarCells
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.components.directionalIcon
 import com.mukhtabir.android.ui.theme.AppTheme
+import com.mukhtabir.android.ui.quiz.quizModeLabel
 import com.mukhtabir.android.util.formatNumber
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -104,7 +102,7 @@ fun HomeRoute(
     onOpenMistakes: () -> Unit,
     onOpenFragile: () -> Unit,
     draftStore: LearnerStorage,
-    onOpenAssignedExam: () -> Unit,
+    onOpenAssignedExam: (Long?) -> Unit,
     onOpenOfflineStudy: () -> Unit,
 ) {
     val viewModel: DashboardViewModel = viewModel(
@@ -116,7 +114,9 @@ fun HomeRoute(
     var finishRecovery by remember(user.id) { mutableStateOf(draftStore.readFinish(user.id)) }
     val scope = rememberCoroutineScope()
     var answerRecovery by remember(user.id) { mutableStateOf(draftStore.read(user.id)) }
-    var hasLocalSession by remember(user.id, draftStore) { mutableStateOf(false) }
+    var localSession by remember(user.id, draftStore) {
+        mutableStateOf<com.mukhtabir.android.data.remote.ExamSessionDto?>(null)
+    }
     var collectionsCount by remember(user.id, draftStore) { mutableStateOf(0) }
     var pendingStudy by remember(user.id, draftStore) { mutableStateOf(false) }
     var pendingPacks by remember(user.id, draftStore) { mutableStateOf(0) }
@@ -132,7 +132,7 @@ fun HomeRoute(
             }
             ensureActive()
             session.onSuccess { saved ->
-                hasLocalSession = saved != null && saved.session.isActive
+                localSession = saved?.session?.takeIf { it.isActive }
                 pendingStudy = saved != null && saved.locallyFinished && saved.session.mode == TestMode.STUDY.path
             }
             packs.onSuccess { rows ->
@@ -161,7 +161,30 @@ fun HomeRoute(
 
     val needsReview = answerRecovery.isFailure || answerRecovery.getOrNull() != null ||
         finishRecovery.isFailure || finishRecovery.getOrNull() != null
-    val continuing = needsReview || pendingStudy || hasLocalSession || pendingPacks > 0 || completionReadError != null
+    val lastExam = masterRecovery.getOrNull()
+    val examNeedsReview = masterRecovery.isFailure || lastExam?.draft != null || lastExam?.finishPending == true
+    val ordinaryAction = when {
+        !canStartTests -> null
+        needsReview -> HomePrimaryAction(R.string.flow_resolve, onOpenQuizzes)
+        pendingStudy -> HomePrimaryAction(R.string.home_review_saved_study, onOpenQuizzes)
+        localSession != null -> HomePrimaryAction(R.string.flow_resume, onOpenQuizzes)
+        else -> null
+    }
+    val offlineAction = HomePrimaryAction(R.string.home_review_offline_uploads, onOpenOfflineStudy)
+    val assignedAction = HomePrimaryAction(R.string.home_review_assigned_exam) { onOpenAssignedExam(lastExam?.examId) }
+    val primary = when {
+        examNeedsReview -> assignedAction
+        ordinaryAction != null -> ordinaryAction
+        completionReadError != null -> HomePrimaryAction(R.string.retry, refreshCompletions)
+        pendingPacks > 0 -> offlineAction
+        !canStartTests -> HomePrimaryAction(R.string.question_library, onOpenLibrary)
+        else -> HomePrimaryAction(R.string.study_now_start) {
+            scope.launch {
+                val ids = viewModel.fetchStudyNow(minOf(20, maxQuizQuestions), canStartTests)
+                if (!ids.isNullOrEmpty()) onStartStudyNow(ids)
+            }
+        }
+    }
     val todayFresh = DashboardSection.TODAY in state.loaded && DashboardSection.TODAY !in state.loading &&
         DashboardSection.TODAY !in state.errors && DashboardSection.TODAY !in state.stale
     val plan = state.planner?.takeIf { todayFresh }
@@ -194,85 +217,94 @@ fun HomeRoute(
                 AppHero {
                     val introduction: @Composable () -> Unit = {
                         Column(verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-                            Text(stringResource(R.string.home_next_action), style = MaterialTheme.typography.labelMedium)
-                            Text(stringResource(if (continuing || !canStartTests) R.string.flow_continue else R.string.study_now_title),
-                                style = MaterialTheme.typography.headlineSmall,
+                            val title = when {
+                                examNeedsReview -> R.string.master_exams_title
+                                ordinaryAction != null -> R.string.nav_practice
+                                completionReadError != null || pendingPacks > 0 -> R.string.offline_title
+                                !canStartTests -> R.string.question_library
+                                else -> R.string.study_now_title
+                            }
+                            Text(stringResource(title), style = MaterialTheme.typography.headlineSmall,
                                 modifier = Modifier.semantics { heading() })
-                            Text(stringResource(if (continuing || !canStartTests) R.string.flow_continue_hint else R.string.study_now_description))
-
+                            when {
+                                examNeedsReview -> Text(stringResource(if (masterRecovery.isFailure)
+                                    R.string.master_recovery_storage else R.string.master_reopen_hint))
+                                needsReview && ordinaryAction != null -> Text(stringResource(if (finishRecovery.isFailure || answerRecovery.isFailure)
+                                    R.string.quiz_finish_storage_error else R.string.quiz_finish_home_hint))
+                                ordinaryAction != null -> localSession?.let { session ->
+                                    val mode = TestMode.values().firstOrNull { it.path == session.mode }
+                                    if (mode != null) Text(quizModeLabel(mode), style = MaterialTheme.typography.titleSmall)
+                                    if (session.currentIndex in session.questionIds.indices) {
+                                        Text(stringResource(R.string.session_position, formatNumber(session.currentIndex + 1),
+                                            formatNumber(session.questionIds.size)))
+                                    }
+                                }
+                                pendingPacks > 0 -> Text(stringResource(R.string.flow_ready_count, formatNumber(pendingPacks)))
+                                ordinaryAction == null && completionReadError == null && canStartTests ->
+                                    Text(stringResource(R.string.study_now_description))
+                            }
+                            plan?.takeIf { it.targetQuestionsPerDay > 0 }?.let {
+                                val done = (it.dailyProgress[it.today] ?: 0).coerceAtLeast(0)
+                                Text(stringResource(R.string.flow_daily_counts, formatNumber(done),
+                                    formatNumber(it.targetQuestionsPerDay),
+                                    formatNumber((it.targetQuestionsPerDay - done).coerceAtLeast(0))))
+                            }
                         }
                     }
                     if (plan != null && plan.targetQuestionsPerDay > 0) {
                         val done = (plan.dailyProgress[plan.today] ?: 0).coerceAtLeast(0)
                         AppHeroRow(decoration = {
-                            AppProgressRing(
-                                done.toFloat() / plan.targetQuestionsPerDay,
+                            AppProgressRing(done.toFloat() / plan.targetQuestionsPerDay,
                                 formatNumber(done), stringResource(R.string.flow_daily))
                         }, content = introduction)
                     } else introduction()
-                    val primary = when {
-                        !canStartTests -> HomePrimaryAction(R.string.question_library, onOpenLibrary)
-                        completionReadError != null -> HomePrimaryAction(R.string.retry, refreshCompletions)
-                        needsReview -> HomePrimaryAction(R.string.flow_resolve, onOpenQuizzes)
-                        pendingStudy -> HomePrimaryAction(R.string.flow_review_sync, onOpenQuizzes)
-                        hasLocalSession -> HomePrimaryAction(R.string.flow_resume, onOpenQuizzes)
-                        pendingPacks > 0 -> HomePrimaryAction(R.string.flow_review_sync, onOpenOfflineStudy)
-                        else -> HomePrimaryAction(R.string.study_now_start) {
-                            scope.launch {
-                                val ids = viewModel.fetchStudyNow(minOf(20, maxQuizQuestions), canStartTests)
-                                if (!ids.isNullOrEmpty()) onStartStudyNow(ids)
-                            }
+
+                    val readError = completionReadError
+                    if (readError != null && !examNeedsReview && ordinaryAction == null) {
+                        AppRecoveryPanel(message = stringResource(R.string.home_pending_completion_read_error),
+                            throwable = readError, onRetry = refreshCompletions)
+                    } else {
+                        AppButton(primary.onClick, Modifier.fillMaxWidth(), enabled = !state.studyLoading) {
+                            Text(stringResource(primary.label))
                         }
-                    }
-                    AppButton(primary.onClick, Modifier.fillMaxWidth(), enabled = !state.studyLoading) {
-                        Text(stringResource(primary.label))
                     }
                     if (state.studyLoading) AppLoadingIndicator()
                     state.studyError?.let { ErrorState(throwable = it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                     if (state.studyEmpty) Text(stringResource(R.string.study_now_empty), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                    if (needsReview) Text(stringResource(if (finishRecovery.isFailure || answerRecovery.isFailure)
-                        R.string.quiz_finish_storage_error else R.string.quiz_finish_home_hint))
-                    completionReadError?.let { AppRecoveryPanel(
-                        message = stringResource(R.string.home_pending_completion_read_error), throwable = it, onRetry = refreshCompletions) }
-
                 }
             }
-            item(key = "learning-details") {
-                AppCard(Modifier.fillMaxWidth()) {
-                    AppCardBody {
-                            if (plan != null) {
-                                val done = plan.dailyProgress[plan.today] ?: 0
-                                Text(stringResource(R.string.flow_daily_counts, formatNumber(done.coerceAtLeast(0)),
-                                    formatNumber(plan.targetQuestionsPerDay.coerceAtLeast(0)),
-                                    formatNumber((plan.targetQuestionsPerDay - done).coerceAtLeast(0))))
-                                if (plan.targetQuestionsPerDay > 0 && done >= plan.targetQuestionsPerDay)
-                                    Text(stringResource(R.string.flow_daily_optional))
-                            }
-                            state.currentStreak?.takeIf { todayFresh }?.let {
-                                Text(stringResource(R.string.home_streak, formatNumber(it)))
-                            }
-                    if (collectionsCount > 0) Text(stringResource(R.string.flow_downloaded_count, formatNumber(collectionsCount)))
-                    if (pendingPacks > 0) Text(stringResource(R.string.flow_ready_count, formatNumber(pendingPacks)))
+            item(key = "learning-details", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.content)) {
                     AppActionRow {
-                        if (canStartTests && !needsReview && !pendingStudy && !hasLocalSession)
+                        if (ordinaryAction != null && primary != ordinaryAction) {
+                            AppTextButton(ordinaryAction.onClick) { Text(stringResource(ordinaryAction.label)) }
+                        } else if (canStartTests && ordinaryAction == null) {
                             AppTextButton(onOpenQuizzes) { Text(stringResource(R.string.flow_check_sessions)) }
-                        if (collectionsCount > 0 || completionReadError != null)
+                        }
+                        if (pendingPacks > 0 && primary != offlineAction) {
+                            AppTextButton(offlineAction.onClick) { Text(stringResource(offlineAction.label)) }
+                        } else if (collectionsCount > 0 && primary != offlineAction) {
                             AppTextButton(onOpenOfflineStudy) { Text(stringResource(R.string.offline_open_cached)) }
-                        if (masterRecovery.getOrNull() != null || masterRecovery.isFailure)
-                            AppTextButton(onOpenAssignedExam) { Text(stringResource(R.string.master_reopen_home)) }
+                        }
+                        if (lastExam != null && !examNeedsReview) {
+                            AppTextButton({ onOpenAssignedExam(lastExam.examId) }) { Text(stringResource(R.string.master_reopen_home)) }
+                        }
                         AppTextButton(onOpenPlanner) { Text(stringResource(R.string.nav_planner)) }
                     }
-                    if (masterRecovery.getOrNull() != null || masterRecovery.isFailure) Text(stringResource(
-                        if (masterRecovery.isFailure) R.string.master_recovery_storage else R.string.master_reopen_hint))
-                    if (canStartTests) {
-                        if (todayFresh) Text(stringResource(R.string.smart_review_counts, com.mukhtabir.android.util.formatNumber(state.srsDueCount), com.mukhtabir.android.util.formatNumber(state.todayAttempts.wrongOpen), com.mukhtabir.android.util.formatNumber(state.todayAttempts.fragileCorrect)), style = MaterialTheme.typography.bodySmall)
-                        else {
-                            Text(stringResource(if (DashboardSection.TODAY in state.loading) R.string.loading else R.string.ui_summary_unavailable))
-                            state.errors[DashboardSection.TODAY]?.let { ErrorState(throwable = it) }
-                            AppTextButton({ viewModel.load(DashboardSection.TODAY, force = true) },
-                                enabled = DashboardSection.TODAY !in state.loading) { Text(stringResource(R.string.refresh)) }
-                        }
+                    if (completionReadError != null && (examNeedsReview || ordinaryAction != null)) {
+                        AppRecoveryPanel(message = stringResource(R.string.home_pending_completion_read_error),
+                            throwable = completionReadError, onRetry = refreshCompletions)
                     }
+                    state.currentStreak?.takeIf { todayFresh }?.let {
+                        Text(stringResource(R.string.home_streak, formatNumber(it)))
+                    }
+                    if (canStartTests && todayFresh) {
+                        Text(stringResource(R.string.smart_review_counts, formatNumber(state.srsDueCount),
+                            formatNumber(state.todayAttempts.wrongOpen), formatNumber(state.todayAttempts.fragileCorrect)),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    state.errors[DashboardSection.TODAY]?.let {
+                        ErrorState(throwable = it, onRetry = { viewModel.load(DashboardSection.TODAY, force = true) })
                     }
                 }
             }

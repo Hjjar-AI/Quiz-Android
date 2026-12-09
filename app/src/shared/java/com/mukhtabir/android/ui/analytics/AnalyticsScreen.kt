@@ -19,6 +19,7 @@ import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.data.remote.LearnerAnalytics
 import com.mukhtabir.android.ui.components.AppActionRow
 import com.mukhtabir.android.ui.components.AppButton
+import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.AppFilterChip
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
@@ -46,6 +47,7 @@ fun AnalyticsRoute(
     canViewActiveUsers: Boolean,
     userId: Long,
     @Suppress("UNUSED_PARAMETER") onBack: () -> Unit,
+    onPracticeCategory: ((Long) -> Unit)? = null,
 ) {
     val viewModel: AnalyticsViewModel = viewModel(key = "analytics-$userId-$canViewAll-$canViewActiveUsers", factory = AnalyticsViewModel.Factory(service, canViewAll, canViewActiveUsers, userId))
     val state by viewModel.state.collectAsLifecycleState()
@@ -106,13 +108,26 @@ fun AnalyticsRoute(
                 }
             }
 
-            if (summary.weakCategories.isNotEmpty()) {
+            val weakCategories = summary.weakCategories.map { row ->
+                WeakCategory(row["category_id"]?.toString()?.toLongOrNull(),
+                    row["category_name"]?.toString()?.trim('"') ?: "—",
+                    row["accuracy"]?.toString()?.toDoubleOrNull() ?: 0.0)
+            }.ifEmpty {
+                state.mastery?.categories.orEmpty().filter { it.attempts >= 3 }
+                    .sortedWith(compareBy({ it.accuracy }, { -it.attempts })).take(3)
+                    .map { WeakCategory(it.categoryId, it.categoryName, it.accuracy) }
+            }
+            if (weakCategories.isNotEmpty()) {
                 item {
                     AnalyticsCard(stringResource(R.string.weak_categories_title)) {
-                        summary.weakCategories.forEach { row ->
-                            val name = row["category_name"]?.toString()?.trim('"') ?: "—"
-                            val accuracy = row["accuracy"]?.toString()?.toDoubleOrNull() ?: 0.0
-                            AppMetricRow(name, bidi("${formatDecimal(accuracy)}%"))
+                        weakCategories.forEach { category ->
+                            AppMetricRow(category.name, bidi("${formatDecimal(category.accuracy)}%"))
+                            val id = category.id
+                            if (id != null && id > 0 && onPracticeCategory != null) {
+                                AppTextButton({ onPracticeCategory(id) }, enabled = !state.isLoading) {
+                                    Text(stringResource(R.string.analytics_practice_category, category.name))
+                                }
+                            }
                         }
                     }
                 }
@@ -229,6 +244,8 @@ fun AnalyticsRoute(
         }
     }
 }
+
+private data class WeakCategory(val id: Long?, val name: String, val accuracy: Double)
 
 @Composable
 private fun AnalyticsCard(title: String, content: @Composable ColumnScope.() -> Unit) {

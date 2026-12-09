@@ -39,7 +39,8 @@ internal fun QuizUiState.toSetupReadiness(canUseBlueprint: Boolean): SetupReadin
 }
 
 @Composable
-internal fun QuizSetupActions(state: QuizUiState, canUseBlueprint: Boolean, viewModel: QuizViewModel) {
+internal fun QuizSetupActions(state: QuizUiState, canUseBlueprint: Boolean, viewModel: QuizViewModel,
+    startEnabled: Boolean = true) {
     val ready = state.toSetupReadiness(canUseBlueprint)
     val hint = when {
         state.recoveryRequired || state.pendingDraft != null || state.draftStorageFailed || state.finishPending || state.finishStorageFailed -> stringResource(R.string.session_recovery_required)
@@ -56,7 +57,7 @@ internal fun QuizSetupActions(state: QuizUiState, canUseBlueprint: Boolean, view
         else -> null
     }
     val bank = state.source in setOf(QuizSource.BOOK, QuizSource.TAG, QuizSource.CATEGORY)
-    val pool = if (bank) state.selectedBook ?: stringResource(R.string.quiz_no_book_restriction) else stringResource(when (state.source) {
+    val pool = if (bank) state.selectedBook ?: stringResource(R.string.quiz_pool_all) else stringResource(when (state.source) {
         QuizSource.BOOKMARKS -> R.string.bookmarks
         QuizSource.SRS -> R.string.source_srs
         QuizSource.BLUEPRINT -> R.string.source_blueprint
@@ -66,8 +67,13 @@ internal fun QuizSetupActions(state: QuizUiState, canUseBlueprint: Boolean, view
         Text(stringResource(R.string.ui_setup_summary, quizModeLabel(state.mode),
             state.requestedCount.toIntOrNull()?.let(::formatNumber) ?: state.requestedCount, pool),
             style = MaterialTheme.typography.bodySmall)
+        val selectedTags = (state.selectedTags + state.additionalTags.split(',').map(String::trim).filter(String::isNotBlank)).size
+        if (bank && (state.selectedCategoryIds.isNotEmpty() || selectedTags > 0)) {
+            Text(stringResource(R.string.quiz_filters_selected, formatNumber(state.selectedCategoryIds.size),
+                formatNumber(selectedTags)), style = MaterialTheme.typography.bodySmall)
+        }
         hint?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        AppButton(viewModel::start, Modifier.fillMaxWidth(), enabled = ready.canStart) {
+        AppButton(viewModel::start, Modifier.fillMaxWidth(), enabled = ready.canStart && startEnabled) {
             Text(stringResource(when (state.mode) {
                 TestMode.EXAM -> R.string.start_exam
                 TestMode.STUDY -> R.string.start_study

@@ -5,19 +5,20 @@ package com.mukhtabir.android.ui.masterexams
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,7 +49,10 @@ import com.mukhtabir.android.ui.components.AppConfirmationDialog
 import com.mukhtabir.android.ui.components.AppDangerOutlinedButton
 import com.mukhtabir.android.ui.components.AppFilterChip
 import com.mukhtabir.android.ui.components.AppLayoutTokens
+import com.mukhtabir.android.ui.components.AppIconButton
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
+import com.mukhtabir.android.ui.components.AppMenu
+import com.mukhtabir.android.ui.components.AppMenuItem
 import com.mukhtabir.android.ui.components.AppOutlinedButton
 import com.mukhtabir.android.ui.components.AppPageHeading
 import com.mukhtabir.android.ui.components.AppSectionHeading
@@ -127,42 +131,67 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
                     })
             }
         }, confirmButton = { AppTextButton({ showMap = false }) { Text(stringResource(R.string.done)) } })
-    val sessionHeader: @Composable () -> Unit = {
-        val grace = s.remainingSeconds == 0L && (s.graceRemainingSeconds ?: 0) > 0
-        val seconds = (if (grace) s.graceRemainingSeconds else s.remainingSeconds) ?: 0L
-        LearningSessionHeader(currentIndex, ids.size, answeredIndices.size,
-            seconds = seconds.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), overtime = grace)
-    }
-    val sessionNavigation: @Composable () -> Unit = {
-        LearningSessionNavigation(
-            onPrevious = { vm.move(-1) }, onNext = { vm.move(1) },
-            previousEnabled = canNavigate && currentIndex > 0,
-            nextEnabled = canNavigate && currentIndex >= 0 && currentIndex < ids.lastIndex,
-            nextLabel = stringResource(R.string.next), onQuestions = { showMap = true })
-    }
-    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-    val pinned = maxHeight >= AppLayoutTokens.sessionPinnedMinHeight * fontScale
+    val pageId = s.page?.question?.id
+    val draft = s.draft
+    val currentDraft = active && !s.draftConflict && draft != null &&
+        draft.questionId == pageId && s.draftSessionId == status?.sessionId
+    val canSaveAnswer = active && draft != null && !s.busy && !s.storageFailed &&
+        !s.finishPending && !s.needsSync && !s.draftConflict && s.draftSessionId == status?.sessionId &&
+        (s.graceRemainingSeconds ?: 0) > 0 && draft.questionId in ids
+    val canFinish = active && !s.busy && !s.storageFailed && !s.needsSync &&
+        (!s.finishPending || s.finishSessionId == status?.sessionId) &&
+        (s.draft == null || s.graceRemainingSeconds == 0L)
+    val canReport = pageId != null && !s.busy && !s.storageFailed && !s.needsSync &&
+        !s.finishPending && pageId !in s.reported
+    var showTools by remember(status?.sessionId, active) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets),
         verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-    if (active && pinned) sessionHeader()
-    Box(Modifier.weight(1f)) {
-    LazyColumn(Modifier.fillMaxSize(),state=listState,verticalArrangement=Arrangement.spacedBy(AppTheme.spacing.section)) {
-        if (active && !pinned) item { sessionHeader() }
-        item {
-            AppActionRow() {
-                AppOutlinedButton(leave,enabled=!s.busy) { Text(stringResource(R.string.back)) }
-                AppOutlinedButton(vm::refresh,enabled=!s.busy) { Text(stringResource(R.string.refresh)) }
-                if (s.examId == null && onManage != null) AppOutlinedButton(onManage, enabled = !s.busy) { Text(stringResource(R.string.exam_author_manage)) }
+        if (active) {
+            val grace = s.remainingSeconds == 0L && (s.graceRemainingSeconds ?: 0) > 0
+            val seconds = if (grace) s.graceRemainingSeconds else s.remainingSeconds
+            LearningSessionHeader(currentIndex, ids.size, answeredIndices.size,
+                seconds = seconds?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt(),
+                overtime = grace, compact = true) {
+                Box {
+                    AppIconButton({ showTools = true }) {
+                        Icon(Icons.Filled.MoreVert, stringResource(R.string.master_attempt_actions))
+                    }
+                    AppMenu(showTools, { showTools = false }) {
+                        AppMenuItem(stringResource(R.string.finish), { showTools = false; confirmation = "finish" },
+                            enabled = canFinish)
+                        AppMenuItem(stringResource(R.string.refresh), { showTools = false; vm.refresh() },
+                            enabled = !s.busy)
+                        AppMenuItem(stringResource(R.string.master_report), { showTools = false; confirmation = "report" },
+                            enabled = canReport)
+                        s.exam?.id?.let { id -> onShare?.let { share ->
+                            AppMenuItem(stringResource(R.string.link_share_exam), { showTools = false; share(id) }, enabled = !s.busy)
+                        } }
+                        if (currentDraft) AppMenuItem(stringResource(R.string.master_discard_draft),
+                            { showTools = false; confirmation = "discard" }, enabled = !s.busy)
+                    }
+                }
             }
         }
-        item { AppPageHeading(s.result?.examName?.takeIf { it.isNotBlank() } ?: s.exam?.name ?: stringResource(R.string.master_exams_title)) }
-        s.exam?.id?.let {id -> onShare?.let {share -> item {
-            AppOutlinedButton({share(id)},enabled=!s.busy) {Text(stringResource(R.string.link_share_exam))}
-        } } }
+        Box(Modifier.weight(1f)) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
+        if (!active) {
+            item {
+                AppPageHeading(s.result?.examName?.takeIf { it.isNotBlank() } ?: s.exam?.name
+                    ?: stringResource(R.string.master_exams_title), action = {
+                    AppTextButton(vm::refresh, enabled = !s.busy) { Text(stringResource(R.string.refresh)) }
+                })
+                if (s.examId == null && onManage != null) {
+                    AppOutlinedButton(onManage, enabled = !s.busy) { Text(stringResource(R.string.exam_author_manage)) }
+                }
+            }
+            s.exam?.id?.let { id -> onShare?.let { share -> item {
+                AppOutlinedButton({ share(id) }, enabled = !s.busy) { Text(stringResource(R.string.link_share_exam)) }
+            } } }
+        }
         if(s.busy && s.page == null) item { AppLoadingIndicator() }
         s.error?.let { item { ErrorState(throwable=it,onRetry=if(s.busy) null else vm::refresh) } }
-        s.message?.let { item { Text(stringResource(it)) } }
+        s.message?.takeUnless { it == R.string.saved && active && s.page?.savedAnswer != null && draft == null && !s.needsSync }
+            ?.let { item { Text(stringResource(it)) } }
         if (!requestHandled && s.examId != null && s.examId != initialExamId) item {
             Text(stringResource(R.string.notice_existing_exam))
         }
@@ -222,7 +251,7 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
                     }
                 }
             }
-                if(s.draft!=null) item {
+                if (s.draft != null && !currentDraft) item {
                     if(s.draftConflict) {
                         AppStatus(stringResource(R.string.master_draft_conflict), kind = AppStatusKind.WARNING)
                         Text(stringResource(R.string.master_server_answer,vm.serverDraftAnswer()?.toString() ?: stringResource(R.string.none)))
@@ -236,7 +265,7 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
                         QuestionTextCard(pending.question)
                         pending.choices.getOrNull(s.draft!!.answer-1)?.let { MarkdownText(it) }
                     }
-                    AppButton(vm::saveAnswer,enabled=!s.busy && !s.storageFailed && !s.finishPending && !s.needsSync && !s.draftConflict && (s.graceRemainingSeconds ?: 0)>0) { Text(stringResource(R.string.master_save_answer)) }
+                    AppButton(vm::saveAnswer, enabled = canSaveAnswer) { Text(stringResource(R.string.master_save_answer)) }
                     AppOutlinedButton({confirmation="discard"},enabled=!s.busy) { Text(stringResource(R.string.master_discard_draft)) }
                 }
             s.result?.let { result ->
@@ -258,11 +287,8 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
                 LearningSaveStatus(LearningSaveState.REVIEW)
             }
             if(s.status?.isComplete==false) {
-                item {
-                    if(s.remainingSeconds==0L && (s.graceRemainingSeconds ?: 0)>0) {
-                        Text(stringResource(R.string.master_grace_notice),modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
-                    }
-                    Text(stringResource(R.string.master_time_rule))
+                if (s.remainingSeconds == 0L && (s.graceRemainingSeconds ?: 0) > 0) item {
+                    Text(stringResource(R.string.master_grace_notice), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 }
                 if(s.needsSync) item { AppStatus(stringResource(R.string.master_sync_required), kind = AppStatusKind.WARNING) }
                 s.page?.let { page ->
@@ -294,24 +320,41 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
                         }
                     }
                     item {
-                        AppOutlinedButton({confirmation="report"},enabled=!s.busy && !s.storageFailed && !s.needsSync && !s.finishPending && page.question.id !in s.reported) { Text(stringResource(R.string.master_report)) }
-                        if(page.question.id in s.reported) Text(stringResource(R.string.master_report_attempted))
+                        if (currentDraft) AppStatus(stringResource(R.string.master_answer_pending), kind = AppStatusKind.WARNING)
+                        else if (page.savedAnswer != null && s.draft == null && !s.needsSync) LearningSaveStatus(LearningSaveState.SERVER)
+                        if (page.question.id in s.reported) Text(stringResource(R.string.master_report_attempted))
                     }
-                }
-                item {
-                    AppButton({confirmation="finish"},enabled=!s.busy && !s.storageFailed && !s.needsSync && (!s.finishPending || s.finishSessionId==s.status?.sessionId) &&
-                        (s.draft==null || s.graceRemainingSeconds==0L)) { Text(stringResource(R.string.finish)) }
                 }
             }
         }
-        if (active && !pinned) item { sessionNavigation() }
-    }
-    if (s.busy && s.page != null) {
-        AppLoadingIndicator(Modifier.align(Alignment.TopEnd), compact = true)
-    }
-    }
-    if (active && pinned) sessionNavigation()
-    }
+        }
+        if (s.busy && s.page != null) AppLoadingIndicator(Modifier.align(Alignment.TopEnd), compact = true)
+        }
+        if (active) {
+            val lastQuestion = currentIndex >= 0 && currentIndex == ids.lastIndex
+            LearningSessionNavigation(
+                onPrevious = { vm.move(-1) },
+                previousEnabled = canNavigate && currentIndex > 0,
+                onNext = {
+                    when {
+                        currentDraft -> vm.saveAnswer()
+                        lastQuestion -> confirmation = "finish"
+                        else -> vm.move(1)
+                    }
+                },
+                nextEnabled = when {
+                    currentDraft -> canSaveAnswer
+                    lastQuestion -> canFinish
+                    else -> canNavigate && currentIndex >= 0
+                },
+                nextLabel = stringResource(when {
+                    currentDraft -> R.string.master_save_answer
+                    lastQuestion -> R.string.finish
+                    else -> R.string.next
+                }),
+                onQuestions = { showMap = true },
+            )
+        }
     }
     confirmation?.let { action ->
         AppConfirmationDialog(

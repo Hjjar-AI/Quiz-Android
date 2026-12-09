@@ -29,6 +29,20 @@ internal class QuizSetupController(
         updateSetup { it.copy(mode = mode) }
     }
 
+    fun configureCategory(mode: TestMode, categoryId: Long): Boolean {
+        val current = _state.value
+        if (!current.setupLoaded || current.isLoading || current.recoveryRequired || current.session != null ||
+            current.results != null || current.pendingDraft != null || current.draftStorageFailed ||
+            current.categories.none { it.id == categoryId }) return false
+        bookFiltersJob?.cancel()
+        updateSetup { it.copy(mode = mode, source = QuizSource.BOOK, selectedBook = null,
+            selectedCategoryIds = setOf(categoryId), selectedTags = emptySet(), additionalTags = "",
+            selectedBlueprintId = null, difficulty = null, verifiedOnly = false,
+            bookFiltersFor = null, bookFiltersLoading = false, bookFiltersError = null) }
+        queueAvailableCount()
+        return true
+    }
+
     fun setSource(source: QuizSource) {
         val current = _state.value
         val pool = if (source == QuizSource.TAG || source == QuizSource.CATEGORY) QuizSource.BOOK else source

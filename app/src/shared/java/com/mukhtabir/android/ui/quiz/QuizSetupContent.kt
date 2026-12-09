@@ -50,6 +50,8 @@ internal fun QuizSetupContent(
     state: QuizUiState,
     canUseBlueprint: Boolean,
     viewModel: QuizViewModel,
+    showInlineStart: Boolean,
+    startEnabled: Boolean,
 ) {
     var bookContents by rememberSaveable { mutableStateOf(false) }
     if (bookContents) BookContentsDialog(state, viewModel, onDismiss = { bookContents = false })
@@ -107,6 +109,32 @@ internal fun QuizSetupContent(
             ModeButton(TestMode.RECALL, R.string.recall, state, viewModel)
         }
     }
+    val readiness = state.toSetupReadiness(canUseBlueprint)
+    val effectiveMaximum = readiness.maximum
+    val countValid = readiness.countValid
+    SetupStepCard(stringResource(R.string.number_of_questions)) {
+        state.countError?.let {
+            ErrorState(throwable = it, onRetry = if (state.isLoading || state.isCountLoading) null else viewModel::refreshAvailableCount)
+        }
+        AppTextField(value = state.requestedCount, onValueChange = viewModel::setRequestedCount,
+            modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.number_of_questions)) },
+            supportingText = { if (state.countError == null && state.metadataError == null) Text(if (state.isCountLoading) stringResource(R.string.checking_available)
+                else stringResource(R.string.available_questions_with_limit, com.mukhtabir.android.util.formatNumber(state.availableCount), com.mukhtabir.android.util.formatNumber(state.maxQuizQuestions))) },
+            isError = !state.isCountLoading && state.availableCount > 0 && !countValid,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Done), enabled = !state.isLoading,
+            singleLine = true, textStyle = com.mukhtabir.android.util.ltrInputStyle())
+        QuizSelectionRow {
+            (listOf(10, 20, 40).filter { it <= effectiveMaximum } + listOfNotNull(effectiveMaximum.takeIf { it > 0 })).distinct().forEach { amount ->
+                SetupChoiceChip(selected = state.requestedCount.toIntOrNull() == amount,
+                    enabled = !state.isLoading && !state.isCountLoading && state.countError == null,
+                    onClick = { viewModel.setRequestedCount(amount.toString()) },
+                    text = if (amount == effectiveMaximum) stringResource(R.string.ui_count_max, com.mukhtabir.android.util.formatNumber(amount))
+                        else com.mukhtabir.android.util.formatNumber(amount))
+            }
+        }
+
+    }
+    if (showInlineStart) QuizSetupActions(state, canUseBlueprint, viewModel, startEnabled)
     val bankPool = state.source in setOf(QuizSource.BOOK, QuizSource.TAG, QuizSource.CATEGORY)
     val selectedBook = state.selectedBook.takeIf { bankPool }
     val bookExists = selectedBook == null || state.books.any { it.name == selectedBook }
@@ -121,10 +149,11 @@ internal fun QuizSetupContent(
         QuizSource.BLUEPRINT -> R.string.source_blueprint
         null -> R.string.choose_source
     })
-    SetupStepCard(stringResource(R.string.quiz_pool_title), subtitle = poolLabel) {
-        state.metadataError?.let {
-            ErrorState(throwable = it, onRetry = if (state.metadataLoading || state.isLoading) null else viewModel::refreshMetadata)
-        }
+    state.metadataError?.let {
+        ErrorState(throwable = it, onRetry = if (state.metadataLoading || state.isLoading) null else viewModel::refreshMetadata)
+    }
+    AppSection(stringResource(R.string.quiz_pool_title), subtitle = poolLabel,
+        initiallyExpanded = !bankPool, revealError = state.source == QuizSource.BLUEPRINT && state.selectedBlueprintId == null) {
         QuizSelectionRow {
             SourceButton(QuizSource.BOOK, R.string.quiz_pool_all, state, viewModel, true)
             SourceButton(QuizSource.BOOKMARKS, R.string.bookmarks, state, viewModel, state.bookmarkCount > 0)
@@ -218,31 +247,6 @@ internal fun QuizSetupContent(
                 }
             }
         }
-    }
-    val readiness = state.toSetupReadiness(canUseBlueprint)
-    val effectiveMaximum = readiness.maximum
-    val countValid = readiness.countValid
-    SetupStepCard(stringResource(R.string.number_of_questions)) {
-        state.countError?.let {
-            ErrorState(throwable = it, onRetry = if (state.isLoading || state.isCountLoading) null else viewModel::refreshAvailableCount)
-        }
-        AppTextField(value = state.requestedCount, onValueChange = viewModel::setRequestedCount,
-            modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.number_of_questions)) },
-            supportingText = { if (state.countError == null && state.metadataError == null) Text(if (state.isCountLoading) stringResource(R.string.checking_available)
-                else stringResource(R.string.available_questions_with_limit, com.mukhtabir.android.util.formatNumber(state.availableCount), com.mukhtabir.android.util.formatNumber(state.maxQuizQuestions))) },
-            isError = !state.isCountLoading && state.availableCount > 0 && !countValid,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Done), enabled = !state.isLoading,
-            singleLine = true, textStyle = com.mukhtabir.android.util.ltrInputStyle())
-        QuizSelectionRow {
-            (listOf(10, 20, 40).filter { it <= effectiveMaximum } + listOfNotNull(effectiveMaximum.takeIf { it > 0 })).distinct().forEach { amount ->
-                SetupChoiceChip(selected = state.requestedCount.toIntOrNull() == amount,
-                    enabled = !state.isLoading && !state.isCountLoading && state.countError == null,
-                    onClick = { viewModel.setRequestedCount(amount.toString()) },
-                    text = if (amount == effectiveMaximum) stringResource(R.string.ui_count_max, com.mukhtabir.android.util.formatNumber(amount))
-                        else com.mukhtabir.android.util.formatNumber(amount))
-            }
-        }
-
     }
 }
 

@@ -1,6 +1,7 @@
 package com.mukhtabir.android.ui.admin
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -28,7 +30,10 @@ import com.mukhtabir.android.data.remote.ModerationService
 import com.mukhtabir.android.data.remote.QuestionRatingRowDto
 import com.mukhtabir.android.data.remote.localizedForDisplay
 import com.mukhtabir.android.ui.components.AppButton
-import com.mukhtabir.android.ui.components.AppCard
+import com.mukhtabir.android.ui.components.AppActionPanel
+import com.mukhtabir.android.ui.components.AppActionPanelStyle
+import com.mukhtabir.android.ui.components.AppActionRow
+import com.mukhtabir.android.ui.components.AppDivider
 import com.mukhtabir.android.ui.components.AppCheckboxRow
 import com.mukhtabir.android.ui.components.AppConfirmationDialog
 import com.mukhtabir.android.ui.components.AppFilterChip
@@ -103,7 +108,31 @@ fun ModerationRoute(mode: ModerationMode, service: ModerationService, pageSize: 
         },enabled=enabled && !s.needsReview && s.selected.isNotEmpty() && (action!="tags" || tagValidation==null)){Text(stringResource(R.string.confirm))}},
         dismissButton={AppTextButton({action=null}){Text(stringResource(R.string.cancel))}},
     )
-    LazyColumn(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets),verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
+    val selectionActions: @Composable () -> Unit = {
+        val canApply = enabled && !s.needsReview && s.selected.isNotEmpty()
+        AppActionPanel(AppActionPanelStyle.SELECTION) {
+            Text(stringResource(R.string.moderation_selected, com.mukhtabir.android.util.formatNumber(s.selected.size)))
+            AppActionRow {
+                when (mode) {
+                    ModerationMode.FLAGS -> AppButton({ action = "resolve" }, enabled = canApply) {
+                        Text(stringResource(R.string.moderation_resolve))
+                    }
+                    ModerationMode.TAGS -> AppButton({ action = "tags" }, enabled = canApply && tagValidation == null) {
+                        Text(stringResource(R.string.moderation_tags_apply))
+                    }
+                    ModerationMode.VERIFICATION -> {
+                        AppButton({ action = "verify" }, enabled = canApply) { Text(stringResource(R.string.moderation_verify)) }
+                        AppOutlinedButton({ action = "unverify" }, enabled = canApply) { Text(stringResource(R.string.moderation_unverify)) }
+                    }
+                }
+                AppTextButton(vm::clearSelection, enabled = enabled) { Text(stringResource(R.string.moderation_clear_selection)) }
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets)) {
+    val pinActions = maxHeight >= AppLayoutTokens.sessionPinnedMinHeight * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    Column(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
         item {
             AppPageHeading(stringResource(when(mode) { ModerationMode.FLAGS -> R.string.moderation_flags_title; ModerationMode.TAGS -> R.string.moderation_tags_title; ModerationMode.VERIFICATION -> R.string.moderation_verification_title }))
             AppTextButton(onBack,enabled=!s.busy){Text(stringResource(R.string.cancel))}
@@ -119,7 +148,9 @@ fun ModerationRoute(mode: ModerationMode, service: ModerationService, pageSize: 
                 if(s.loaded) Text(stringResource(R.string.moderation_applied_filter,
                     s.appliedQuery.ifBlank { stringResource(R.string.none) },
                     stringResource(if(s.appliedUnverifiedOnly) R.string.moderation_unverified_only else R.string.moderation_all_questions)))
-                if(tags) {
+            }
+            AppSection(stringResource(R.string.moderation_batch_details), initiallyExpanded = tags) {
+                if (tags) {
                     Text(stringResource(R.string.moderation_tags_hint))
                     AppTextField(s.addTags,{vm.tagField(true,it)},enabled=enabled,
                         label={Text(stringResource(R.string.moderation_tags_add))},minLines=2,modifier=Modifier.fillMaxWidth())
@@ -150,24 +181,14 @@ fun ModerationRoute(mode: ModerationMode, service: ModerationService, pageSize: 
             AppOutlinedButton(vm::refresh,enabled=enabled){Text(stringResource(R.string.refresh))}
         }
         item {
-            Text(stringResource(R.string.moderation_selected, com.mukhtabir.android.util.formatNumber(s.selected.size)))
-            AppOutlinedButton(vm::selectPage,enabled=enabled && !s.needsReview && s.loaded){Text(stringResource(R.string.moderation_select_page))}
-            AppTextButton(vm::clearSelection,enabled=enabled && s.selected.isNotEmpty()){Text(stringResource(R.string.moderation_clear_selection))}
-            if(flags) AppButton({action="resolve"},enabled=enabled && !s.needsReview && s.selected.isNotEmpty()) {
-                Text(stringResource(R.string.moderation_resolve))
-            } else if(tags) {
-                AppButton({action="tags"},enabled=enabled && !s.needsReview && s.selected.isNotEmpty() && tagValidation==null) {
-                    Text(stringResource(R.string.moderation_tags_apply))
-                }
-            } else {
-                AppButton({action="verify"},enabled=enabled && !s.needsReview && s.selected.isNotEmpty()){Text(stringResource(R.string.moderation_verify))}
-                AppOutlinedButton({action="unverify"},enabled=enabled && !s.needsReview && s.selected.isNotEmpty()){Text(stringResource(R.string.moderation_unverify))}
+            AppOutlinedButton(vm::selectPage, enabled = enabled && !s.needsReview && s.loaded) {
+                Text(stringResource(R.string.moderation_select_page))
             }
         }
         if(s.loaded && !s.loading && s.error==null && (if(flags) s.flags.isEmpty() else s.questions.isEmpty())) item { EmptyState(stringResource(R.string.moderation_empty)) }
         if(flags) items(s.flags,key={it.id}) { flag ->
-            AppCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(AppLayoutTokens.denseCardInsets),verticalArrangement=Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+            Column(Modifier.fillMaxWidth().padding(AppLayoutTokens.denseCardInsets),
+                verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
                     ModerationSelection(s.selected.contains(flag.id),enabled && !s.needsReview,
                         stringResource(R.string.moderation_report_id,flag.id),{vm.toggle(flag.id)})
                     Text(flag.questionText)
@@ -177,12 +198,12 @@ fun ModerationRoute(mode: ModerationMode, service: ModerationService, pageSize: 
                     flag.createdAt?.let { AppMetadataRow(listOf(it)) }
                     if(!flag.reason.isNullOrBlank()) Text(stringResource(R.string.moderation_reason,flag.reason.orEmpty()))
                     AppOutlinedButton({onOpenQuestion(flag.questionId)},enabled=!s.busy){Text(stringResource(R.string.question_details))}
-                }
             }
+            AppDivider()
         } else items(s.questions,key={it.id}) { question ->
             val display=question.localizedForDisplay()
-            AppCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(AppLayoutTokens.denseCardInsets),verticalArrangement=Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+            Column(Modifier.fillMaxWidth().padding(AppLayoutTokens.denseCardInsets),
+                verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
                     ModerationSelection(question.id in s.selected,enabled && !s.needsReview,
                         stringResource(R.string.moderation_question_id,question.id),{vm.toggle(question.id)})
                     Text(stringResource(if(question.verified) R.string.verified else R.string.unverified))
@@ -192,8 +213,8 @@ fun ModerationRoute(mode: ModerationMode, service: ModerationService, pageSize: 
                     MarkdownText(display.question)
                     if(!question.answersHidden && !question.verificationNotes.isNullOrBlank()) Text(stringResource(R.string.moderation_existing_notes,question.verificationNotes.orEmpty()))
                     AppOutlinedButton({onOpenQuestion(question.id)},enabled=!s.busy){Text(stringResource(R.string.question_details))}
-                }
             }
+            AppDivider()
         }
         item {
             AppPagination(s.page, s.totalPages,
@@ -201,6 +222,10 @@ fun ModerationRoute(mode: ModerationMode, service: ModerationService, pageSize: 
                 previousEnabled = enabled, nextEnabled = enabled,
                 statusLabel = stringResource(R.string.moderation_page, com.mukhtabir.android.util.formatNumber(s.page), com.mukhtabir.android.util.formatNumber(s.totalPages), com.mukhtabir.android.util.formatNumber(s.total)))
         }
+        if (!pinActions && s.selected.isNotEmpty()) item(key = "selection-actions") { selectionActions() }
+    }
+    if (pinActions && s.selected.isNotEmpty()) selectionActions()
+    }
     }
 }
 

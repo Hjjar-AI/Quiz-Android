@@ -3,8 +3,6 @@ package com.mukhtabir.android.ui.navigation
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,37 +10,15 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.ListAlt
-import androidx.compose.material.icons.filled.Quiz
-import androidx.compose.material.icons.outlined.Bookmark
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.ListAlt
-import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -55,13 +31,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -77,29 +49,23 @@ import com.mukhtabir.android.ui.components.AppBackBar
 import com.mukhtabir.android.ui.components.AppBanner
 import com.mukhtabir.android.ui.components.AppConfirmationDialog
 import com.mukhtabir.android.ui.components.AppLayoutTokens
+import com.mukhtabir.android.ui.components.AppPrimaryDestination
+import com.mukhtabir.android.ui.components.AppPrimaryNavBar
+import com.mukhtabir.android.ui.components.AppPrimaryNavRail
 import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.AppTopBar
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.navigation.AppDrawerContent
-import com.mukhtabir.android.ui.theme.AppShapes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private data class TabItem(
-    val route: String,
-    val labelRes: Int,
-    val icon: ImageVector,
-    val unselectedIcon: ImageVector,
-    val capability: String? = null,
-)
-
-private val tabs = listOf(
-    TabItem(AppRoutes.HOME, R.string.home, Icons.Filled.Home, Icons.Outlined.Home),
-    TabItem(AppRoutes.MORE_QUESTIONS, R.string.nav_library_short, Icons.Filled.ListAlt, Icons.Outlined.ListAlt),
-    TabItem(AppRoutes.QUIZZES, R.string.quizzes, Icons.Filled.Quiz, Icons.Outlined.Quiz, "tests.start"),
-    TabItem(AppRoutes.BOOKMARKS, R.string.bookmarks, Icons.Filled.Bookmark, Icons.Outlined.Bookmark),
+private val primaryRoutes = mapOf(
+    AppPrimaryDestination.HOME to AppRoutes.HOME,
+    AppPrimaryDestination.LIBRARY to AppRoutes.MORE_QUESTIONS,
+    AppPrimaryDestination.PRACTICE to AppRoutes.QUIZZES,
+    AppPrimaryDestination.BOOKMARKS to AppRoutes.BOOKMARKS,
 )
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -120,6 +86,8 @@ internal fun AuthenticatedAppShell(
     val displayPreferences by container.preferences.display.collectAsLifecycleState()
 
     val navController = rememberNavController()
+    val destinations = primaryRoutes.keys.filter { it != AppPrimaryDestination.PRACTICE || user.has("tests.start") }
+    val navigatePrimary: (AppPrimaryDestination) -> Unit = { navController.navigateTopLevel(primaryRoutes.getValue(it)) }
     val appContext = androidx.compose.ui.platform.LocalContext.current
     val shareLink: (String,Long) -> Unit = {kind,id ->
         val link=com.mukhtabir.android.core.AppLink(kind,id,container.apiBaseUrl).uri().toString()
@@ -135,7 +103,7 @@ internal fun AuthenticatedAppShell(
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     LaunchedEffect(currentRoute) {
         when {
-            tabs.any { it.route == currentRoute } -> selectedTab = requireNotNull(currentRoute)
+            currentRoute in primaryRoutes.values -> selectedTab = requireNotNull(currentRoute)
             currentRoute?.startsWith("more/questions/") == true -> Unit // Keep the originating tab.
             currentRoute != null -> selectedTab = when {
                 ShellNavigation.matches(currentRoute, "more/cases") || ShellNavigation.matches(currentRoute, "more/knowledge") ||
@@ -145,6 +113,7 @@ internal fun AuthenticatedAppShell(
             }
         }
     }
+    val selectedDestination = primaryRoutes.entries.firstOrNull { it.value == selectedTab }?.key
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
     val focusedRoute = ShellNavigation.isFocused(currentRoute)
@@ -210,7 +179,7 @@ internal fun AuthenticatedAppShell(
         topBar = {
             when {
                 ShellNavigation.base(currentRoute) == "more/offline" -> Unit // The collection owns Back.
-                currentRoute != null && tabs.none { it.route == currentRoute } -> {
+                currentRoute != null && currentRoute !in primaryRoutes.values -> {
                     AppBackBar(stringResource(ShellNavigation.title(currentRoute)), enabled = !questionActionBusy) {
                         backDispatcher?.onBackPressed()
                     }
@@ -222,13 +191,14 @@ internal fun AuthenticatedAppShell(
             }
         },
         bottomBar = {
-            if (!quizSessionActive && !useRail) AppNavigationBar(navController, user, enabled = !questionActionBusy, selectedTab = selectedTab)
+            if (!quizSessionActive && !useRail && !focusedRoute) {
+                AppPrimaryNavBar(destinations, selectedDestination, !questionActionBusy, navigatePrimary)
+            }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { contentPadding ->
         Row(Modifier.fillMaxSize().padding(contentPadding).consumeWindowInsets(contentPadding)) {
-        if (useRail) AppNavigationRail(navController, user, enabled = !questionActionBusy,
-            selectedTab = selectedTab, scale = scale)
+        if (useRail) AppPrimaryNavRail(destinations, selectedDestination, !questionActionBusy, scale, navigatePrimary)
         Column(Modifier.weight(1f).fillMaxHeight()) {
             if (pendingLink != null && currentRoute !in setOf(AppRoutes.HOME, AppRoutes.MORE)) {
                 AppBanner(stringResource(R.string.link_pending))
@@ -259,72 +229,5 @@ internal fun AuthenticatedAppShell(
     }
     }
     BackHandler(drawerState.isOpen) { drawerScope.launch { drawerState.close() } }
-    }
-}
-
-@Composable
-private fun AppNavigationBar(navController: NavHostController, user: UserDto, enabled: Boolean, selectedTab: String) {
-    val entry by navController.currentBackStackEntryAsState()
-    val currentRoute = entry?.destination?.route
-    if (ShellNavigation.isFocused(currentRoute)) return
-    Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.surface) {
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(androidx.compose.material3.NavigationBarDefaults.windowInsets)
-            .selectableGroup().padding(horizontal = AppLayoutTokens.bottomNavigationHorizontalPadding), horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-            tabs.filter { item -> item.capability?.let(user::has) ?: true }.forEach { item ->
-                val selected = selectedTab == item.route
-                Box(Modifier.weight(1f)
-                    .heightIn(min=AppLayoutTokens.bottomNavigationHeight)
-                    .selectable(selected=selected,enabled=enabled,role=androidx.compose.ui.semantics.Role.Tab,
-                        onClick={navController.navigateTopLevel(item.route)})
-                    .padding(vertical=AppLayoutTokens.secondaryFrameInset)) {
-                    Column(Modifier.fillMaxWidth()
-                        .heightIn(min=AppLayoutTokens.secondaryVisualHeight)
-                        .padding(AppLayoutTokens.navigationItemInsets),
-                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides
-                            if(selected) androidx.compose.material3.MaterialTheme.colorScheme.primary
-                            else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant) {
-                            AppDestinationIcon(item, selected, enabled)
-                            Text(stringResource(item.labelRes),style=androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                                textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Same destinations/gates/handlers as bottom tabs, with scrollable labels at large text. */
-@Composable
-private fun AppNavigationRail(navController: NavHostController, user: UserDto, enabled: Boolean,
-    selectedTab: String, scale: Float) {
-    NavigationRail(Modifier.width(AppLayoutTokens.navigationRailWidth * scale).fillMaxHeight()
-        .verticalScroll(rememberScrollState()), containerColor = MaterialTheme.colorScheme.surface) {
-        tabs.filter { item -> item.capability?.let(user::has) ?: true }.forEach { item ->
-            val selected = selectedTab == item.route
-            NavigationRailItem(selected = selected, enabled = enabled,
-                onClick = { if (enabled) navController.navigateTopLevel(item.route) },
-                colors = NavigationRailItemDefaults.colors(
-                    indicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                    selectedTextColor = MaterialTheme.colorScheme.primary),
-                icon = { AppDestinationIcon(item, selected, enabled) },
-                label = { Text(stringResource(item.labelRes), textAlign = androidx.compose.ui.text.style.TextAlign.Center) })
-        }
-    }
-}
-
-/** Both navigation layouts use the same glyph, selected pill and disabled treatment. */
-@Composable
-private fun AppDestinationIcon(item: TabItem, selected: Boolean, enabled: Boolean) {
-    val scheme = MaterialTheme.colorScheme
-    val foreground = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant
-    Box(Modifier.background(if (selected) scheme.secondaryContainer
-        else androidx.compose.ui.graphics.Color.Transparent, AppShapes.indicator)
-        .padding(horizontal = AppLayoutTokens.pagePadding), contentAlignment = Alignment.Center) {
-        Icon(if (selected) item.icon else item.unselectedIcon, contentDescription = null,
-            tint = foreground.copy(alpha = if (enabled) 1f
-                else com.mukhtabir.android.ui.components.AppControlTokens.disabledContentAlpha),
-            modifier = Modifier.size(AppLayoutTokens.secondaryIconSize))
     }
 }

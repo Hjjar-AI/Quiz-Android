@@ -2,10 +2,18 @@
 
 package com.mukhtabir.android.ui.questions
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,10 +25,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.mukhtabir.android.shared.R
-import com.mukhtabir.android.data.remote.LearnerImages
 import com.mukhtabir.android.data.remote.QuestionDto
 import com.mukhtabir.android.data.remote.QuestionRatingRowDto
+import com.mukhtabir.android.data.remote.localizedForDisplay
 import com.mukhtabir.android.ui.components.AppActionRow
 import com.mukhtabir.android.ui.components.AppBottomSheet
 import com.mukhtabir.android.ui.components.AppButton
@@ -30,7 +41,13 @@ import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
 import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.ErrorState
-import com.mukhtabir.android.ui.components.QuestionListCard
+import com.mukhtabir.android.ui.components.AppDivider
+import com.mukhtabir.android.ui.components.AppIconButton
+import com.mukhtabir.android.ui.components.AppMenu
+import com.mukhtabir.android.ui.components.AppMenuItem
+import com.mukhtabir.android.ui.components.AppMetadataRow
+import com.mukhtabir.android.ui.components.MarkdownText
+import com.mukhtabir.android.ui.components.difficultyLabel
 import com.mukhtabir.android.ui.profile.AuthorRank
 import com.mukhtabir.android.ui.profile.AuthorRankBadge
 
@@ -94,39 +111,75 @@ private fun LibraryFilterChoice(label: String, value: String, options: List<Pair
 }
 
 @Composable
-internal fun QuestionLibraryCard(
+internal fun QuestionLibraryRow(
     question: QuestionDto,
-    imageRepository: LearnerImages,
-    onClick: () -> Unit,
-    onVerify: (() -> Unit)? = null,
-    verifyEnabled: Boolean = true,
-    selected: Boolean = false,
-    onSelect: (() -> Unit)? = null,
-    selectionEnabled: Boolean = true,
-    rating: QuestionRatingRowDto? = null,
-    ratingLoading: Boolean = false,
-    onRating: (() -> Unit)? = null,
+    onOpen: () -> Unit,
+    openEnabled: Boolean,
+    onVerify: (() -> Unit)?,
+    verifyEnabled: Boolean,
+    selected: Boolean,
+    onSelect: (() -> Unit)?,
+    selectionEnabled: Boolean,
+    rating: QuestionRatingRowDto?,
+    ratingLoading: Boolean,
+    onRating: (() -> Unit)?,
 ) {
-    QuestionListCard(question, imageRepository, onOpen = onClick,
-        selected = selected, onSelect = onSelect, selectionEnabled = selectionEnabled) {
-            question.authoredByUsername?.takeIf(String::isNotBlank)?.let { author ->
-                Row(horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.library_question_author, author), modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall)
-                    val rank = AuthorRank.fromKey(question.authoredByRank?.key)
-                    AuthorRankBadge(rank)
-                    if (rank == null) question.authoredByRank?.label?.takeIf(String::isNotBlank)?.let {
-                        Text(it, style = MaterialTheme.typography.labelSmall)
+    val display = question.localizedForDisplay()
+    val selectionLabel = stringResource(R.string.select_question_number,
+        com.mukhtabir.android.util.formatNumber(question.id))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        onSelect?.let { select ->
+            Checkbox(checked = selected, onCheckedChange = { select() }, enabled = selectionEnabled,
+                modifier = Modifier.heightIn(min = AppLayoutTokens.touchTarget)
+                    .semantics { contentDescription = selectionLabel })
+        }
+        Column(Modifier.weight(1f)
+            .clickable(enabled = openEnabled, role = Role.Button, onClick = onOpen)
+            .heightIn(min = AppLayoutTokens.touchTarget).padding(AppLayoutTokens.denseCardInsets),
+            verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.tightGap)) {
+            display.case?.let { case ->
+                val title = case.title?.takeIf(String::isNotBlank)
+                Text(if (title == null) stringResource(R.string.clinical_case_context) else stringResource(R.string.clinical_case_title, title),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            MarkdownText(display.question, interactive = false, maxLines = 2)
+            AppMetadataRow(listOfNotNull(question.categoryName,
+                question.difficulty.takeIf(String::isNotBlank)?.let { difficultyLabel(it) },
+                stringResource(if (question.verified) R.string.verified else R.string.unverified)))
+        }
+        if (onSelect == null && (onRating != null || onVerify != null)) {
+            var menuOpen by remember { mutableStateOf(false) }
+            Box {
+                AppIconButton({ menuOpen = true }, enabled = openEnabled) {
+                    Icon(Icons.Filled.MoreVert, stringResource(R.string.section_question_actions))
+                }
+                AppMenu(menuOpen, { menuOpen = false }) {
+                    question.authoredByUsername?.takeIf(String::isNotBlank)?.let { author ->
+                        Row(Modifier.padding(AppLayoutTokens.denseCardInsets),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+                            Text(stringResource(R.string.library_question_author, author),
+                                style = MaterialTheme.typography.bodySmall)
+                            val rank = AuthorRank.fromKey(question.authoredByRank?.key)
+                            AuthorRankBadge(rank)
+                            if (rank == null) question.authoredByRank?.label?.takeIf(String::isNotBlank)?.let {
+                                Text(it, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
                     }
+                    rating?.let {
+                        Text(if (it.count == 0) stringResource(R.string.no_ratings)
+                            else stringResource(R.string.rating_average, it.average, com.mukhtabir.android.util.formatNumber(it.count)),
+                            modifier = Modifier.padding(AppLayoutTokens.denseCardInsets),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    onRating?.let { open -> AppMenuItem(stringResource(R.string.your_rating),
+                        { menuOpen = false; open() }, enabled = !ratingLoading && openEnabled) }
+                    onVerify?.let { verify -> AppMenuItem(stringResource(R.string.verify_question),
+                        { menuOpen = false; verify() }, enabled = verifyEnabled) }
                 }
             }
-            onRating?.let { open ->
-                rating?.let { value ->
-                    Text(if (value.count == 0) stringResource(R.string.no_ratings)
-                        else stringResource(R.string.rating_average, value.average, com.mukhtabir.android.util.formatNumber(value.count)), style = MaterialTheme.typography.bodySmall)
-                }
-                AppTextButton(open, enabled = !ratingLoading) { Text(stringResource(R.string.your_rating)) }
-            }
-            onVerify?.let { AppButton(it, enabled = verifyEnabled) { Text(stringResource(R.string.verify_question)) } }
+        }
     }
+    AppDivider()
 }

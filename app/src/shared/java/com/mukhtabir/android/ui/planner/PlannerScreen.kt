@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -37,8 +38,9 @@ import com.mukhtabir.android.ui.components.AppDangerOutlinedButton
 import com.mukhtabir.android.ui.components.AppDangerTextButton
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
+import com.mukhtabir.android.ui.components.AppPageHeading
+import com.mukhtabir.android.ui.components.AppSectionHeading
 import com.mukhtabir.android.ui.components.AppMetadataChips
-import com.mukhtabir.android.ui.components.AppMetadataRow
 import com.mukhtabir.android.ui.components.AppOutlinedButton
 import com.mukhtabir.android.ui.components.AppProgressBar
 import com.mukhtabir.android.ui.components.AppSection
@@ -73,20 +75,21 @@ fun PlannerRoute(service: LearnerPlanner, categoryService: LearnerCategories, qu
     var confirmDiscard by rememberSaveable(userId) { mutableStateOf(false) }
     var confirmDelete by rememberSaveable(userId) { mutableStateOf(false) }
     var showCategories by rememberSaveable(userId) { mutableStateOf(false) }
+    var editing by rememberSaveable(userId) { mutableStateOf(false) }
     val enabled = state.loaded && !state.loading && !pending
     val canWrite = enabled && !state.conflict && !state.recoveryRequired && storageError == null
     val progress = state.planner?.let { (it.dailyProgress[it.today] ?: 0) to it.targetQuestionsPerDay }
     val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault())
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(AppLayoutTokens.pageInsets),
         verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
+        AppPageHeading(stringResource(R.string.nav_planner))
         if (state.loading) AppLoadingIndicator()
         storageError?.let { ErrorState(throwable = it, onRetry = if(!state.loading) vm::retryStorage else null) }
         if(pending || storageError != null) {
             Text(stringResource(R.string.planner_draft_found))
-            if(pending) AppOutlinedButton(vm::restoreDraft, enabled = state.loaded && !state.loading) { Text(stringResource(R.string.planner_draft_restore)) }
+            if(pending) AppOutlinedButton({ vm.restoreDraft(); editing = true }, enabled = state.loaded && !state.loading) { Text(stringResource(R.string.planner_draft_restore)) }
             AppOutlinedButton({confirmDiscard=true}, enabled = state.loaded && !state.loading) { Text(stringResource(R.string.planner_draft_discard)) }
         }
-        AppOutlinedButton({ vm.keepDraft(onBack) }, enabled = enabled && storageError == null) { Text(stringResource(R.string.planner_keep_draft)) }
         state.error?.let { ErrorState(throwable = it, onRetry = if (state.loading) null else vm::load,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         state.actionError?.let { ErrorState(throwable = it, onRetry = if (state.loading) null else vm::load,
@@ -150,41 +153,59 @@ fun PlannerRoute(service: LearnerPlanner, categoryService: LearnerCategories, qu
                 }
             }
         }
-        val categoryError = if (state.validationError == PlannerValidationError.CATEGORIES) stringResource(R.string.planner_invalid_categories) else null
-        AppSection(stringResource(R.string.section_planner_goal), initiallyExpanded = true, revealRequest = state.validationAttempt, revealError = state.validationError in setOf(PlannerValidationError.TARGET, PlannerValidationError.CATEGORIES)) {
-            AppTextField(state.target, { vm.update("target", it) }, enabled = enabled,
-                label = { Text(stringResource(R.string.daily_target)) }, isError = state.validationError == PlannerValidationError.TARGET,
-                supportingText = if (state.validationError == PlannerValidationError.TARGET) { { Text(stringResource(R.string.planner_invalid_target)) } } else null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
-                textStyle = com.mukhtabir.android.util.ltrInputStyle(),
-            )
-            Text(stringResource(R.string.source_categories), modifier = Modifier.semantics { heading(); if (categoryError != null) error(categoryError) })
-            if (state.selectedCategories.isEmpty()) Text(stringResource(R.string.planner_all_categories))
-            state.selectedCategories.forEach { id ->
-                Text(state.categoryOptions.firstOrNull { it.id == id }?.name ?: stringResource(R.string.planner_category_unavailable, com.mukhtabir.android.util.formatNumber(id)))
-            }
-            AppOutlinedButton({ showCategories = true }, enabled = enabled) { Text(stringResource(R.string.select_categories)) }
-            if (state.optionsLoading) AppLoadingIndicator()
-            state.optionsError?.let { ErrorState(throwable = it, onRetry = if (state.optionsLoading) null else vm::loadOptions) }
-        }
-        AppSection(stringResource(R.string.additional_tags)) {
-        ExactTagEditor(state.tags, state.tagInput, { vm.update("tagInput", it) }, vm::addTag, vm::removeTag, enabled,
-            validation = state.tagValidation?.let { stringResource(it) },
-            suggestions = state.tagOptions.filter { it !in state.tags && it.contains(state.tagInput.trim(), ignoreCase = true) }.take(10),
-            suggestionsTitle = stringResource(R.string.planner_tag_suggestions))
-        }
-        PlannerDateField(R.string.start_date, state.startDate, state.serverToday, enabled, formatter, fieldError = state.validationError?.takeIf { it == PlannerValidationError.DATE || it == PlannerValidationError.DATE_ORDER }?.let { stringResource(if (it == PlannerValidationError.DATE_ORDER) R.string.planner_invalid_date_order else R.string.planner_invalid_date) }) { vm.update("start", it) }
-        PlannerDateField(R.string.end_date, state.endDate, state.startDate.ifBlank { state.serverToday }, enabled, formatter, fieldError = state.validationError?.takeIf { it == PlannerValidationError.DATE || it == PlannerValidationError.DATE_ORDER }?.let { stringResource(if (it == PlannerValidationError.DATE_ORDER) R.string.planner_invalid_date_order else R.string.planner_invalid_date) }) { vm.update("end", it) }
-        if (state.endDate.isNotBlank()) AppTextButton({ vm.update("end", "") }, enabled = enabled) { Text(stringResource(R.string.planner_clear_end)) }
-        AppActionRow {
-            AppButton(vm::save, enabled = canWrite) { Text(stringResource(R.string.save)) }
-            AppDangerOutlinedButton({ confirmDelete = true }, enabled = state.planner != null && canWrite) { Text(stringResource(R.string.ux_delete_plan)) }
-        }
         state.planner?.let { plan ->
             parsePlannerDate(plan.today)?.let { today ->
-                (6 downTo 0).forEach { offset ->
-                    val day = today.minusDays(offset.toLong())
-                    AppMetadataRow(listOf(stringResource(R.string.planner_day_progress,day.format(formatter), com.mukhtabir.android.util.formatNumber(plan.dailyProgress[day.toString()] ?: 0))))
+                val weekday = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+                AppSectionHeading(stringResource(R.string.planner_last_seven_days))
+                AppActionRow {
+                    (6 downTo 0).forEach { offset ->
+                        val day = today.minusDays(offset.toLong())
+                        val count = com.mukhtabir.android.util.formatNumber(plan.dailyProgress[day.toString()] ?: 0)
+                        val spoken = stringResource(R.string.planner_day_progress, day.format(formatter), count)
+                        Column(Modifier.semantics(mergeDescendants = true) { contentDescription = spoken }
+                            .padding(AppLayoutTokens.denseCardInsets)) {
+                            Text(day.format(weekday), style = MaterialTheme.typography.labelMedium)
+                            Text(count, style = MaterialTheme.typography.titleMedium,
+                                color = if (offset == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
                 }
+            }
+        }
+        if (state.loaded) AppSection(
+            stringResource(if (state.planner == null) R.string.planner_create_plan else R.string.planner_edit_plan),
+            expandedOverride = editing,
+            onExpandedChange = { editing = it },
+        ) {
+            val categoryError = if (state.validationError == PlannerValidationError.CATEGORIES) stringResource(R.string.planner_invalid_categories) else null
+            AppSection(stringResource(R.string.section_planner_goal), initiallyExpanded = true, revealRequest = state.validationAttempt, revealError = state.validationError in setOf(PlannerValidationError.TARGET, PlannerValidationError.CATEGORIES)) {
+                AppTextField(state.target, { vm.update("target", it) }, enabled = enabled,
+                    label = { Text(stringResource(R.string.daily_target)) }, isError = state.validationError == PlannerValidationError.TARGET,
+                    supportingText = if (state.validationError == PlannerValidationError.TARGET) { { Text(stringResource(R.string.planner_invalid_target)) } } else null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+                    textStyle = com.mukhtabir.android.util.ltrInputStyle(),
+                )
+                Text(stringResource(R.string.source_categories), modifier = Modifier.semantics { heading(); if (categoryError != null) error(categoryError) })
+                if (state.selectedCategories.isEmpty()) Text(stringResource(R.string.planner_all_categories))
+                state.selectedCategories.forEach { id ->
+                    Text(state.categoryOptions.firstOrNull { it.id == id }?.name ?: stringResource(R.string.planner_category_unavailable, com.mukhtabir.android.util.formatNumber(id)))
+                }
+                AppOutlinedButton({ showCategories = true }, enabled = enabled) { Text(stringResource(R.string.select_categories)) }
+                if (state.optionsLoading) AppLoadingIndicator()
+                state.optionsError?.let { ErrorState(throwable = it, onRetry = if (state.optionsLoading) null else vm::loadOptions) }
+            }
+            AppSection(stringResource(R.string.additional_tags)) {
+            ExactTagEditor(state.tags, state.tagInput, { vm.update("tagInput", it) }, vm::addTag, vm::removeTag, enabled,
+                validation = state.tagValidation?.let { stringResource(it) },
+                suggestions = state.tagOptions.filter { it !in state.tags && it.contains(state.tagInput.trim(), ignoreCase = true) }.take(10),
+                suggestionsTitle = stringResource(R.string.planner_tag_suggestions))
+            }
+            PlannerDateField(R.string.start_date, state.startDate, state.serverToday, enabled, formatter, fieldError = state.validationError?.takeIf { it == PlannerValidationError.DATE || it == PlannerValidationError.DATE_ORDER }?.let { stringResource(if (it == PlannerValidationError.DATE_ORDER) R.string.planner_invalid_date_order else R.string.planner_invalid_date) }) { vm.update("start", it) }
+            PlannerDateField(R.string.end_date, state.endDate, state.startDate.ifBlank { state.serverToday }, enabled, formatter, fieldError = state.validationError?.takeIf { it == PlannerValidationError.DATE || it == PlannerValidationError.DATE_ORDER }?.let { stringResource(if (it == PlannerValidationError.DATE_ORDER) R.string.planner_invalid_date_order else R.string.planner_invalid_date) }) { vm.update("end", it) }
+            if (state.endDate.isNotBlank()) AppTextButton({ vm.update("end", "") }, enabled = enabled) { Text(stringResource(R.string.planner_clear_end)) }
+            AppActionRow {
+                AppButton(vm::save, enabled = canWrite) { Text(stringResource(R.string.save)) }
+                AppTextButton({ vm.keepDraft(onBack) }, enabled = enabled && storageError == null) { Text(stringResource(R.string.planner_keep_draft)) }
+                AppDangerOutlinedButton({ confirmDelete = true }, enabled = state.planner != null && canWrite) { Text(stringResource(R.string.ux_delete_plan)) }
             }
         }
     }

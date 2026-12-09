@@ -26,9 +26,10 @@ Trace route → controller → service/DTO → Django/Vue before contract change
 
 ## Adaptive layouts
 
-- Font scale/width choose tabs versus rail (600dp base) and library/results panes (900dp base). Preserve selected detail through resize, account/server ownership and busy/recovery locks; reuse the full detail route.
-- Setup validates typed/preset 10/20/40/Max counts against availability/runtime cap. Start summary pins only when height permits; short/large-text layouts scroll chrome/actions together.
-- Results keep saved summary/GET refresh even when review is withheld. Wide review uses list + frozen reader; narrow review expands rows. Settings stays reachable above drawer destinations; short drawers scroll header/menu.
+- Main and demo share the Home, Library, Practice and Bookmarks tabs and rail. Font scale and width choose the rail (600dp base) and the library/results panes (900dp base). Each shell owns its route, capability and busy gates. Preserve selected detail through resize and keep account/server ownership.
+- Practice puts mode and count before optional source filters. Start shows the selected scope and validates against availability/runtime caps. Start pins when height permits. An Analytics category request configures Study after setup and category reads settle, then waits for the learner to start.
+- Ordinary results and History share the frozen review list. Wide review opens the reader beside the list and narrow review opens a full sheet. Keep saved summary and explicit refresh when review is withheld. In assigned attempts, the compact clock and question navigation stay above and below the reader, and a pending current answer makes Save the primary action.
+- Downloads leads with saved packs. Manage downloads keeps bank controls and the ID entry separate. The Planner shows today and the last seven server-dated days above Edit plan. Settings remains reachable above the main drawer destinations.
 
 ## Learner demo
 
@@ -48,8 +49,9 @@ Study and exam send queued answers at explicit sync. Recall submits directly. A 
 - `AppScreenBar` shares title/insets/navigation/actions; tabs/rail share the icon pill. `AppSheetSize`: Half/Standard/Full = 50/85/100%, bounded by available height; default Standard, question map Full; constrained sheets scroll actions.
 - `AppShapes`/`AppSurfaces` own semantic geometry/fills; keep component-only dimensions local. Titles 22/19/17sp, labels 15/14/13sp, headlines 34/30/26sp; preserve Arabic line-height floors. `SharedComponentPreviews.kt` covers modes/narrow Arabic/large text/Compact; source is not rendered evidence.
 
-- `AppDrawerHeader`, `AppDrawerItem`, and `AppTopBar` give the main and demo shells the same styling. The main app owns grouped destinations, icons, account information and adaptive tabs/rail. The demo owns its flat drawer list, launcher title and Back action. `AppDivider` uses a 1dp theme outline in the drawer, Profile and Login.
+- `AppDrawerHeader`, `AppDrawerItem`, `AppTopBar`, and the primary navigation bar/rail give both shells the same styling. The main app owns grouped destinations and account information. The demo owns its flat drawer list, launcher title and Back action. `AppDivider` separates Library and moderation rows as well as drawer, Profile and Login content.
 - `AppCheckboxRow` accepts a plain label or custom label and supporting content. Keep the checkbox passive inside the 48dp-minimum toggle row. Admin Users and Permissions keep their own selection and enablement rules.
+- `EditorSectionsMenu` supplies section navigation for the question and assigned-exam editors. The screens retain their validation and dirty-exit guards. Transfers keeps independent Import and Export scroll positions and retains the drafts and queue across tab changes.
 - `AppCategoryField` uses a read-only anchored field and bounded menu. Callers supply the choices, current selection, missing-category label and validation focus. `AppMenuItem` supports standard category rows and compact quiz command rows.
 - `AppActionPanel` shares card insets. Use Selection for the tinted library actions and Elevated for the quiz setup summary. Callers choose when and where the panel appears.
 - `AppProgressBar` defaults to Standard (4dp). Thin (2dp) and Thick (8dp) are available and are shown alongside Standard in the shared preview. All three share the same colors and range semantics.

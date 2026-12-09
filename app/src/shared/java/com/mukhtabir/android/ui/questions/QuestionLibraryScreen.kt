@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
@@ -66,7 +65,7 @@ fun QuestionLibraryRoute(
     service: LearnerQuestions,
     defaultDifficulty: String,
     categoryService: LearnerCategories,
-    imageRepository: LearnerImages,
+    @Suppress("UNUSED_PARAMETER") imageRepository: LearnerImages,
     canReview: Boolean,
     canCreate: Boolean,
     canStartSessions: Boolean,
@@ -110,7 +109,9 @@ fun QuestionLibraryRoute(
     LaunchedEffect(bankRevision) { if (bankRevision > 0) viewModel.refresh(removedQuestionIds) }
     val defaultSessionLabel = stringResource(R.string.question_library)
     val last=recent.lastQuestionId?.takeUnless {it in removedQuestionIds}
-    val sessionIds = if (state.selectedIds.isNotEmpty()) state.selectedIds.toList() else state.items.map { it.id }
+    var selectionMode by rememberSaveable(userId, detailStateOwner) { mutableStateOf(false) }
+    val selecting = canStartSessions && (selectionMode || state.selectedIds.isNotEmpty())
+    val sessionIds = if (selecting) state.selectedIds.toList() else state.items.map { it.id }
     val detailSaver = remember(userId, detailStateOwner) {
         androidx.compose.runtime.saveable.Saver<Long?, List<String>>(
             save = { listOf(detailStateOwner, userId.toString(), it?.toString().orEmpty()) },
@@ -128,7 +129,25 @@ fun QuestionLibraryRoute(
         state.verifiedOnly || state.customPageSize != null)
     val canLaunch = !detailLocked && !state.isLoading && state.error == null && sessionIds.size in 1..maxQuestions
 
+    val selectionActions: @Composable () -> Unit = {
+        AppActionPanel(AppActionPanelStyle.SELECTION) {
+            Text(stringResource(R.string.ui_selected_count, com.mukhtabir.android.util.formatNumber(state.selectedIds.size)),
+                style = MaterialTheme.typography.labelLarge)
+            AppActionRow {
+                AppTextButton({
+                    viewModel.clearSelection()
+                    selectionMode = false
+                }, enabled = !state.isLoading && !detailLocked) {
+                    Text(stringResource(if (state.selectedIds.isEmpty()) R.string.done else R.string.clear_selection))
+                }
+                AppButton({ showPractice = true }, enabled = canLaunch) {
+                    Text(stringResource(R.string.library_practice, com.mukhtabir.android.util.formatNumber(sessionIds.size)))
+                }
+            }
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
+    val pinSelection = maxHeight >= AppLayoutTokens.sessionPinnedMinHeight * LocalDensity.current.fontScale.coerceAtLeast(1f)
     val split = detailContent != null && maxWidth >= AppLayoutTokens.detailPaneBreakpoint * LocalDensity.current.fontScale.coerceAtLeast(1f)
     val openQuestion: (Long) -> Unit = { id ->
         if (!detailLocked) {
@@ -159,11 +178,17 @@ fun QuestionLibraryRoute(
                                     state.verifiedOnly, state.customPageSize != null).count { it }))) }
                             if (hasActiveFilters) AppTextButton(viewModel::resetFilters) { Text(stringResource(R.string.library_reset)) }
                         }
-                        if (canStartSessions && state.items.isNotEmpty()) AppTextButton(viewModel::selectPage, enabled = !state.isLoading) {
-                            Text(stringResource(if (state.items.all { it.id in state.selectedIds }) R.string.deselect_page else R.string.select_page))
-                        }
-                        if (canStartSessions && state.items.isNotEmpty() && state.selectedIds.isEmpty()) {
-                            AppButton({ showPractice = true }, enabled = canLaunch) { Text(stringResource(R.string.library_practice, com.mukhtabir.android.util.formatNumber(sessionIds.size))) }
+                        if (canStartSessions && state.items.isNotEmpty()) {
+                            if (selecting) AppTextButton(viewModel::selectPage, enabled = !state.isLoading && !detailLocked) {
+                                Text(stringResource(if (state.items.all { it.id in state.selectedIds }) R.string.deselect_page else R.string.select_page))
+                            } else {
+                                AppOutlinedButton({ selectionMode = true }, enabled = !state.isLoading && !detailLocked) {
+                                    Text(stringResource(R.string.library_select_questions))
+                                }
+                                AppButton({ showPractice = true }, enabled = canLaunch) {
+                                    Text(stringResource(R.string.library_practice_page, com.mukhtabir.android.util.formatNumber(sessionIds.size)))
+                                }
+                            }
                         }
                     }
                     if (state.mode == LibraryMode.ALL) ActiveFilterSummary(
@@ -201,15 +226,16 @@ fun QuestionLibraryRoute(
                 ErrorState(throwable = failure, title = stringResource(R.string.library_ratings_failed),
                     onRetry = if (ratings.loading || ratings.savingId != null) null else ratingsVm::refresh)
             } }
+            if (selecting && !pinSelection) item(key = "selection-actions") { selectionActions() }
             items(state.items, key = { it.id }) { question ->
                 Column(Modifier.fillMaxWidth().then(if (detailId == question.id) Modifier.border(
                     AppLayoutTokens.selectedBorderWidth, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium) else Modifier)) {
-                QuestionLibraryCard(question, imageRepository, onClick = { openQuestion(question.id) },
+                QuestionLibraryRow(question, onOpen = { openQuestion(question.id) }, openEnabled = !detailLocked,
                     onVerify = ({ viewModel.verify(question.id) }).takeIf { canReview && !question.verified },
                     verifyEnabled = !detailLocked && !state.isLoading && question.id !in state.verifyingIds,
                     selected = question.id in state.selectedIds,
-                    onSelect = ({ viewModel.toggleSelection(question.id) }).takeIf { canStartSessions },
-                    selectionEnabled = !state.isLoading,
+                    onSelect = ({ viewModel.toggleSelection(question.id) }).takeIf { selecting },
+                    selectionEnabled = !state.isLoading && !detailLocked,
                     rating = ratings.rows[question.id],
                     ratingLoading = ratings.loading,
                     onRating = ({ ratingQuestionId = question.id }).takeIf { !detailLocked })
@@ -221,14 +247,7 @@ fun QuestionLibraryRoute(
         }
     }
     }
-    if (canStartSessions && state.selectedIds.isNotEmpty()) AppActionPanel(AppActionPanelStyle.SELECTION) {
-        Text(stringResource(R.string.ui_selected_count, com.mukhtabir.android.util.formatNumber(state.selectedIds.size)),
-            style = MaterialTheme.typography.labelLarge)
-        AppActionRow {
-            AppTextButton(viewModel::clearSelection, enabled = !state.isLoading) { Text(stringResource(R.string.clear_selection)) }
-            AppButton({ showPractice = true }, enabled = canLaunch) { Text(stringResource(R.string.library_practice, com.mukhtabir.android.util.formatNumber(sessionIds.size))) }
-        }
-    }
+    if (selecting && pinSelection) selectionActions()
     }
     if (detailContent != null && (split || detailId != null)) {
         Column(Modifier.weight(if (split) 1f - AppLayoutTokens.detailListFraction else 1f).fillMaxHeight()) {

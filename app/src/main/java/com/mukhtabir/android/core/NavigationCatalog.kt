@@ -33,7 +33,7 @@ object NavigationCatalog {
     /** Canonical destinations; empty and unauthorized drawer sections are omitted. */
     val moreDestinations: List<MoreDestination> = listOf(
         MoreDestination("more/questions", R.string.question_library, MaterialIcons.QUESTIONS),
-        MoreDestination("quizzes", R.string.quizzes, MaterialIcons.QUIZ, "tests.start"),
+        MoreDestination("quizzes", R.string.nav_practice, MaterialIcons.QUIZ, "tests.start"),
         MoreDestination("more/offline", R.string.offline_title, MaterialIcons.QUIZ),
         MoreDestination("more/planner", R.string.nav_planner, MaterialIcons.PLANNER),
         MoreDestination("more/knowledge_map", R.string.nav_knowledge_map, MaterialIcons.MAP),

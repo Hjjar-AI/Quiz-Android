@@ -21,7 +21,7 @@ The [latest JVM run](verification/checklist.md#android-device-and-contract-test-
 ## Other Android work
 
 - Verify the original launcher artwork and right-to-left reveal in both apps on API 23 and API 31 or later, in Arabic and English with system animations enabled and disabled. Include main first-run and saved-session startup, and demo cold start and expiry.
-- Complete the pending [Android screen design verification](verification/checklist.md#android-screen-design-pass) on matching main and demo builds after approval.
+- Verify the [learner and operator layouts](verification/checklist.md#learner-and-operator-layout-follow-up) on matching main and demo builds after approval. Keep the existing [screen design evidence](verification/checklist.md#android-screen-design-pass) tied to its recorded revisions.
 
 Application/device/API work remains in the [verification checklist](verification/checklist.md#remaining-checks). The [complete workflow audit](guides/workflow-audit.md) accounts for Aqaqeer 01–15 and Mukhtabir 00; source preparation grants no execution authorization.
 
