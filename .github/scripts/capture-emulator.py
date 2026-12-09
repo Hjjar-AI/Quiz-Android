@@ -630,13 +630,13 @@ def verify_demo_library(package, language, output, api):
     else:
         tap_node(menu)
     title = localized_label('question_library', language)
-    raw, library = find_device_control(package, title, text_matches(title),
+    raw, library = find_device_control(package, title, text_matches(title), clickable=True,
                                        failure_evidence=output / f'navigation-{language}-drawer-search.xml')
     (output / f'navigation-{language}-drawer.xml').write_bytes(raw)
     tap_node(library)
-    practice_prefix = localized_label('library_practice', language).split('%1$s')[0]
+    practice_prefix = localized_label('library_practice_page', language).split('%1$s')[0]
     raw, _ = find_device_control(package, 'practice available in the populated Library',
-                                lambda node: node.get('text', '').startswith(practice_prefix), scroll_down)
+                                lambda node: node.get('text', '').startswith(practice_prefix), scroll_down, clickable=True)
     (output / f'library-{language}.xml').write_bytes(raw)
 
 
@@ -647,22 +647,24 @@ def verify_demo_controls(package, output, report):
     checks.append('arabic-rtl-navigation')
     tap_node(demo_menu(package, 'ar', output / 'navigation-ar-from-library.xml'))
     settings_ar = localized_label('nav_settings', 'ar')
-    _, settings = find_device_control(package, settings_ar, text_matches(settings_ar), lambda tree: scroll_down(tree, 0.75))
+    _, settings = find_device_control(package, settings_ar, text_matches(settings_ar),
+                                      lambda tree: scroll_down(tree, 0.75), clickable=True)
     tap_node(settings)
     language = localized_label('language', 'ar')
-    _, section = find_device_control(package, language, text_matches(language), scroll_down)
+    _, section = find_device_control(package, language, text_matches(language), scroll_down, clickable=True)
     tap_node(section)
-    _, english = find_device_control(package, 'English choice', text_matches('English'), scroll_down)
+    _, english = find_device_control(package, 'English choice', text_matches('English'), scroll_down, clickable=True)
     tap_node(english)
     intro = localized_label('home_intro', 'en')
     find_device_control(package, intro, text_matches(intro))
     verify_demo_library(package, 'en', output, report['api'])
     checks.append('english-ltr-navigation')
-    tap_node(demo_menu(package, 'en', output / 'navigation-en-from-library.xml'))
     settings_en = localized_label('nav_settings', 'en')
-    _, settings = find_device_control(package, settings_en, text_matches(settings_en), lambda tree: scroll_down(tree, 0.25))
+    _, settings = find_device_control(package, 'Settings shortcut',
+                                      lambda node: node.get('content-desc') == settings_en, clickable=True)
     tap_node(settings)
-    verify_rotation(package, settings_en, output / 'settings.xml')
+    settings_content = localized_label('preferences_local', 'en')
+    verify_rotation(package, settings_content, output / 'settings.xml')
     checks.append('settings-rotation')
 
 

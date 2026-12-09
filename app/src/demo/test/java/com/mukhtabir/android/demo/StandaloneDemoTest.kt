@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import com.mukhtabir.android.core.AppPreferences
 import com.mukhtabir.android.core.DownloadedSession
 import com.mukhtabir.android.core.PendingSessionFinish
@@ -17,11 +18,17 @@ import com.mukhtabir.android.data.remote.PlannerWriteRequest
 import com.mukhtabir.android.data.remote.StartSessionRequest
 import com.mukhtabir.android.data.remote.SubmitAnswerRequest
 import com.mukhtabir.android.data.remote.TestMode
+import com.mukhtabir.android.data.remote.localizedForDisplay
+import com.mukhtabir.android.data.remote.newMaterial
+import com.mukhtabir.android.data.remote.questionTranslationApplied
+import com.mukhtabir.android.data.remote.translationFor
 import com.mukhtabir.android.util.QuestionContentLimits
 import com.mukhtabir.android.util.contentLength
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlinx.coroutines.runBlocking
+import org.junit.Before
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -31,6 +38,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
+private const val PRETEST_BOOK = "Psychiatry: PreTest Self-Assessment and Review — 14th Edition (2016)"
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], qualifiers = "en-rUS")
 class StandaloneDemoTest {
@@ -39,6 +48,7 @@ class StandaloneDemoTest {
     private val application get() = RuntimeEnvironment.getApplication()
     private val fixtures by lazy { DemoFixtures(application) }
     private val firstQuestionId get() = fixtures.questions.first().id
+    private val pretestQuestions get() = fixtures.questions.filter { it.sourceDocument == PRETEST_BOOK }
     private val unbookmarkedQuestionId get() = fixtures.questions.first { it.id !in fixtures.seed().bookmarks }.id
     private val context by lazy {
         val directory = storage.newFolder()
@@ -48,6 +58,11 @@ class StandaloneDemoTest {
     }
 
     private fun reopen() = DemoStore(context, fixtures::seed)
+
+    @Before fun setDemoClock() {
+        val openDay = DemoExpiry.lastDay.atTime(12, 0).toInstant(ZoneOffset.ofHours(3))
+        SystemClock.setCurrentTimeMillis(openDay.toEpochMilli())
+    }
 
     @Test fun `demo app owns its launcher and omits Internet permission`() {
         val packageName = application.packageName
@@ -62,10 +77,11 @@ class StandaloneDemoTest {
 
     @Test fun `packaged question bank has stable unique identities and valid grading material`() {
         val rows = fixtures.questions
-        assertEquals(547, rows.size)
+        assertEquals(1_047, rows.size)
         assertEquals(rows.size, rows.map { it.id }.toSet().size)
-        assertEquals(7, fixtures.sourceBooks.size)
+        assertEquals(8, fixtures.sourceBooks.size)
         assertEquals(rows.size, fixtures.sourceBooks.sumOf { it.count })
+        assertEquals(500, fixtures.sourceBooks.single { it.name == PRETEST_BOOK }.count)
         for (row in rows) {
             assertTrue(row.id > 0)
             assertFalse(row.sourceDocument.isNullOrBlank())
@@ -78,6 +94,39 @@ class StandaloneDemoTest {
             assertTrue(row.choices.all { it.isNotBlank() && it.contentLength() <= QuestionContentLimits.CHOICE })
             assertTrue(row.tags.isNotEmpty())
         }
+        val pretest = pretestQuestions
+        assertEquals(500, pretest.size)
+        assertEquals(13, fixtures.categories.size)
+        assertEquals(fixtures.categories.map { it.id }.toSet(), pretest.map { requireNotNull(it.category) }.toSet())
+        for (row in pretest) {
+            assertTrue(questionTranslationApplied(row.translations, row.choices.size, "en-US"))
+            val english = row.localizedForDisplay("en-US")
+            assertNotEquals(row.question, english.question)
+            assertTrue(english.question.contentLength() <= QuestionContentLimits.QUESTION)
+            assertTrue(english.choices.all { it.contentLength() <= QuestionContentLimits.CHOICE })
+            assertTrue(requireNotNull(english.explanation).contentLength() in 1..QuestionContentLimits.EXPLANATION)
+            assertEquals(row.correctAnswer, english.correctAnswer)
+        }
+        val caseRows = pretest.filter { it.case != null }
+        assertEquals(53, caseRows.size)
+        val byCase = caseRows.groupBy { requireNotNull(it.case?.id) }
+        assertEquals(25, byCase.size)
+        for (siblings in byCase.values) {
+            assertEquals((1..siblings.size).toList(), siblings.map { requireNotNull(it.caseOrder) }.sorted())
+            val original = requireNotNull(siblings.first().case)
+            assertTrue(siblings.all { it.case == original })
+            val english = original.localizedForDisplay("en-US")
+            assertNotEquals(original.stem, english.stem)
+            assertTrue(requireNotNull(original.stem).contentLength() in 1..QuestionContentLimits.CASE_STEM)
+            assertTrue(requireNotNull(english.stem).contentLength() in 1..QuestionContentLimits.CASE_STEM)
+        }
+    }
+
+    @Test fun `demo stays available until midnight in Damascus at the end of its last day`() {
+        val cutoff = DemoExpiry.lastDay.plusDays(1).atStartOfDay(ZoneOffset.ofHours(3)).toInstant().toEpochMilli()
+        assertEquals(1L, DemoExpiry.millisRemaining(cutoff - 1))
+        assertFalse(DemoExpiry.hasExpired(cutoff - 1))
+        assertTrue(DemoExpiry.hasExpired(cutoff))
     }
 
     @Test fun `demo quiz includes only selected source questions and rejects explicitly empty ids`() = runBlocking {
@@ -88,6 +137,23 @@ class StandaloneDemoTest {
         assertEquals(setOf(source.name), session.questionIds.map { fixtures.byId.getValue(it).sourceDocument }.toSet())
         val empty = runCatching { sessions.start(TestMode.EXAM, StartSessionRequest(3, questionIds = emptyList())) }
         assertEquals(400, (empty.exceptionOrNull() as? ApiException)?.statusCode)
+    }
+
+    @Test fun `demo practice and downloads cap selections at one hundred questions`() = runBlocking {
+        val store = reopen()
+        val sessions = DemoSessions(store, fixtures)
+        val offline = DemoOffline(store, fixtures)
+        val ids = pretestQuestions.take(101).map { it.id }
+        val capped = sessions.start(TestMode.STUDY, StartSessionRequest(101, sourceDocument = PRETEST_BOOK))
+        assertEquals(100, capped.questionIds.size)
+        assertTrue(capped.questionIds.all { fixtures.byId.getValue(it).sourceDocument == PRETEST_BOOK })
+
+        val oversized = runCatching { sessions.start(TestMode.EXAM, StartSessionRequest(101, questionIds = ids)) }
+        assertEquals(400, (oversized.exceptionOrNull() as? ApiException)?.statusCode)
+        val pack = offline.download(ids.take(100), fullBank = false, includeImages = false)
+        assertEquals(100, pack.questions.size)
+        val oversizedPack = runCatching { offline.download(ids, fullBank = false, includeImages = false) }
+        assertEquals(400, (oversizedPack.exceptionOrNull() as? ApiException)?.statusCode)
     }
 
     @Test fun `source and tag select the same practice pool and downloadable catalogue`() = runBlocking {
@@ -112,6 +178,56 @@ class StandaloneDemoTest {
         val active = DemoSessions(store, fixtures).start(TestMode.STUDY,
             StartSessionRequest(explicitIds.size, questionIds = explicitIds, sourceDocument = book, tagsFilter = selected.tags))
         assertEquals(explicitIds, active.questionIds)
+    }
+
+    @Test fun `PreTest chapter filters practice and preserves bilingual questions in an offline pack`() = runBlocking {
+        val store = reopen()
+        val catalog = DemoCatalog(store, fixtures)
+        val offline = DemoOffline(store, fixtures)
+        val sample = pretestQuestions.first { it.case != null }
+        val categoryId = requireNotNull(sample.category)
+        val selected = OfflineSelection(book = PRETEST_BOOK, categories = listOf(categoryId))
+        val expected = pretestQuestions.filter { it.category == categoryId }.map { it.id }.toSet()
+        assertEquals(13, catalog.sourceBookFilters(PRETEST_BOOK).categories.size)
+        assertTrue(offline.filterOptions().categories.any { it.id == categoryId })
+        assertEquals(expected.size, catalog.availableCount(categoryIds = selected.categories, sourceDocument = selected.book))
+
+        val page = offline.catalog(0, null, selected)
+        assertEquals(expected, page.questionIds.toSet())
+        assertEquals(expected.size, page.total)
+        val session = DemoSessions(store, fixtures).start(TestMode.STUDY,
+            StartSessionRequest(expected.size, categoryIds = selected.categories, sourceDocument = selected.book))
+        assertEquals(expected, session.questionIds.toSet())
+
+        val pack = offline.download(listOf(sample.id), fullBank = false, includeImages = false)
+        val previousPacks = store.readOffline(SAMPLE_USER_ID, localOnly = true).getOrThrow()
+        store.writeOffline(SAMPLE_USER_ID, localOnly = true, previousPacks + pack.newMaterial(), null).getOrThrow()
+        val reopened = reopen()
+        reopened.setConnected(false)
+        val saved = reopened.readOfflinePack(SAMPLE_USER_ID, localOnly = true, pack.id).getOrThrow()
+        assertEquals(sample, saved.pack.questions.single())
+    }
+
+    @Test fun `PreTest study answer returns translated feedback only after submission`() = runBlocking {
+        val sample = pretestQuestions.first()
+        val sessions = DemoSessions(reopen(), fixtures)
+        val session = sessions.start(TestMode.STUDY, StartSessionRequest(1, questionIds = listOf(sample.id)))
+        val page = sessions.question(TestMode.STUDY, session.sessionId).question
+        assertTrue(questionTranslationApplied(page.translations, page.choices.size, "en"))
+        assertNull(translationFor(page.translations, "en")?.get("explanation"))
+        assertNull(page.explanation)
+        assertNull(page.correctAnswer)
+
+        val feedback = sessions.submit(TestMode.STUDY, SubmitAnswerRequest(
+            session.sessionId, answer = requireNotNull(sample.correctAnswer), action = "same", expectedIndex = 0,
+        ))
+        assertEquals(true, feedback.isCorrect)
+        assertEquals(sample.explanation, feedback.explanation)
+        val englishFeedback = requireNotNull(translationFor(feedback.feedbackTranslations, "en"))
+        assertEquals(setOf("explanation"), englishFeedback.keys)
+        assertEquals(translationFor(sample.translations, "en")?.get("explanation"), englishFeedback["explanation"])
+        val display = page.localizedForDisplay("en-US", feedback.feedbackTranslations, feedback.explanation, showExplanation = true)
+        assertEquals(sample.localizedForDisplay("en-US").explanation, display.explanation)
     }
 
     @Test fun `reopening older demo progress preserves history and packs while retiring old active sessions`() = runBlocking {
@@ -174,17 +290,25 @@ class StandaloneDemoTest {
     @Test fun `uncertain answer can be read after reopening and recall and exam keep reveal rules`() = runBlocking {
         val store = reopen()
         val sessions = DemoSessions(store, fixtures)
-        val recall = sessions.start(TestMode.RECALL, StartSessionRequest(1, questionIds = listOf(firstQuestionId)))
+        val sample = pretestQuestions.first()
+        val recall = sessions.start(TestMode.RECALL, StartSessionRequest(1, questionIds = listOf(sample.id)))
         val hidden = sessions.question(TestMode.RECALL, recall.sessionId).question
         assertTrue(hidden.choicesHidden)
         assertTrue(hidden.choices.isEmpty())
         assertNull(hidden.correctAnswer)
-        val correct = requireNotNull(fixtures.byId.getValue(firstQuestionId).correctAnswer)
+        assertNull(hidden.explanation)
+        val hiddenEnglish = translationFor(hidden.translations, "en")
+        assertNull(hiddenEnglish?.get("choices"))
+        assertNull(hiddenEnglish?.get("explanation"))
+        val correct = requireNotNull(sample.correctAnswer)
         val answer = SubmitAnswerRequest(recall.sessionId, answer = correct, action = "same", expectedIndex = 0, confidence = 3)
         assertEquals(400, (runCatching { sessions.submit(TestMode.RECALL, answer) }.exceptionOrNull() as? ApiException)?.statusCode)
 
         sessions.submit(TestMode.RECALL, answer.copy(answer = null, preAnswer = "My prediction"))
-        assertFalse(sessions.question(TestMode.RECALL, recall.sessionId).question.choicesHidden)
+        val revealed = sessions.question(TestMode.RECALL, recall.sessionId).question
+        assertFalse(revealed.choicesHidden)
+        assertTrue(questionTranslationApplied(revealed.translations, revealed.choices.size, "en"))
+        assertNull(translationFor(revealed.translations, "en")?.get("explanation"))
         store.arm(DemoFailure.ANSWER, true)
         assertTrue(runCatching { sessions.submit(TestMode.RECALL, answer) }.exceptionOrNull() is DemoConnectionException)
 
@@ -193,15 +317,21 @@ class StandaloneDemoTest {
         assertEquals(correct, saved.savedAnswer)
         assertEquals("My prediction", saved.savedPreAnswer)
         assertEquals(true, saved.savedIsCorrect)
+        assertEquals(sample.localizedForDisplay("en").explanation,
+            saved.question.localizedForDisplay("en", showExplanation = true).explanation)
 
-        val exam = resumed.start(TestMode.EXAM, StartSessionRequest(1, questionIds = listOf(firstQuestionId)))
-        assertEquals(8, exam.durationMinutes)
-        resumed.submit(TestMode.EXAM, answer.copy(sessionId = exam.sessionId))
+        val exam = resumed.start(TestMode.EXAM, StartSessionRequest(1, questionIds = listOf(sample.id)))
+        assertEquals(60, exam.durationMinutes)
+        val examFeedback = resumed.submit(TestMode.EXAM, answer.copy(sessionId = exam.sessionId))
+        assertNull(examFeedback.isCorrect)
+        assertNull(examFeedback.explanation)
+        assertTrue(examFeedback.feedbackTranslations.isEmpty())
         val examPage = resumed.questions(TestMode.EXAM, exam.sessionId).questions.single()
         assertEquals(correct, examPage.savedAnswer)
         assertNull(examPage.savedIsCorrect)
         assertNull(examPage.question.correctAnswer)
         assertNull(examPage.question.explanation)
+        assertNull(translationFor(examPage.question.translations, "en")?.get("explanation"))
     }
 
     @Test fun `finish response loss leaves one durable completion and preserves the recovery marker`() = runBlocking {

@@ -85,6 +85,8 @@ class OfflineStudyScreenInteractionTest {
         compose.onNodeWithText(text(R.string.offline_sync)).assertDoesNotExist()
     }
     @Test fun `local-only screen hides online download and upload actions`() {
+        compose.onNodeWithText(text(R.string.offline_saved_packs)).assertExists()
+        compose.onNodeWithText(text(R.string.offline_manage_downloads)).assertDoesNotExist()
         clickReady(R.string.offline_open)
         compose.onNodeWithText(text(R.string.offline_sync)).assertDoesNotExist()
         compose.onNodeWithText(text(R.string.offline_check_updates)).assertDoesNotExist()

@@ -52,17 +52,23 @@ class NavigationContractTest {
         }
     }
 
-    @Test fun `launch presets and setup requests can each be consumed only once`() {
+    @Test fun `launch presets and category setup requests can each be consumed only once`() {
         val holder = QuizPresetHolder()
-        holder.configure(TestMode.STUDY)
-        assertEquals(TestMode.STUDY, holder.consumeSetupMode())
-        assertNull(holder.consumeSetupMode())
+        holder.configure(TestMode.STUDY, categoryId = 24)
+        assertEquals(QuizSetupTarget(TestMode.STUDY, 24), holder.consumeSetupTarget())
+        assertNull(holder.consumeSetupTarget())
         holder.configure(TestMode.EXAM)
+        assertEquals(QuizSetupTarget(TestMode.EXAM, null), holder.setupTarget.value)
         val preset = QuizPreset(TestMode.RECALL, listOf(14, 13), "Practice")
         holder.set(preset)
-        assertNull(holder.consumeSetupMode())
+        assertNull(holder.consumeSetupTarget())
         assertEquals(preset, holder.consume())
         assertNull(holder.consume())
+        holder.set(preset)
+        holder.configure(TestMode.RECALL)
+        assertNull(holder.consume())
+        holder.clear()
+        assertNull(holder.consumeSetupTarget())
         holder.set(preset)
         holder.clear()
         assertNull(holder.consume())

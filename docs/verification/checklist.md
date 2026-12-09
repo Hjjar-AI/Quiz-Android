@@ -296,6 +296,8 @@ Reviewed production callers, enablement and recovery boundaries, checked 280 ref
 
 The demo bank now includes 500 bilingual PreTest questions alongside the 547 existing exam questions. Offline asset checks matched chapter counts, question UUIDs, answer positions and bilingual choices to the reviewed exports and verified 13 chapter categories, 25 shared cases and 1,047 unique question IDs. The exam asset and seeded progress inputs are unchanged. Test execution, compilation, and device checks for source and chapter filtering, bilingual feedback and offline practice remain pending.
 
+The test follow-up covers the expanded bank, chapter-filtered practice and frozen offline packs, bilingual feedback, the 60-minute exam timer, the 100-question limits and the Damascus expiry boundary. Navigation tests use the shared category setup target. Emulator capture uses the current Library action and checks that the top-bar Settings shortcut opens the Settings page before and after rotation. GitHub JVM and emulator execution are pending.
+
 ### 2026-12-05 reviewed question bank
 
 The standalone demo now uses 547 canonical Arabic exam questions for fresh installs and resets. Offline checks matched all eight selected JSON deliveries to their companion CSVs and confirmed source coverage, answer positions and unique question identities. The July 2019 pair matched its collection-level validation hashes. Existing completed results and separately saved offline packs keep their snapshots when the demo loads progress from an earlier install. Retired catalogue references are removed from active demo state. The current asset and source have not been built or exercised on a device.
