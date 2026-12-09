@@ -22,9 +22,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -42,8 +44,10 @@ import com.mukhtabir.android.data.remote.LearnerNotices
 import com.mukhtabir.android.data.remote.LearnerTips
 import com.mukhtabir.android.data.remote.MasterExamNoticesDto
 import com.mukhtabir.android.data.remote.TipsResponseDto
+import com.mukhtabir.android.shared.R as SharedR
 import com.mukhtabir.android.ui.components.AppLaunchLayout
 import com.mukhtabir.android.ui.components.AppPageHeading
+import com.mukhtabir.android.ui.components.StartupLogoScreen
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.theme.MukhtabirTheme
 import com.mukhtabir.android.util.formatCalendarDate
@@ -74,6 +78,8 @@ class DemoActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         expired = DemoExpiry.hasExpired()
         setContent {
+            var startupFinished by rememberSaveable { mutableStateOf(false) }
+            val showingStartupSplash = !expired && !startupFinished
             val activeRuntime = if (expired) null else runtime
             val preferences = activeRuntime?.preferences ?: expiredPreferences
             val theme by preferences.theme.collectAsLifecycleState()
@@ -83,13 +89,15 @@ class DemoActivity : ComponentActivity() {
                 else -> theme in AppPreferences.DARK_THEMES
             }
             MukhtabirTheme(darkTheme = dark, preference = theme, display = display) {
-                val barColor = MaterialTheme.colorScheme.surface.toArgb()
+                val darkBars = dark || showingStartupSplash
+                val barColor = if (showingStartupSplash) colorResource(SharedR.color.startup_background).toArgb()
+                    else MaterialTheme.colorScheme.surface.toArgb()
                 SideEffect {
                     val transparent = android.graphics.Color.TRANSPARENT
                     enableEdgeToEdge(
-                        statusBarStyle = if (dark) SystemBarStyle.dark(transparent)
+                        statusBarStyle = if (darkBars) SystemBarStyle.dark(transparent)
                             else SystemBarStyle.light(transparent, transparent),
-                        navigationBarStyle = if (dark) SystemBarStyle.dark(barColor)
+                        navigationBarStyle = if (darkBars) SystemBarStyle.dark(barColor)
                             else SystemBarStyle.light(barColor, barColor),
                     )
                 }
@@ -106,6 +114,8 @@ class DemoActivity : ComponentActivity() {
                                 )
                             }
                         }
+                    } else if (showingStartupSplash) {
+                        StartupLogoScreen { startupFinished = true }
                     } else {
                         DemoShell(activeRuntime, onReset = {
                             activeRuntime.reset()

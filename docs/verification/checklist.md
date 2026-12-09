@@ -2,6 +2,10 @@
 
 Current evidence and pending verification only. Reusable implementation guidance stays in the [native UI](../guides/native-ui.md) and [offline/recovery](../guides/offline-and-recovery.md) guides.
 
+## 2026-12-10 Original launcher artwork on the splash
+
+Both system splash layouts reference the same untinted PNG as the launcher. The main and demo share the in-app right-to-left reveal over a dark background. Checked all seven launcher PNGs byte for byte, the system mask geometry, the reveal direction, reduced motion and demo expiry routing in source. APK and device rendering checks remain pending. [Remaining checks](../workPlan.md#other-android-work).
+
 ## 2026-12-07 Android launcher, splash and demo limits
 
 Both apps use one launcher asset set and show the same calligraphy on their splash screens. The demo allows 100 questions per session or pack and gives new exams 60 minutes. Checked the seven moved PNGs against their original bytes, splash XML and mask geometry, demo limits and local storage paths in production source, and diff whitespace. APK builds, automated suites and device rendering remain unverified. [Remaining checks](../workPlan.md).

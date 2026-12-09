@@ -83,6 +83,6 @@ Only with real callers: labelled multi-series chart colors/markers, motion-gated
 
 Both apps use the shared transparent `@mipmap/ic_launcher` PNGs generated from [the square **مُختبِر** calligraphy master](../../artwork/app_icon.png). Run `python3 artwork/generate_launcher_icons.py` with FFmpeg to export all densities with the master’s framing. Verify readability and launcher normalization on a device.
 
-Both system splash screens use the same calligraphy, padded for Android's icon mask and tinted for contrast. The main app also reveals it during first-run and saved-session startup. The demo goes from its splash to Home. The sign-in wordmark has its own generator, `python3 artwork/generate_startup_wordmark.py` (Fontconfig/Pango/Cairo).
+Both system splash screens use the launcher PNG in its original colors, with space around it inside Android's icon mask and a dark background for contrast. The in-app splash reveals that same PNG from right to left in both languages and honors reduced motion. The sign-in wordmark has its own generator, `python3 artwork/generate_startup_wordmark.py` (Fontconfig/Pango/Cairo).
 
 Device diagnostics when authorized: `adb devices -l`, `adb shell pidof com.mukhtabir.android`, `adb logcat --pid=PID -v threadtime`. Signing stays external; verify minified serialization/navigation before distribution.

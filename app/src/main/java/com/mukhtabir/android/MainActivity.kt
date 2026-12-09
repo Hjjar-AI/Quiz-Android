@@ -19,15 +19,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.colorResource
 import com.mukhtabir.android.core.AppPreferences
 import com.mukhtabir.android.core.ThemePreference
 import com.mukhtabir.android.ui.MukhtabirApp
 import com.mukhtabir.android.ui.auth.ServerSetupScreen
-import com.mukhtabir.android.ui.components.AppLaunchLayout
-import com.mukhtabir.android.ui.components.StartupBrand
+import com.mukhtabir.android.ui.components.StartupLogoScreen
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.theme.MukhtabirTheme
 
@@ -56,6 +55,7 @@ class MainActivity : ComponentActivity() {
             // Unconfigured installs do not enter MukhtabirApp's saved-login splash.
             // Save completion through rotation and language recreation.
             var welcomeSplashFinished by rememberSaveable { mutableStateOf(app.serverSettings.read() != null) }
+            val showingWelcomeSplash = !welcomeSplashFinished
             var requestedFileSlot by rememberSaveable { mutableStateOf<Int?>(null) }
             val darkTheme = when (theme) {
                 ThemePreference.SYSTEM -> isSystemInDarkTheme()
@@ -64,21 +64,18 @@ class MainActivity : ComponentActivity() {
                 else -> false
             }
             MukhtabirTheme(darkTheme = darkTheme, preference = theme, display = display) {
-                val barColor = androidx.compose.material3.MaterialTheme.colorScheme.surface.toArgb()
+                val darkBars = darkTheme || showingWelcomeSplash
+                val barColor = if (showingWelcomeSplash) colorResource(R.color.startup_background).toArgb()
+                    else androidx.compose.material3.MaterialTheme.colorScheme.surface.toArgb()
                 SideEffect {
                     val transparent = android.graphics.Color.TRANSPARENT
                     enableEdgeToEdge(
-                        statusBarStyle = if (darkTheme) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent),
-                        navigationBarStyle = if (darkTheme) SystemBarStyle.dark(barColor) else SystemBarStyle.light(barColor, barColor),
+                        statusBarStyle = if (darkBars) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent),
+                        navigationBarStyle = if (darkBars) SystemBarStyle.dark(barColor) else SystemBarStyle.light(barColor, barColor),
                     )
                 }
-                if (!welcomeSplashFinished) Surface(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                        AppLaunchLayout {
-                            StartupBrand(
-                                modifier = Modifier.align(Alignment.CenterHorizontally), onFinished = { welcomeSplashFinished = true })
-                        }
-                    }
+                if (showingWelcomeSplash) {
+                    StartupLogoScreen { welcomeSplashFinished = true }
                 } else if(editingServer || app.serverSettings.read()==null) Surface(Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                         ServerSetupScreen(app.serverSettings,app.serverSettings.read().orEmpty(),

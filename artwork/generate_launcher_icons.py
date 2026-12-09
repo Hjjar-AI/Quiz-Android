@@ -57,7 +57,7 @@ def main():
         run_ffmpeg('-v', 'error', '-y', '-i', SOURCE, '-vf', filters,
                     '-frames:v', '1', '-threads', '1', target)
         print(f'{density}: {size}x{size}')
-    # The system splash and optional adaptive foreground use the padded artwork.
+    # Export padded artwork for the optional adaptive foreground.
     # Keep the mark at 52dp on its 108dp layer for mask clearance.
     target = RES / 'drawable-nodpi/ic_launcher_artwork.png'
     target.parent.mkdir(parents=True, exist_ok=True)
