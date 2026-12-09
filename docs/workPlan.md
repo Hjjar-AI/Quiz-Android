@@ -15,7 +15,7 @@ The [latest JVM run](verification/checklist.md#android-device-and-contract-test-
 
 - Verify launch and resume on each side of the expiry boundary, an open session crossing midnight, clock changes, and the Arabic and English expiry screen.
 - Verify the 100-question session and pack limits, the 60-minute timer for new exams, and retained progress across restart in airplane mode.
-- Verify the new JVM demo cases for source-filtered practice and downloads, completed history, offline packs and retired sample sessions. Review Arabic question rendering in both locales on a matching app build.
+- Verify the 500-question PreTest source and chapter filters in practice and downloads. Check Arabic and English questions, matching choices, case stems and feedback across study, recall, exam review and offline practice. Check existing history, packs and active sessions after updating the demo.
 - Verify main sign-in and saved-download behavior against a matching backend. Workflow 07 confirmed both debug APKs launch side by side on all six APIs.
 - Confirm the next approved local demo assemble exports the versioned APK to `Desktop/Mukhtabir/demo/debug/`. The hosted producer verifies the same export layout under its runner directory.
 - Verify Arabic/English, large text, restoration, failure recovery and upload deduplication. Workflow 06 uploaded separate main and demo APK artifacts. Workflow 07 built and verified the debug APKs for both apps.

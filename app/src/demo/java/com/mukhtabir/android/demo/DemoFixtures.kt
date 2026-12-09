@@ -7,8 +7,7 @@ import java.time.temporal.ChronoUnit
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
-internal class DemoFixtures(context: Context) {
-    val categories = emptyList<CategoryDto>()
+internal class DemoFixtures(private val context: Context) {
     val user = UserDto(
         id = SAMPLE_USER_ID,
         username = "demo",
@@ -16,10 +15,20 @@ internal class DemoFixtures(context: Context) {
         role = "member",
         capabilities = listOf("tests.start", "tests.view_own_history"),
     )
-    val questions: List<QuestionDto> by lazy {
+    private val reviewedQuestions by lazy { loadQuestions("reviewed_questions.json") }
+    val questions by lazy { reviewedQuestions + loadQuestions("pretest_psychiatry14.json") }
+    val categories by lazy {
+        questions.mapNotNull { question ->
+            val id = question.category ?: return@mapNotNull null
+            val name = question.categoryName ?: return@mapNotNull null
+            CategoryDto(id = id, name = name)
+        }.distinctBy { it.id }
+    }
+
+    private fun loadQuestions(asset: String): List<QuestionDto> {
         // The asset retains the export UUID alongside its derived numeric demo ID.
         val json = Json { ignoreUnknownKeys = true }
-        context.assets.open("reviewed_questions.json").bufferedReader().use { reader ->
+        return context.assets.open(asset).bufferedReader().use { reader ->
             json.decodeFromString(ListSerializer(QuestionDto.serializer()), reader.readText())
         }.map { question ->
             question.copy(difficulty = question.difficulty.ifBlank { "medium" })
@@ -33,7 +42,7 @@ internal class DemoFixtures(context: Context) {
 
     fun seed(): DemoData {
         val yesterday = Instant.now().minus(1, ChronoUnit.DAYS)
-        val first = questions.take(3)
+        val first = reviewedQuestions.take(3)
         val wrongAnswer = if (first[1].correctAnswer == 1) 2 else 1
         val answers = listOf(
             SessionAnswerBaseline(first[0].correctAnswer, 3),
@@ -43,7 +52,7 @@ internal class DemoFixtures(context: Context) {
         val result = buildDemoResult("sample-study", 1, TestMode.STUDY.path, first, answers, 105)
         val completion = DemoCompletion(result, yesterday.minusSeconds(105).toString(), yesterday.toString(),
             first[0].sourceDocument)
-        val pack = OfflinePack("sample-pack", "sample", questions.takeLast(4), imagesIncluded = false)
+        val pack = OfflinePack("sample-pack", "sample", reviewedQuestions.takeLast(4), imagesIncluded = false)
         return DemoData(
             bookmarks = first.map { it.id }.toSet(),
             completions = mapOf("sample-study" to completion),

@@ -83,7 +83,13 @@ internal class DemoSessions(private val data: DemoStore, private val fixtures: D
             val new = old.copy(answer = answer ?: old.answer, confidence = request.confidence ?: old.confidence,
                 preAnswer = preAnswer, errorReason = request.errorReason ?: old.errorReason)
             val confirmed = new.answer?.let { it == question.correctAnswer }.takeUnless { mode == TestMode.EXAM }
-            val result = AnswerSubmissionDto(target, question.explanation.takeIf { confirmed != null }, confirmed)
+            val feedbackTranslations = if (confirmed == null) JsonObject(emptyMap()) else {
+                JsonObject(question.translations.mapValues { (_, content) ->
+                    JsonObject((content as JsonObject).filterKeys { it == "explanation" })
+                })
+            }
+            val result = AnswerSubmissionDto(target, question.explanation.takeIf { confirmed != null }, confirmed,
+                feedbackTranslations = feedbackTranslations)
             val updated = item.copy(session = session.copy(currentIndex = target),
                 answers = if (new == old) item.answers else item.answers + (index to new))
             snapshot.withSession(updated) to result
