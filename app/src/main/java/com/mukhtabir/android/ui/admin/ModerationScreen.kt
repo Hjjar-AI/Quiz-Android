@@ -60,7 +60,10 @@ import com.mukhtabir.android.ui.components.AppLoadingRow
 import com.mukhtabir.android.ui.theme.AppTheme
 
 @Composable
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+)
 fun ModerationRoute(mode: ModerationMode, service: ModerationService, pageSize: Int, userId: Long,
     canManage: Boolean, onBack: () -> Unit, onOpenQuestion: (Long) -> Unit,
     onQuestionsChanged: () -> Unit, onBusyChanged: (Boolean) -> Unit) {
