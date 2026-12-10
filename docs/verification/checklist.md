@@ -10,7 +10,16 @@ Both runs used `main` at `ec6f4114d12ea4a9305f25c663d7db7ca6f16413`, attempt 1. 
 - **JVM.** The same debug compilation error blocked all three module suites. No JVM reports were produced. [JVM job](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/48434767393/job/148770505071)
 - **Emulator.** The main debug APK build failed at shared compilation. The demo build and all six API captures were skipped. The verdict recorded the missing producer receipt and capture reports. [Workflow 07](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/48434835823)
 
-Restored the import in [QuizResultsContent.kt](../../app/src/shared/java/com/mukhtabir/android/ui/quiz/QuizResultsContent.kt) and checked it against the shared DTO declaration. Compilation, JVM and emulator verification of the fix remain pending.
+Restored the import in [QuizResultsContent.kt](../../app/src/shared/java/com/mukhtabir/android/ui/quiz/QuizResultsContent.kt). On `bedded8d5cdd2015d3f0f9f8c33cff0f56ab7d7f`, attempt 1, [workflow 03](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/48501461633) compiled shared Kotlin in debug and release. Main Kotlin compilation failed in both variants because `ModerationRoute` called `AppActionRow` without opting in to `ExperimentalLayoutApi`. The main JVM suite was blocked. Shared passed all 72 tests and demo passed all 15, with zero skipped. [Workflow 07](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/48501558593) hit the same main compilation error before the six-API matrix started.
+
+Added the layout opt-in in `ModerationRoute` on `main` at `2dcd95634dd8892c694aaf135e6ee516fa0f3ade`. Both reruns passed on attempt 1. Times are Damascus local time on 2026-12-10.
+
+| Run | Created | Inputs | Result |
+| --- | --- | --- | --- |
+| [03 Compilation and JVM](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/48502831672) | 11:15:03 | `confirm=true`, `operation=all` | Debug and release compilation passed. JVM XML confirmed 381 passes with zero failures, errors or skips. Main passed 294, shared 72 and demo 15. |
+| [07 Emulator with visual evidence](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/48503444670) | 11:18:58 | `confirm=true`, `api=all`, `checks=capture` | Both debug APKs built. The final verdict passed all 12 app/API combinations across APIs 23, 25, 26, 29, 34 and 35. |
+
+All 12 emulator reports matched the producer receipt and confirmed installed APK bytes and package cleanup. Capture mode verified main startup and the demo's normal and enlarged text captures.
 
 ## 2026-12-10 Shared learner shell and Settings
 
