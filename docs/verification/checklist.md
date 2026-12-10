@@ -2,6 +2,16 @@
 
 Current evidence and pending verification only. Reusable implementation guidance stays in the [native UI](../guides/native-ui.md) and [offline/recovery](../guides/offline-and-recovery.md) guides.
 
+## 2026-12-10 Shared Kotlin compilation failure
+
+Both runs used `main` at `ec6f4114d12ea4a9305f25c663d7db7ca6f16413`, attempt 1. The retained Gradle logs identify an unresolved `SessionResultItemDto` in `ResultBreakdowns` as the first error in each failed job.
+
+- **Compilation.** Workflow 03 failed in `:shared:compileDebugKotlin` and `:shared:compileReleaseKotlin`. [Workflow 03](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/48434767393)
+- **JVM.** The same debug compilation error blocked all three module suites. No JVM reports were produced. [JVM job](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/48434767393/job/148770505071)
+- **Emulator.** The main debug APK build failed at shared compilation. The demo build and all six API captures were skipped. The verdict recorded the missing producer receipt and capture reports. [Workflow 07](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/48434835823)
+
+Restored the import in [QuizResultsContent.kt](../../app/src/shared/java/com/mukhtabir/android/ui/quiz/QuizResultsContent.kt) and checked it against the shared DTO declaration. Compilation, JVM and emulator verification of the fix remain pending.
+
 ## 2026-12-10 Shared learner shell and Settings
 
 Main and demo now use the same [Compose shell](../../app/src/shared/java/com/mukhtabir/android/ui/navigation/LearnerAppShell.kt), [drawer catalog](../../app/src/shared/java/com/mukhtabir/android/core/AppDestinationCatalog.kt) and [learner settings](../../app/src/shared/java/com/mukhtabir/android/ui/settings/LearnerSettings.kt). The demo uses the main app's default list page size and displays its simulated connection status in the shared banner. The two apps supply their own routes, stores, account or sample data, and connection controls.

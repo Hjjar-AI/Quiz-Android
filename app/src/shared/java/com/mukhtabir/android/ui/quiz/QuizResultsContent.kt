@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.data.remote.LearnerImages
+import com.mukhtabir.android.data.remote.SessionResultItemDto
 import com.mukhtabir.android.data.remote.SessionResultsDto
 import com.mukhtabir.android.data.remote.TestMode
 import com.mukhtabir.android.ui.components.*

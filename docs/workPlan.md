@@ -1,6 +1,8 @@
 # Remaining repository work
 
-The [latest JVM run](verification/checklist.md#android-device-and-contract-test-implementation) passed all 377 cases on `3f8bb69`, including the corrected blueprint revocation regression, and generated JaCoCo reports for all three modules. The [hosted release follow-up](verification/checklist.md#lint-cache-and-api-35-radio-preparation) passed production lint, release APK inspection and minified startup on APIs 23 and 35.
+Verify the restored quiz results import with shared debug and release compilation, then complete the JVM and six-API capture checks blocked on `ec6f411`. [Failed run evidence](verification/checklist.md#2026-12-10-shared-kotlin-compilation-failure)
+
+The [last passing JVM run](verification/checklist.md#android-device-and-contract-test-implementation) passed all 377 cases on `3f8bb69`, including the corrected blueprint revocation regression, and generated JaCoCo reports for all three modules. The [hosted release follow-up](verification/checklist.md#lint-cache-and-api-35-radio-preparation) passed production lint, release APK inspection and minified startup on APIs 23 and 35.
 
 ## Git, API and Android test follow-up
 
