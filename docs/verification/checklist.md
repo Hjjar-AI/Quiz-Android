@@ -8,7 +8,10 @@ Implemented shared spacing, semantic shapes, Amiri Bold headings, selection and 
 
 Production Kotlin syntax, bilingual string references and placeholders, font identity and checksum, and diff whitespace were checked locally. Compilation, focused JVM suites, and device/accessibility verification are pending approval. Verify both apps at Default and Compact density, in Arabic RTL and English, at 200% text and across phone and tablet widths. Include restored routes, guarded writes, offline and exam completion, frozen and withheld reviews, and reading-surface contrast. Compare the Home spacing and Light border candidate on device before wider adoption.
 
-Updated JVM regressions for font weights, reader contrast, Home totals, the drawer and review navigation, searchable filters, chart labels, History and Planner recovery, and Offline download scope and map dismissal. Updated the hosted emulator scenario for Library tab navigation and the shared Practice footer. JVM and emulator execution remain pending.
+Updated JVM regressions for font weights, reader contrast, Home totals, the drawer and review navigation, searchable filters, chart labels, History and Planner recovery, and Offline download scope and map dismissal. Updated the hosted emulator scenario for Library tab navigation and the shared Practice footer.
+
+- On `4c3381e`, debug compilation passed. The JVM run passed 389 of 391 cases. The failures were a duplicate row after filtering the searchable picker and stale demo bank assertions. The emulator workflow built both APKs, then all six capture jobs stopped on a launcher-label lookup. [Compilation](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/48994330303) · [JVM](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/48995942435) · [Emulator](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/48995963848)
+- Keyed picker rows by option ID, updated the demo inventory assertions for MedYear5, and made the emulator check use the localized in-app title. Static checks confirmed 1,520 unique question IDs, nine sources, 19 categories, and both locales of the capture labels. Hosted results for these corrections are pending.
 
 ## 2026-12-10 Shared Kotlin compilation failure
 

@@ -829,7 +829,7 @@ def capture(kind, demo=False, device_checks=False):
         contacts_dialog = output / 'startup-contacts-dialog.xml'
         if demo:
             wait_for(package, labels('home_intro'), contacts_dialog_evidence=contacts_dialog)
-            wait_for(package, labels('demo_launcher_name', 'demo'))
+            wait_for(package, labels('demo_app_title', 'demo'))
             _, heading = wait_for(package, labels('study_now_title'))
             heading_text = heading.get('text')
             font['normalBounds'] = wait_for_text_geometry(package, heading_text, output / 'demo.xml')

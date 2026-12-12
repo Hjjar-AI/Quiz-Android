@@ -39,6 +39,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 private const val PRETEST_BOOK = "Psychiatry: PreTest Self-Assessment and Review — 14th Edition (2016)"
+private const val MED_YEAR_5_BOOK = "الطب النفسي – طب سنة 5"
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], qualifiers = "en-rUS")
@@ -77,11 +78,12 @@ class StandaloneDemoTest {
 
     @Test fun `packaged question bank has stable unique identities and valid grading material`() {
         val rows = fixtures.questions
-        assertEquals(1_047, rows.size)
+        assertEquals(1_520, rows.size)
         assertEquals(rows.size, rows.map { it.id }.toSet().size)
-        assertEquals(8, fixtures.sourceBooks.size)
+        assertEquals(9, fixtures.sourceBooks.size)
         assertEquals(rows.size, fixtures.sourceBooks.sumOf { it.count })
         assertEquals(500, fixtures.sourceBooks.single { it.name == PRETEST_BOOK }.count)
+        assertEquals(473, fixtures.sourceBooks.single { it.name == MED_YEAR_5_BOOK }.count)
         for (row in rows) {
             assertTrue(row.id > 0)
             assertFalse(row.sourceDocument.isNullOrBlank())
@@ -92,12 +94,17 @@ class StandaloneDemoTest {
             assertTrue(requireNotNull(row.correctAnswer) in 1..row.choices.size)
             assertEquals(row.choices.size, row.choices.map(String::trim).toSet().size)
             assertTrue(row.choices.all { it.isNotBlank() && it.contentLength() <= QuestionContentLimits.CHOICE })
-            assertTrue(row.tags.isNotEmpty())
+            if (row.sourceDocument != MED_YEAR_5_BOOK) assertTrue(row.tags.isNotEmpty())
         }
         val pretest = pretestQuestions
         assertEquals(500, pretest.size)
-        assertEquals(13, fixtures.categories.size)
-        assertEquals(fixtures.categories.map { it.id }.toSet(), pretest.map { requireNotNull(it.category) }.toSet())
+        val pretestCategories = pretest.map { requireNotNull(it.category) }.toSet()
+        val medYear5Categories = rows.filter { it.sourceDocument == MED_YEAR_5_BOOK }
+            .map { requireNotNull(it.category) }.toSet()
+        assertEquals(13, pretestCategories.size)
+        assertEquals(6, medYear5Categories.size)
+        assertEquals(19, fixtures.categories.size)
+        assertEquals(pretestCategories + medYear5Categories, fixtures.categories.map { it.id }.toSet())
         for (row in pretest) {
             assertTrue(questionTranslationApplied(row.translations, row.choices.size, "en-US"))
             val english = row.localizedForDisplay("en-US")

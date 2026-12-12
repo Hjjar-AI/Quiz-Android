@@ -77,7 +77,7 @@ fun <T : Any> AppChoicePickerRow(
             confirmButton = { AppTextButton({ open = false }) { Text(stringResource(R.string.done)) } },
         ) {
             if (matches.isEmpty()) item { EmptyState(stringResource(R.string.no_items)) }
-            items(matches) { (id, label) ->
+            items(matches, key = { (id, _) -> id }) { (id, label) ->
                 if (singleChoice) AppRadioRow(label, id in selected, {
                     if (enabled) {
                         onSelect(id)
