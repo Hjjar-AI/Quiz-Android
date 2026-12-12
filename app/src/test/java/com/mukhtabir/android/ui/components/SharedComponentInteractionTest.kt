@@ -192,16 +192,13 @@ class SharedComponentInteractionTest {
             )
         } }
         compose.onNodeWithText("Categories").performClick()
+        compose.onNodeWithText("Cardiology").assertIsOn()
         val search = compose.onNode(hasSetTextAction())
         search.performTouchInput { click() }
         search.performTextReplacement("Neuro")
         search.assertTextContains("Neuro")
-        compose.waitUntil(5_000) {
-            compose.onAllNodesWithText("Cardiology").fetchSemanticsNodes().isEmpty() &&
-                compose.onAllNodesWithText("Neurology").fetchSemanticsNodes().size == 1
-        }
         compose.onNodeWithText("Cardiology").assertDoesNotExist()
-        compose.onNodeWithText("Neurology").performClick().assertIsOn()
+        compose.onNodeWithText("Neurology").assertIsDisplayed().assertIsOff().performClick().assertIsOn()
         compose.onNodeWithText(text(R.string.done)).performClick()
         compose.runOnIdle { assertEquals(setOf(7L, 9L), selected) }
         val count = compose.activity.getString(R.string.ui_selected_count, "2")

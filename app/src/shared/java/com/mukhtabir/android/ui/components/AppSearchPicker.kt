@@ -4,13 +4,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -26,10 +29,12 @@ fun AppSearchPicker(title: String, onDismiss: () -> Unit, query: String,
     error: Throwable?, onRetry: (() -> Unit)?,
     confirmButton: @Composable () -> Unit, dismissButton: (@Composable () -> Unit)? = null,
     beforeSearch: @Composable () -> Unit = {}, status: @Composable () -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit) {
     AppConfirmationDialog(onDismissRequest = onDismiss, title = { Text(title) },
         text = {
             LazyColumn(Modifier.heightIn(max = AppLayoutTokens.pickerMaxHeight),
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
                 item {
                     beforeSearch()
@@ -69,14 +74,18 @@ fun <T : Any> AppChoicePickerRow(
     AppNavRow(title, { open = true }, supportingText = value, enabled = enabled && options.isNotEmpty())
     if (open) {
         var query by rememberSaveable { mutableStateOf("") }
+        val search = query.trim()
+        var positionedSearch by rememberSaveable { mutableStateOf(search) }
+        val listState = rememberLazyListState()
         AppSearchPicker(
             title = title, onDismiss = { open = false }, query = query,
             onQueryChange = { query = it }, onSearch = { query = query.trim() },
             queryEnabled = enabled, searchEnabled = enabled, loading = false, error = null, onRetry = null,
             confirmButton = { AppTextButton({ open = false }) { Text(stringResource(R.string.done)) } },
+            listState = listState,
         ) {
-            val search = query.trim()
-            val matches = options.filter { (_, label) -> label.contains(search, ignoreCase = true) }
+            val filter = query.trim()
+            val matches = options.filter { (_, label) -> label.contains(filter, ignoreCase = true) }
             if (matches.isEmpty()) item { EmptyState(stringResource(R.string.no_items)) }
             items(matches, key = { (id, _) -> id }) { (id, label) ->
                 if (singleChoice) AppRadioRow(label, id in selected, {
@@ -86,6 +95,13 @@ fun <T : Any> AppChoicePickerRow(
                     }
                 }, enabled = enabled)
                 else AppCheckboxRow(label, id in selected, { onSelect(id) }, enabled = enabled)
+            }
+        }
+        // Start each result set at the search field and measure it with the current options.
+        LaunchedEffect(search) {
+            if (positionedSearch != search) {
+                listState.scrollToItem(0)
+                positionedSearch = search
             }
         }
     }
