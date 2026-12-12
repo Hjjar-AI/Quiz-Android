@@ -37,7 +37,7 @@ fun LearnerSectionSwitcher(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun <T> AppModeSelector(
     options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit,

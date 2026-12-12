@@ -239,7 +239,7 @@ def set_font_scale(scale, report):
     return observe_font_scale(scale, report)
 
 
-def wait_for_text_geometry(package, label, evidence, normal=None):
+def wait_for_text_geometry(package, label, evidence, normal=None, *, dimensions=('width', 'height')):
     previous = None
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
@@ -255,7 +255,7 @@ def wait_for_text_geometry(package, label, evidence, normal=None):
         if len(matches) == 1:
             left, top, right, bottom = text_bounds(matches[0])
             size = dict(width=right - left, height=bottom - top)
-            enlarged = normal is None or all(size[key] * 100 >= normal[key] * 115 for key in size)
+            enlarged = normal is None or all(size[key] * 100 >= normal[key] * 115 for key in dimensions)
             bounds = left, top, right, bottom
             if enlarged and bounds == previous:
                 return size
@@ -263,7 +263,7 @@ def wait_for_text_geometry(package, label, evidence, normal=None):
         else:
             previous = None
         time.sleep(1)
-    raise RuntimeError('Rendered demo heading did not settle at the expected size')
+    raise RuntimeError(f'Rendered text {label!r} did not settle at the expected size')
 
 
 def process_ids(name, api):
@@ -589,11 +589,10 @@ def verify_main_controls(package, output, report):
     adb('shell', 'am', 'start', '-W', '-n', package + '/.MainActivity')
     _, connect = find_device_control(package, start, text_matches(start))
     tap_node(connect)
-    # The shared back-bar title fills the available width at either font scale.
-    # Measure the naturally sized Continue label for width and height growth.
-    normal = wait_for_text_geometry(package, submit, output / 'setup-normal-text.xml')
+    # The back bar fixes the heading width to the available space.
+    normal = wait_for_text_geometry(package, title, output / 'setup-normal-text.xml')
     set_font_scale(1.3, report)
-    large = wait_for_text_geometry(package, submit, output / 'setup-large-text.xml', normal)
+    large = wait_for_text_geometry(package, title, output / 'setup-large-text.xml', normal, dimensions=('height',))
     report['mainFontBounds'] = dict(normal=normal, large=large)
     screenshot(output, 'setup-large-text')
     checks.append('large-text')

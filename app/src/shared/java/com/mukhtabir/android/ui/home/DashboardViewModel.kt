@@ -88,8 +88,7 @@ class DashboardViewModel(
                             val bookmarksValue = bookmarks.await()
                             val attemptsValue = attempts.await()
                             val update: (DashboardUiState) -> DashboardUiState = {
-                                it.copy(bookmarkCount = bookmarksValue, attempts = attemptsValue,
-                                    bankTotal = totalValue, verifiedTotal = verifiedValue)
+                                it.copy(bookmarkCount = bookmarksValue, attempts = attemptsValue)
                             }
                             update
                         }
