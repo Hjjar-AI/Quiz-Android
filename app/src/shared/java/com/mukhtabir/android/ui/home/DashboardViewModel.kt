@@ -35,16 +35,13 @@ class DashboardViewModel(
     private val _state = MutableStateFlow(DashboardUiState())
     val state = _state.asStateFlow()
     private var tipsRotationJob: kotlinx.coroutines.Job? = null
-    private var todayInitialized = false
 
     fun initializeToday(canStartTests: Boolean) {
         if (!canStartTests) {
             setExpanded(DashboardSection.TODAY, false)
             return
         }
-        if (todayInitialized) return
-        todayInitialized = true
-        setExpanded(DashboardSection.TODAY, true)
+        if (DashboardSection.TODAY !in _state.value.expanded) setExpanded(DashboardSection.TODAY, true)
     }
 
     fun setExpanded(section: DashboardSection, expanded: Boolean) {
@@ -62,7 +59,7 @@ class DashboardViewModel(
 
     fun load(section: DashboardSection, force: Boolean = false) {
         val current = _state.value
-        if (!section.requiresData || section in current.loading ||
+        if (section in current.loading ||
             (!force && section in current.loaded && section !in current.stale)) return
         _state.update { it.copy(loading = it.loading + section, errors = it.errors - section) }
         viewModelScope.launch {
@@ -88,12 +85,8 @@ class DashboardViewModel(
                         DashboardSection.OVERVIEW -> {
                             val bookmarks = async { bookmarkService.count() }
                             val attempts = async { questionService.attemptSummary() }
-                            val bank = async { questionService.list(perPage = 1).total }
-                            val verified = async { questionService.list(perPage = 1, verifiedOnly = true).total }
                             val bookmarksValue = bookmarks.await()
                             val attemptsValue = attempts.await()
-                            val totalValue = bank.await()
-                            val verifiedValue = verified.await()
                             val update: (DashboardUiState) -> DashboardUiState = {
                                 it.copy(bookmarkCount = bookmarksValue, attempts = attemptsValue,
                                     bankTotal = totalValue, verifiedTotal = verifiedValue)
@@ -120,7 +113,6 @@ class DashboardViewModel(
                             val update: (DashboardUiState) -> DashboardUiState = { it.copy(tips = value, currentTipIndex = 0) }
                             update
                         }
-                        DashboardSection.MODES -> { value: DashboardUiState -> value }
                     }
                 }
                 ensureActive()

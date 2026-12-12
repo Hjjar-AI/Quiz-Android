@@ -43,6 +43,10 @@ These classes are part of the standard JVM selection. Use the [focused JVM comma
 
 New JVM cases cover pending blueprint counts after permission loss, exact source data and explicitly empty question IDs on the wire, a shared demo practice/download selection, reopening old demo history and offline packs, and the API 25/26 font fallback boundary. Workflow 07 uses the packaged apps for Arabic and English navigation, keyboard access, validation, rotation, text growth and side-by-side installation. [Workflow 07 scope](../../../docs/guides/git-and-github.md#workflow-07-scope).
 
+### Learner UI consolidation
+
+Updated font and contrast checks for the bundled Amiri weights and the actual reader surfaces. Added regression coverage for consolidated navigation and restoration, applied-filter removal, searchable multi-select, labeled chart ranges and daily values, learner-only Home totals, History Back, Planner conflict choices, the offline question map, and whole-bank versus focused download scope. The hosted demo device check opens Library from the primary tab after verifying that the drawer opens.
+
 ## Test architecture and fixtures
 
 JUnit 4, Robolectric API 33, the existing Compose test artifacts and MockWebServer remain pinned to the project dependencies. The shared and demo modules reuse the project’s existing dependency pins. HTTP ViewModel suites instantiate real ViewModels, services and ApiClient. `testing/HttpViewModelTest.kt` owns their ViewModelStores, local HTTP server and Main dispatcher; bounded response gates exercise busy guards without timing sleeps. Teardown releases held responses, clears ViewModels and closes the server/dispatcher.

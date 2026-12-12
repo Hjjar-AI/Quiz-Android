@@ -2,9 +2,7 @@ package com.mukhtabir.android.ui.quiz
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -40,8 +38,6 @@ import com.mukhtabir.android.data.remote.TestMode
 import com.mukhtabir.android.ui.components.ActiveFilter
 import com.mukhtabir.android.ui.components.ActiveFilterSummary
 import com.mukhtabir.android.ui.components.AppConfirmationDialog
-import com.mukhtabir.android.ui.components.AppHero
-import com.mukhtabir.android.ui.components.AppHeroRow
 import com.mukhtabir.android.ui.components.AppIconButton
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
@@ -49,7 +45,6 @@ import com.mukhtabir.android.ui.components.AppMenu
 import com.mukhtabir.android.ui.components.AppMenuItem
 import com.mukhtabir.android.ui.components.AppMenuItemStyle
 import com.mukhtabir.android.ui.components.AppMotion
-import com.mukhtabir.android.ui.components.AppProgressRing
 import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.ExplanationCard
 import com.mukhtabir.android.ui.components.LearningSaveState
@@ -208,24 +203,12 @@ internal fun ActiveFilterSummary(state: QuizUiState, viewModel: QuizViewModel, s
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ResultsOverview(results: SessionResultsDto) {
-    val accuracy = results.accuracy.takeIf { it.isFinite() }
-        ?: if (results.totalQuestions > 0) results.correctCount * 100.0 / results.totalQuestions else 0.0
-    AppHero {
-        AppHeroRow(decoration = {
-            AppProgressRing((accuracy / 100).toFloat(),
-                com.mukhtabir.android.util.bidi("${com.mukhtabir.android.util.formatDecimal(accuracy)}%"),
-                stringResource(R.string.quiz_metric_accuracy))
-        }) {
-            Column(verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-                Text(com.mukhtabir.android.util.bidi("${formatNumber(results.correctCount)} / ${formatNumber(results.totalQuestions)}"),
-                    style = MaterialTheme.typography.headlineLarge)
-                Text(stringResource(R.string.ui_result_summary, formatNumber(results.correctCount),
-                    formatNumber(results.answeredCount), formatNumber((results.totalQuestions - results.answeredCount).coerceAtLeast(0))))
-                Text(stringResource(R.string.total_time, formatDuration(results.totalTime)), style = MaterialTheme.typography.bodySmall)
-                if (results.confidenceFragile > 0) Text(stringResource(R.string.fragile_result_count, com.mukhtabir.android.util.formatNumber(results.confidenceFragile)),
-                    style = MaterialTheme.typography.bodySmall)
-            }
-        }
+    com.mukhtabir.android.ui.components.LearningResultsHeadline(
+        results.correctCount, results.totalQuestions, results.answeredCount, results.accuracy,
+    ) {
+        Text(stringResource(R.string.total_time, formatDuration(results.totalTime)), style = MaterialTheme.typography.bodySmall)
+        if (results.confidenceFragile > 0) Text(stringResource(R.string.fragile_result_count, formatNumber(results.confidenceFragile)),
+            style = MaterialTheme.typography.bodySmall)
     }
 }
 

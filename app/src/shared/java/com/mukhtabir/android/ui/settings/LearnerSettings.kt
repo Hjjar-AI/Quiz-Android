@@ -22,7 +22,6 @@ import com.mukhtabir.android.ui.components.AppFilterChip
 import com.mukhtabir.android.ui.components.AppLanguageChoices
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppOutlinedButton
-import com.mukhtabir.android.ui.components.AppPageHeading
 import com.mukhtabir.android.ui.components.AppSection
 import com.mukhtabir.android.ui.components.AppSectionHeading
 import com.mukhtabir.android.ui.components.AppSwitchRow
@@ -43,9 +42,8 @@ fun LearnerSettings(
     val display by preferences.display.collectAsLifecycleState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(AppLayoutTokens.pageInsets),
         verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
-        AppPageHeading(stringResource(R.string.nav_settings), stringResource(R.string.preferences_local))
-        ReadingComfortSettings(preferences, display)
-        AppSection(stringResource(R.string.settings_study), subtitle = stringResource(R.string.preferences_page) + ": " +
+        Text(stringResource(R.string.preferences_local), style = MaterialTheme.typography.bodySmall)
+        AppSection(stringResource(R.string.settings_lists), subtitle = stringResource(R.string.preferences_page) + ": " +
             (if (display.perPage == 0) stringResource(R.string.system_default) else com.mukhtabir.android.util.formatNumber(display.perPage))) {
             AppSectionHeading(stringResource(R.string.preferences_page))
             AppActionRow() {
@@ -54,6 +52,8 @@ fun LearnerSettings(
                         label = { Text(if (size == 0) stringResource(R.string.system_default) else com.mukhtabir.android.util.formatNumber(size)) })
                 }
             }
+        }
+        AppSection(stringResource(R.string.settings_practice)) {
             AppSectionHeading(stringResource(R.string.difficulty))
             AppActionRow() {
                 listOf("" to R.string.difficulty_any, "easy" to R.string.difficulty_easy, "medium" to R.string.difficulty_medium, "hard" to R.string.difficulty_hard).forEach { (value, label) ->
@@ -61,6 +61,8 @@ fun LearnerSettings(
                 }
             }
             AppSwitchRow(stringResource(R.string.preferences_auto), display.autoAdvance, onCheckedChange = { preferences.setDisplay(display.copy(autoAdvance = it)) } )
+        }
+        AppSection(stringResource(R.string.settings_feedback)) {
             AppSwitchRow(stringResource(R.string.preferences_sound), display.sound, onCheckedChange = { preferences.setDisplay(display.copy(sound = it)) } )
             AppSwitchRow(stringResource(R.string.preferences_haptics), display.haptics,
                 onCheckedChange = { preferences.setDisplay(display.copy(haptics = it)) })
@@ -73,6 +75,7 @@ fun LearnerSettings(
             AppSwitchRow(stringResource(R.string.preferences_compact), display.compact, onCheckedChange = { preferences.setDisplay(display.copy(compact = it)) } )
             AppSectionHeading(stringResource(R.string.theme))
             AppThemePicker(preferences)
+            ReadingComfortSettings(preferences, display)
         }
         AppSection(stringResource(R.string.language), subtitle = appLanguageLabel(language)) {
             AppLanguageChoices(language, onLanguageChanged)

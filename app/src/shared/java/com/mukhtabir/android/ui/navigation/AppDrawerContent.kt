@@ -13,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -73,14 +72,11 @@ fun AppDrawerContent(
             AppDivider()
             Column(if (pinSettings) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier,
                 verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.tightGap)) {
-                AppDrawerItem(stringResource(R.string.home), selected = currentRoute == "home",
-                    onClick = { onNavigate("home") }, enabled = enabled, icon = { Icon(Icons.Filled.Home, null) })
                 MoreSection.values().forEach { section ->
                     val rows = destinations.filter { it.section == section && it.route != "more/settings" }
                     if (rows.isNotEmpty()) {
                         val containsSelection = rows.any { it.route == selectedRoute }
-                        val everyday = section in setOf(MoreSection.LEARN, MoreSection.REVIEW, MoreSection.EXAMS,
-                            MoreSection.ACCOUNT, MoreSection.SUPPORT)
+                        val everyday = section == MoreSection.LEARN || section == MoreSection.REVIEW
                         var expanded by rememberSaveable(userId, section.name) { mutableStateOf(everyday || containsSelection) }
                         LaunchedEffect(selectedRoute) { if (containsSelection) expanded = true }
                         val description = stringResource(if (expanded) R.string.ui_expanded else R.string.ui_collapsed)

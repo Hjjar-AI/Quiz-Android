@@ -4,6 +4,7 @@ import com.mukhtabir.android.ui.admin.VerificationStatsRoute
 import com.mukhtabir.android.ui.settings.AdminSettingsRoute
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import com.mukhtabir.android.shared.R as SharedR
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
@@ -28,6 +29,7 @@ import com.mukhtabir.android.ui.auth.ChangePasswordScreen
 import com.mukhtabir.android.ui.bookmarks.BookmarksRoute
 import com.mukhtabir.android.ui.categories.CategoriesRoute
 import com.mukhtabir.android.ui.fragile.FragileRoute
+import com.mukhtabir.android.ui.components.LearnerSectionSwitcher
 import com.mukhtabir.android.ui.history.HistoryRoute
 import com.mukhtabir.android.ui.history.HistoryScope
 import com.mukhtabir.android.ui.home.HomeRoute
@@ -38,7 +40,6 @@ import com.mukhtabir.android.ui.knowledge.KnowledgeDetailRoute
 import com.mukhtabir.android.ui.knowledge.ClinicalCasesRoute
 import com.mukhtabir.android.ui.knowledge.ClinicalCaseDetailRoute
 import com.mukhtabir.android.ui.knowledge.CaseStemRoute
-import com.mukhtabir.android.ui.more.MoreScreen
 import com.mukhtabir.android.ui.profile.ProfileScreen
 import com.mukhtabir.android.ui.planner.PlannerRoute
 import com.mukhtabir.android.ui.quiz.QuizRoute
@@ -85,16 +86,8 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
             onOpenQuestion = { id -> navController.navigateContent("more/questions/$id") },
             onOpenPlanner = { navController.navigateTopLevel(AppRoutes.MORE_PLANNER) },
             onOpenActivity = { navController.navigateTopLevel("more/activity") },
-            onOpenStudyMode = { mode ->
-                if (user.has("tests.start")) {
-                    container.quizPresetHolder.configure(mode)
-                    navController.navigateTopLevel(AppRoutes.QUIZZES)
-                }
-            },
             onOpenExam = { id -> navController.navigate("more/master_exams/open/$id") },
-            onCreateQuestion = ({ navController.navigate(AppRoutes.QUESTION_CREATE) }).takeIf { user.has("questions.create") },
             canStartTests = user.has("tests.start"),
-            canViewHistory = user.has("tests.view_own_history"),
             maxQuizQuestions = publicConfig.maxQuizQuestions,
             onStartStudyNow = { ids ->
                 container.quizPresetHolder.set(
@@ -108,8 +101,6 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
             },
             onOpenQuizzes = { navController.navigateTopLevel(AppRoutes.QUIZZES) },
             onOpenBookmarks = { navController.navigateTopLevel(AppRoutes.BOOKMARKS) },
-            onOpenAnalytics = { navController.navigateTopLevel(AppRoutes.MORE_ANALYTICS) },
-            onOpenHistory = { navController.navigateTopLevel(AppRoutes.HISTORY) },
             onOpenMistakes = { navController.navigateTopLevel(AppRoutes.MORE_MISTAKES) },
             onOpenFragile = { navController.navigateTopLevel(AppRoutes.MORE_FRAGILE) },
             draftStore = container.sessionDraftStore,
@@ -154,6 +145,7 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
             onStartQuestions = startQuestions,
             onDownloadOffline = { ids -> if(user.has("tests.start")) navController.navigate("more/offline?ids=${ids.joinToString(",")}") },
             onBack = { navController.popBackStack() },
+            onBrowseLibrary = { navController.navigateTopLevel(AppRoutes.MORE_QUESTIONS) },
         )
     }
     if (user.has("tests.view_own_history")) {
@@ -168,10 +160,12 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
         }
     }
     composable(AppRoutes.MORE) {
-        MoreScreen(
-            user = user,
-            onNavigate = { route -> navController.navigateTopLevel(route) },
-        )
+        androidx.compose.runtime.LaunchedEffect(navController) {
+            navController.navigate(AppRoutes.HOME) {
+                popUpTo(AppRoutes.MORE) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
     }
 
     // ── More-nested destinations ────────────────────────────
@@ -381,42 +375,56 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
             }
         }
     }
-    composable(AppRoutes.MORE_ANALYTICS) {
-        AnalyticsRoute(
-            service = container.analyticsService,
-            userId = user.id,
-            canViewAll = user.has("analytics.view_all"),
-            canViewActiveUsers = user.has("admin.active_users"),
-            onBack = { navController.popBackStack() },
-            onPracticeCategory = if (user.has("tests.start")) ({ categoryId ->
-                container.quizPresetHolder.configure(TestMode.STUDY, categoryId)
-                navController.navigateTopLevel(AppRoutes.QUIZZES)
-            }) else null,
-        )
+    listOf(AppRoutes.MORE_ANALYTICS, "more/activity").forEach { route ->
+        composable(route) {
+            LearnerSectionSwitcher(SharedR.string.analytics_overview, SharedR.string.activity_title,
+                initiallySecond = route == "more/activity") { activity ->
+                if (activity) com.mukhtabir.android.ui.analytics.ActivityRoute(container.analyticsService, user.id, container.preferences)
+                else {
+                    AnalyticsRoute(
+                        service = container.analyticsService,
+                        userId = user.id,
+                        canViewAll = user.has("analytics.view_all"),
+                        canViewActiveUsers = user.has("admin.active_users"),
+                        onBack = { navController.popBackStack() },
+                        onPracticeCategory = if (user.has("tests.start")) ({ categoryId ->
+                            container.quizPresetHolder.configure(TestMode.STUDY, categoryId)
+                            navController.navigateTopLevel(AppRoutes.QUIZZES)
+                        }) else null,
+                    )
+                }
+            }
+        }
     }
-    composable(AppRoutes.MORE_MISTAKES) {
-        MistakesRoute(
-            userId = user.id,
-            service = container.questionService,
-            imageRepository = container.imageRepository,
-            canStartSessions = user.has("tests.start"),
-            maxQuestions = publicConfig.maxQuizQuestions,
-            pageSize = displayPreferences.perPage.takeIf { it > 0 } ?: publicConfig.itemsPerPage,
-            onStartQuestions = startQuestions,
-            onOpenQuestion = { id -> navController.navigateContent("more/questions/$id") },
-        )
-    }
-    composable(AppRoutes.MORE_FRAGILE) {
-        FragileRoute(
-            userId = user.id,
-            service = container.questionService,
-            imageRepository = container.imageRepository,
-            canStartSessions = user.has("tests.start"),
-            maxQuestions = publicConfig.maxQuizQuestions,
-            pageSize = displayPreferences.perPage.takeIf { it > 0 } ?: publicConfig.itemsPerPage,
-            onStartQuestions = startQuestions,
-            onOpenQuestion = { id -> navController.navigateContent("more/questions/$id") },
-        )
+    listOf("more/review_notebook", AppRoutes.MORE_MISTAKES, AppRoutes.MORE_FRAGILE).forEach { route ->
+        composable(route) {
+            LearnerSectionSwitcher(SharedR.string.nav_mistakes, SharedR.string.nav_fragile,
+                initiallySecond = route == AppRoutes.MORE_FRAGILE) { isFragile ->
+                if (isFragile) {
+                    FragileRoute(
+                        userId = user.id,
+                        service = container.questionService,
+                        imageRepository = container.imageRepository,
+                        canStartSessions = user.has("tests.start"),
+                        maxQuestions = publicConfig.maxQuizQuestions,
+                        pageSize = displayPreferences.perPage.takeIf { it > 0 } ?: publicConfig.itemsPerPage,
+                        onStartQuestions = startQuestions,
+                        onOpenQuestion = { id -> navController.navigateContent("more/questions/$id") },
+                    )
+                } else {
+                    MistakesRoute(
+                        userId = user.id,
+                        service = container.questionService,
+                        imageRepository = container.imageRepository,
+                        canStartSessions = user.has("tests.start"),
+                        maxQuestions = publicConfig.maxQuizQuestions,
+                        pageSize = displayPreferences.perPage.takeIf { it > 0 } ?: publicConfig.itemsPerPage,
+                        onStartQuestions = startQuestions,
+                        onOpenQuestion = { id -> navController.navigateContent("more/questions/$id") },
+                    )
+                }
+            }
+        }
     }
     composable(AppRoutes.MORE_PROFILE) {
         ProfileScreen(
@@ -513,9 +521,6 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
     if (com.mukhtabir.android.data.remote.canExportExamResults(user)) composable("more/master_csv?examId={examId}", arguments = listOf(navArgument("examId") { type = NavType.LongType; defaultValue = 0L })) { entry ->
         com.mukhtabir.android.ui.transfer.ExamCsvRoute(container.transferService, container.questionService,
             container.masterExamService, user, onBusyChanged = { questionActionBusy = it }, initialExamId = entry.arguments?.getLong("examId")?.takeIf { it > 0 })
-    }
-    composable("more/activity") {
-        com.mukhtabir.android.ui.analytics.ActivityRoute(container.analyticsService, user.id, container.preferences)
     }
     composable(AppRoutes.MORE_SETTINGS) {
         SettingsRoute(container.preferences, container.apiBaseUrl, container.serverSettings.isFileConfigured(), onChangeServer,

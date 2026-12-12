@@ -180,7 +180,9 @@ class OfflineStudyViewModel(private val service: LearnerOffline,private val stor
             finally {_state.update {it.copy(busy=false)}}
         }
     }
-    fun downloadBank() {
+    fun downloadBank() = downloadBank(wholeBank = false)
+
+    fun downloadBank(wholeBank: Boolean) {
         val s=_state.value
         if(localOnly || !s.bankAllowed || s.busy || s.storageFailed || s.pendingStorage || s.syncingIds.isNotEmpty()) return
         _state.update {it.copy(busy=true,bankDownloading=true,error=null,validation=null,selected=null)}
@@ -189,7 +191,7 @@ class OfflineStudyViewModel(private val service: LearnerOffline,private val stor
                 // Reload committed checkpoints after pause/process recreation; no automatic resume.
                 loadStorage()
                 if(_state.value.bank?.complete!=false) {
-                    if(!persist(_state.value.materials,progress=OfflineBankProgress(UUID.randomUUID().toString(), selection=s.selection, includeImages=s.includeImages))) return@launch
+                    if(!persist(_state.value.materials,progress=OfflineBankProgress(UUID.randomUUID().toString(), selection=if (wholeBank) OfflineSelection() else s.selection, includeImages=s.includeImages))) return@launch
                 }
                 while(true) {
                     coroutineContext.ensureActive()

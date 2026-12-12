@@ -3,6 +3,12 @@
 package com.mukhtabir.android.ui.bookmarks
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material3.Icon
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,12 +46,14 @@ import com.mukhtabir.android.ui.components.ActiveFilter
 import com.mukhtabir.android.ui.components.ActiveFilterSummary
 import com.mukhtabir.android.ui.components.AppActionRow
 import com.mukhtabir.android.ui.components.AppBottomSheet
-import com.mukhtabir.android.ui.components.AppButton
 import com.mukhtabir.android.ui.components.AppFilterOptions
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
 import com.mukhtabir.android.ui.components.AppOutlinedButton
-import com.mukhtabir.android.ui.components.AppPageHeading
+import com.mukhtabir.android.ui.components.AppIconButton
+import com.mukhtabir.android.ui.components.AppPracticeFooter
+import com.mukhtabir.android.ui.components.AppStatus
+import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.components.AppPagination
 import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.AppTextField
@@ -203,6 +211,7 @@ fun BookmarksRoute(
     onStartQuestions: (TestMode, List<Long>, String) -> Unit,
     @Suppress("UNUSED_PARAMETER") onBack: () -> Unit,
     onDownloadOffline: ((List<Long>) -> Unit)? = null,
+    onBrowseLibrary: (() -> Unit)? = null,
 ) {
     val viewModel: BookmarksViewModel = viewModel(
         key = "bookmarks-$userId",
@@ -230,7 +239,6 @@ fun BookmarksRoute(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.content)) {
         AppTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
             label = { Text(stringResource(R.string.search_questions)) }, enabled = !busy)
-        Text(stringResource(R.string.ui_page_filter_hint), style = MaterialTheme.typography.bodySmall)
         ActiveFilterSummary(buildList {
             if (query.isNotBlank()) add(ActiveFilter("query", query, { query = "" }))
             category?.let { value -> add(ActiveFilter("category", stringResource(R.string.quiz_filter_category, value), { category = null })) }
@@ -243,17 +251,20 @@ fun BookmarksRoute(
         }
     }
 
-    PullToRefresh(state.isLoading,viewModel::retry,enabled=state.removingId==null) {
+    val showPracticeFooter = canStartSessions && filteredItems.isNotEmpty()
+    val practiceFooter: @Composable () -> Unit = {
+        AppPracticeFooter(filteredItems.size, canAct, { showPractice = true })
+    }
+    PullToRefresh(state.isLoading, viewModel::retry, enabled = state.removingId == null) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val pinPractice = maxHeight >= AppLayoutTokens.sessionPinnedMinHeight * LocalDensity.current.fontScale.coerceAtLeast(1f)
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(AppLayoutTokens.pageInsets),
         verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section),
     ) {
-        AppPageHeading(stringResource(R.string.bookmarks))
-        if (canStartSessions && filteredItems.isNotEmpty()) AppButton({ showPractice = true }) {
-            Text(stringResource(R.string.library_practice, com.mukhtabir.android.util.formatNumber(filteredItems.size)))
-        }
+
         if (busy) AppLoadingIndicator()
         val actionError = state.mutationError
         val loadError = state.error
@@ -265,16 +276,22 @@ fun BookmarksRoute(
             )
         }
         if (state.recoveryRequired && !busy) {
-            Text(stringResource(R.string.bookmark_recovery_required),
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            AppStatus(stringResource(R.string.bookmark_recovery_required), kind = AppStatusKind.WARNING)
         }
         state.removed?.let { removed ->
-            Text(stringResource(if (removed) R.string.bookmark_removed else R.string.bookmark_remove_changed),
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            AppStatus(stringResource(if (removed) R.string.bookmark_removed else R.string.bookmark_remove_changed),
+                kind = if (removed) AppStatusKind.SUCCESS else AppStatusKind.INFO)
         }
         when {
             state.items.isEmpty() && canAct -> {
-                EmptyState(title = stringResource(R.string.no_items))
+                EmptyState(
+                    title = stringResource(R.string.bookmarks_empty_title),
+                    message = stringResource(R.string.bookmarks_empty_hint),
+                    icon = Icons.Outlined.BookmarkBorder,
+                    actionLabel = stringResource(R.string.bookmarks_browse_library),
+                    onAction = onBrowseLibrary,
+                    prominent = true,
+                )
             }
             state.items.isNotEmpty() -> LazyColumn(
                 modifier = Modifier.weight(1f),
@@ -285,8 +302,8 @@ fun BookmarksRoute(
                 items(filteredItems, key = { it.id }) { question ->
                     QuestionListCard(question, imageRepository,
                         onOpen = { onOpenQuestion(question.id) }) {
-                        AppOutlinedButton(onClick = { viewModel.remove(question.id) }, enabled = canAct) {
-                            Text(stringResource(R.string.remove_bookmark))
+                        AppIconButton(onClick = { viewModel.remove(question.id) }, enabled = canAct) {
+                            Icon(Icons.Filled.Bookmark, stringResource(R.string.remove_bookmark))
                         }
                     }
                 }
@@ -295,14 +312,16 @@ fun BookmarksRoute(
                         AppPagination(state.page, state.totalPages, onPrevious = viewModel::previousPage, onNext = viewModel::nextPage, previousEnabled = state.page > 1 && !busy, nextEnabled = state.page < state.totalPages && !busy, modifier = Modifier.fillMaxWidth())
                     }
                 }
+                if (showPracticeFooter && !pinPractice) item(key = "practice-actions") { practiceFooter() }
             }
         }
+        if (showPracticeFooter && pinPractice) practiceFooter()
+    }
     }
     }
     if (showFilters) AppBottomSheet(
         stringResource(R.string.ui_page_filters), onDismiss = { showFilters = false }, actions = {
             AppActionRow {
-                AppButton({ showFilters = false }) { Text(stringResource(R.string.done)) }
                 AppTextButton({ category = null; book = null; tag = null }, enabled = !busy) {
                     Text(stringResource(R.string.ui_clear_all))
                 }

@@ -32,9 +32,7 @@ import com.mukhtabir.android.core.AppPreferences
 import com.mukhtabir.android.core.DisplayPreferences
 import com.mukhtabir.android.ui.components.AnswerChoice
 import com.mukhtabir.android.ui.components.AppActionRow
-import com.mukhtabir.android.ui.components.AppButton
-import com.mukhtabir.android.ui.components.AppCard
-import com.mukhtabir.android.ui.components.AppCardBody
+import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.AppFilterChip
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppOutlinedButton
@@ -51,14 +49,10 @@ import kotlin.math.roundToInt
 @Composable
 fun ReadingComfortSettings(preferences: AppPreferences, display: DisplayPreferences) {
     var preview by rememberSaveable { mutableStateOf(false) }
-    AppCard {
-        AppCardBody {
-            AppSectionHeading(stringResource(R.string.reading_title))
-            Text(stringResource(R.string.reading_intro), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AppButton({ preview = true }) { Text(stringResource(R.string.reading_preview)) }
-        }
-    }
+    val sample = stringResource(R.string.demo_q1)
+    QuestionTextCard(sample)
+    AnswerChoice(1, stringResource(R.string.demo_q1_c1))
+    AppTextButton({ preview = true }) { Text(stringResource(R.string.reading_preview)) }
     AppSection(stringResource(R.string.reading_controls), subtitle = stringResource(R.string.reading_summary,
         formatNumber(display.readingSize), formatNumber(display.readingLeading))) {
         Text(stringResource(R.string.reading_scope), style = MaterialTheme.typography.bodySmall,
@@ -102,7 +96,6 @@ fun ReadingComfortSettings(preferences: AppPreferences, display: DisplayPreferen
                 })
             }
         }
-        QuestionTextCard(stringResource(R.string.settings_font_sample))
         AppOutlinedButton(preferences::resetReading) { Text(stringResource(R.string.reading_reset)) }
     }
     if (preview) StudyReadingPreview { preview = false }

@@ -1,6 +1,5 @@
 package com.mukhtabir.android.ui.profile
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,12 +26,13 @@ import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.core.has
 import com.mukhtabir.android.data.remote.UserDto
 import com.mukhtabir.android.ui.components.AppCard
-import com.mukhtabir.android.ui.components.AppDivider
 import com.mukhtabir.android.ui.components.AppIconButton
 import com.mukhtabir.android.ui.components.AppLayoutTokens
-import com.mukhtabir.android.ui.components.AppListRow
+import com.mukhtabir.android.ui.components.AppNavGroup
+import com.mukhtabir.android.ui.components.AppNavigationItem
+import com.mukhtabir.android.ui.components.AppSectionHeading
+import com.mukhtabir.android.ui.components.PullToRefresh
 import com.mukhtabir.android.ui.components.AppMetricRow
-import com.mukhtabir.android.ui.components.AppPageHeading
 import com.mukhtabir.android.ui.components.AppSection
 import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.theme.AppTheme
@@ -63,6 +63,7 @@ fun ProfileScreen(
 ) {
     val rank = AuthorRank.fromKey(user.authorRank)
 
+    PullToRefresh(refreshing, onRefresh) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -70,11 +71,9 @@ fun ProfileScreen(
             .padding(AppLayoutTokens.pageInsets),
         verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section),
     ) {
-        AppPageHeading(stringResource(R.string.profile_title), action = {
-            AppIconButton(onRefresh, enabled = !refreshing) {
-                Icon(Icons.Filled.Refresh, stringResource(R.string.profile_refresh))
-            }
-        })
+        AppIconButton(onRefresh, modifier = Modifier.align(Alignment.End), enabled = !refreshing) {
+            Icon(Icons.Filled.Refresh, stringResource(R.string.profile_refresh))
+        }
         refreshError?.let {ErrorState(throwable=it)}
 
         // ── Identity card ──────────────────────────────────────────
@@ -115,13 +114,19 @@ fun ProfileScreen(
             }
         }
 
-        AppSection(stringResource(R.string.profile_details)) {
-            AppMetricRow(stringResource(R.string.profile_role), com.mukhtabir.android.util.roleLabel(user.role))
+        AppCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(AppLayoutTokens.cardInsets)) {
+                AppSectionHeading(stringResource(R.string.profile_details))
+                AppMetricRow(stringResource(R.string.profile_role), com.mukhtabir.android.util.roleLabel(user.role))
+                user.createdAt?.let { AppMetricRow(stringResource(R.string.profile_joined), formatLongDate(it)) }
+                user.lastLogin?.let { AppMetricRow(stringResource(R.string.profile_last_login), formatLongDate(it)) }
+            }
+        }
+        AppSection(stringResource(R.string.profile_activity_details)) {
             AppMetricRow(stringResource(R.string.profile_questions_count), com.mukhtabir.android.util.formatNumber(user.questionsCount))
             AppMetricRow(stringResource(R.string.profile_trust_score), "${com.mukhtabir.android.util.formatDecimal(user.trustScore)}%")
-            AppMetricRow(stringResource(R.string.profile_streak), stringResource(R.string.profile_streak_value, com.mukhtabir.android.util.formatNumber(user.currentStreak), com.mukhtabir.android.util.formatNumber(user.longestStreak)))
-            user.createdAt?.let { AppMetricRow(stringResource(R.string.profile_joined), formatLongDate(it)) }
-            user.lastLogin?.let { AppMetricRow(stringResource(R.string.profile_last_login), formatLongDate(it)) }
+            AppMetricRow(stringResource(R.string.profile_streak), stringResource(R.string.profile_streak_value,
+                com.mukhtabir.android.util.formatNumber(user.currentStreak), com.mukhtabir.android.util.formatNumber(user.longestStreak)))
         }
 
         // ── Subscription card (item 78) ────────────────────────────
@@ -167,58 +172,16 @@ fun ProfileScreen(
             )
         }
         if (adminItems.isNotEmpty()) {
-            AppCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(vertical = AppLayoutTokens.cardVerticalPadding)) {
-                    Text(
-                        text = stringResource(R.string.profile_admin_section),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(AppLayoutTokens.cardInsets),
-                    )
-                    adminItems.forEach { (label, action) ->
-                        AppListRow(Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = action)) {
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            }
+            AppSectionHeading(stringResource(R.string.profile_admin_section))
+            AppNavGroup(adminItems.map { (label, action) -> AppNavigationItem(label, action) })
         }
 
-        val actions = listOfNotNull(
-            onChangePassword?.let { Triple(R.string.nav_change_password, it, false) },
-            onAbout?.let { Triple(R.string.nav_about, it, false) },
-            onSignOut?.let { Triple(R.string.sign_out, it, true) },
-        )
-        if (actions.isNotEmpty()) {
-            AppCard(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    actions.forEachIndexed { index, (label, action, destructive) ->
-                        if (index > 0) AppDivider()
-                        ProfileActionRow(stringResource(label), action, destructive)
-                    }
-                }
-            }
-        }
-
+        AppNavGroup(listOfNotNull(
+            onChangePassword?.let { AppNavigationItem(stringResource(R.string.nav_change_password), it) },
+            onAbout?.let { AppNavigationItem(stringResource(R.string.nav_about), it) },
+            onSignOut?.let { AppNavigationItem(stringResource(R.string.sign_out), it, destructive = true) },
+        ))
     }
-}
-
-@Composable
-private fun ProfileActionRow(
-    label: String,
-    onClick: () -> Unit,
-    destructive: Boolean = false,
-) {
-    AppListRow(Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (destructive) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-        )
     }
 }
 

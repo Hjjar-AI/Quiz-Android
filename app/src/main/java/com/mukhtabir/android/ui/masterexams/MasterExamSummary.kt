@@ -13,6 +13,11 @@ import androidx.compose.ui.semantics.semantics
 import com.mukhtabir.android.R
 import com.mukhtabir.android.data.remote.MasterExamDto
 import com.mukhtabir.android.ui.components.AppLayoutTokens
+import com.mukhtabir.android.ui.components.AppStatusChip
+import com.mukhtabir.android.ui.components.AppStatusKind
+import java.time.Duration
+import java.time.Instant
+import java.time.OffsetDateTime
 import com.mukhtabir.android.util.formatLocalDateTime
 import com.mukhtabir.android.util.formatNumber
 
@@ -24,10 +29,24 @@ internal fun MasterExamSummary(exam: MasterExamDto, showName: Boolean = true,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
         if (showName) Text(exam.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        Text(masterStatus(exam.status))
+        AppStatusChip(masterStatus(exam.status), when (exam.status) {
+            "active" -> AppStatusKind.INFO
+            "completed" -> AppStatusKind.SUCCESS
+            else -> null
+        })
         notices()
         Text(stringResource(R.string.master_summary, formatNumber(exam.questionCount), formatNumber(exam.durationMinutes)))
         Text(stringResource(R.string.master_window, formatLocalDateTime(exam.opensAt), formatLocalDateTime(exam.closesAt)))
+        if (exam.status == "active") {
+            val minutes = runCatching {
+                val duration = Duration.between(Instant.now(), OffsetDateTime.parse(exam.closesAt).toInstant())
+                if (duration.isNegative || duration.isZero) 0L else duration.toMinutes() + 1L
+            }.getOrNull()
+            if (minutes != null && minutes in 1L..120L) {
+                Text(stringResource(R.string.master_closes_soon, formatNumber(minutes)),
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
         actions()
     }
 }

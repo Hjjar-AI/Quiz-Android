@@ -4,6 +4,11 @@ Debug and release compilation, all 381 JVM tests, and six-API captures for both 
 
 The [previous coverage run](verification/checklist.md#android-device-and-contract-test-implementation) passed all 377 cases on `3f8bb69`, including the corrected blueprint revocation regression, and generated JaCoCo reports for all three modules. The [hosted release follow-up](verification/checklist.md#lint-cache-and-api-35-radio-preparation) passed production lint, release APK inspection and minified startup on APIs 23 and 35.
 
+## Learner UI consolidation verification
+
+- Verify the implemented shared controls and learner screens in both main and demo. Check bilingual and RTL navigation, Default and Compact layouts, API 23–25 font fallback, keyboard and TalkBack traversal, and 200% text on a narrow phone and a tablet. Compare the Home spacing pilot and the warm Light border preview before wider adoption.
+- Exercise Practice, Offline and Master exam reader overlays, timed and withheld results, History and Planner navigation and restoration, and guarded bookmark, download, and Planner changes. Seek scoped approval for compilation and focused tests after the source checks. [Current evidence](verification/checklist.md#2026-12-12-learner-ui-consolidation).
+
 ## Git, API and Android test follow-up
 
 - Verify matching Android, Vue and backend behavior for blueprint permission loss, disabled-account offline lock across restart and same-account sign-in, nested validation, explicit question IDs, Excel downloads, and the Android display and privacy corrections. Scope tests at each completed implementation milestone.

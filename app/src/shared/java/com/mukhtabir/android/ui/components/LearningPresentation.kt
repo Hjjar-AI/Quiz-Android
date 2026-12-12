@@ -3,7 +3,6 @@
 package com.mukhtabir.android.ui.components
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -25,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mukhtabir.android.shared.R
+import com.mukhtabir.android.ui.theme.AppShapes
 import com.mukhtabir.android.util.bidi
 import com.mukhtabir.android.util.formatDecimal
 import com.mukhtabir.android.util.formatNumber
@@ -35,7 +35,7 @@ import com.mukhtabir.android.util.formatSessionDuration
 fun LearningSessionHeader(index: Int, total: Int, answered: Int, seconds: Int? = null,
     overtime: Boolean = false, critical: Boolean = false, compact: Boolean = false, tools: @Composable () -> Unit = {}) {
     Surface(color = if (critical) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.medium) {
+        shape = AppShapes.container) {
         BoxWithConstraints {
             val stacked = AppAdaptiveTokens.stack(maxWidth, AppLayoutTokens.sessionHeaderBreakpoint, LocalDensity.current.fontScale)
             Column(Modifier.fillMaxWidth().padding(horizontal = AppLayoutTokens.pagePadding, vertical = 2.dp),
@@ -59,10 +59,13 @@ fun LearningSessionHeader(index: Int, total: Int, answered: Int, seconds: Int? =
                 }
                 if (critical) AppStatus(stringResource(R.string.session_time_critical))
                 if (!compact) {
-                    Text(stringResource(R.string.session_answered_progress, formatNumber(answered.coerceIn(0, total.coerceAtLeast(0))), formatNumber(total)),
-                        style = MaterialTheme.typography.labelSmall)
-                    AppProgressBar(progress = if (total > 0) (answered.toFloat() / total).coerceIn(0f, 1f) else 0f,
-                        modifier = Modifier.fillMaxWidth())
+                    val completed = answered.coerceIn(0, total.coerceAtLeast(0))
+                    AppProgressBar(
+                        progress = if (total > 0) completed.toFloat() / total else 0f,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = stringResource(R.string.session_answered_progress, formatNumber(completed), formatNumber(total)),
+                        size = AppProgressBarSize.THIN,
+                    )
                 }
             }
         }
@@ -94,7 +97,7 @@ fun LearningSessionNavigation(onPrevious: () -> Unit, onNext: () -> Unit, previo
                 Icon(if (rtl) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft, stringResource(R.string.previous))
             }
             onQuestions?.let { action -> AppIconButton(action) { Icon(Icons.Filled.List, stringResource(R.string.session_question_navigation)) } }
-            AppCompactButton(onNext, Modifier.weight(1f), enabled = nextEnabled) { Text(nextLabel) }
+            AppButton(onNext, Modifier.weight(1f), enabled = nextEnabled) { Text(nextLabel) }
         }
     }
 }
@@ -124,6 +127,29 @@ fun ResultReviewFilters(selected: ReviewFilter, onSelect: (ReviewFilter) -> Unit
     if (shown == 0) EmptyState(stringResource(R.string.quiz_review_empty))
 }
 
+
+/** Score and review details remain separate so archived and withheld results can share the headline. */
+@Composable
+fun LearningResultsHeadline(
+    correct: Int, total: Int, answered: Int, accuracy: Double?,
+    details: @Composable ColumnScope.() -> Unit = {},
+) {
+    val percent = accuracy?.takeIf(Double::isFinite) ?: if (total > 0) correct * 100.0 / total else 0.0
+    AppHero {
+        AppHeroRow(decoration = {
+            AppProgressRing((percent / 100).toFloat(), bidi("${formatDecimal(percent)}%"),
+                stringResource(R.string.quiz_metric_accuracy))
+        }) {
+            Column(verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+                Text(bidi("${formatNumber(correct)} / ${formatNumber(total)}"), style = MaterialTheme.typography.headlineLarge)
+                Text(stringResource(R.string.results_answer_counts, formatNumber(answered),
+                    formatNumber((total - answered).coerceAtLeast(0))))
+                details()
+            }
+        }
+    }
+}
+
 @Composable
 fun LearningResultsSummary(correct: Int, total: Int, answered: Int, accuracy: Double? = null,
     details: @Composable ColumnScope.() -> Unit = {}) {
@@ -148,9 +174,25 @@ fun ActiveFilterSummary(filters: List<ActiveFilter>, onClear: () -> Unit, enable
     AppActionRow {
         filters.forEach { filter -> key(filter.key) {
             val remove = stringResource(R.string.quiz_remove_filter, filter.label)
-            AppFilterChip(selected = true, onClick = filter.onRemove, enabled = enabled,
-                modifier = Modifier.semantics { contentDescription = remove },
-                label = { Text(filter.label) }, trailingIcon = { Icon(Icons.Filled.Close, null) })
+            AssistChip(
+                onClick = filter.onRemove,
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = AppLayoutTokens.secondaryVisualHeight)
+                    .clearAndSetSemantics {
+                        contentDescription = remove
+                        role = Role.Button
+                        if (!enabled) disabled()
+                        if (enabled) onClick(remove) { filter.onRemove(); true }
+                    },
+                label = { Text(filter.label) },
+                trailingIcon = { Icon(Icons.Filled.Close, null, Modifier.size(AppIconSize.inline)) },
+                shape = AppShapes.chip,
+                colors = AssistChipDefaults.assistChipColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    trailingIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            )
         } }
         AppTextButton(onClear, enabled = enabled) { Text(stringResource(R.string.ui_clear_all)) }
     }
@@ -174,18 +216,6 @@ fun LearningSaveStatus(state: LearningSaveState, detail: String? = null, actions
     }, style = MaterialTheme.typography.bodySmall, action = actions)
 }
 
-/** No answers/keys: navigation position, completion and local revisit flags only. */
-@Composable
-fun LearningQuestionMap(current: Int, total: Int, answered: Set<Int>, flagged: Set<Int>, enabled: Boolean,
-    onChoose: (Int) -> Unit) {
-    Column(Modifier.heightIn(max = AppLayoutTokens.menuMaxHeight).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-        Text(stringResource(R.string.flow_final_counts, formatNumber(answered.size),
-            formatNumber((total - answered.size).coerceAtLeast(0)), formatNumber(flagged.size)))
-        Text(stringResource(R.string.flow_map_hint), style = MaterialTheme.typography.bodySmall)
-        LearningQuestionChips(current, total, answered, flagged, enabled, onChoose)
-    }
-}
-
 /** Reused by ordinary and master maps without imposing flag controls or write behavior. */
 @Composable
 fun LearningQuestionChips(current: Int, total: Int, answered: Set<Int>, flagged: Set<Int>, enabled: Boolean,
@@ -205,6 +235,23 @@ fun LearningQuestionChips(current: Int, total: Int, answered: Set<Int>, flagged:
                 label = { Text(formatNumber(index + 1)) },
                 leadingIcon = if (isAnswered) ({ Icon(Icons.Filled.Check, contentDescription = null) }) else null,
                 trailingIcon = if (isFlagged) ({ Icon(Icons.Filled.Flag, contentDescription = null) }) else null)
+        }
+    }
+}
+
+@Composable
+fun AppPracticeFooter(
+    count: Int,
+    enabled: Boolean,
+    onPractice: () -> Unit,
+    secondary: @Composable () -> Unit = {},
+) {
+    AppActionPanel(AppActionPanelStyle.SELECTION, Modifier.fillMaxWidth()) {
+        AppActionRow {
+            secondary()
+            AppButton(onPractice, enabled = enabled) {
+                Text(stringResource(R.string.library_practice, formatNumber(count)))
+            }
         }
     }
 }

@@ -2,6 +2,14 @@
 
 Current evidence and pending verification only. Reusable implementation guidance stays in the [native UI](../guides/native-ui.md) and [offline/recovery](../guides/offline-and-recovery.md) guides.
 
+## 2026-12-12 Learner UI consolidation
+
+Implemented shared spacing, semantic shapes, Amiri Bold headings, selection and status treatments, and common navigation, picker, reader and result components. Updated the main and demo learner shell and the Home, Practice, Library, Bookmarks, History, Analytics, Planner, Downloads, Profile and Settings flows. Main server setup, sign-in and assigned exams use the same controls. The Light tile previews a warm native border, and reading surfaces use the shared light/dark contrast derivation.
+
+Production Kotlin syntax, bilingual string references and placeholders, font identity and checksum, and diff whitespace were checked locally. Compilation, focused JVM suites, and device/accessibility verification are pending approval. Verify both apps at Default and Compact density, in Arabic RTL and English, at 200% text and across phone and tablet widths. Include restored routes, guarded writes, offline and exam completion, frozen and withheld reviews, and reading-surface contrast. Compare the Home spacing and Light border candidate on device before wider adoption.
+
+Updated JVM regressions for font weights, reader contrast, Home totals, the drawer and review navigation, searchable filters, chart labels, History and Planner recovery, and Offline download scope and map dismissal. Updated the hosted emulator scenario for Library tab navigation and the shared Practice footer. JVM and emulator execution remain pending.
+
 ## 2026-12-10 Shared Kotlin compilation failure
 
 Both runs used `main` at `ec6f4114d12ea4a9305f25c663d7db7ca6f16413`, attempt 1. The retained Gradle logs identify an unresolved `SessionResultItemDto` in `ResultBreakdowns` as the first error in each failed job.

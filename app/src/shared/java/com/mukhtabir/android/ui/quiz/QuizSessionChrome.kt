@@ -12,12 +12,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.data.remote.TestMode
-import com.mukhtabir.android.ui.components.AppActionRow
-import com.mukhtabir.android.ui.components.AppBottomSheet
-import com.mukhtabir.android.ui.components.AppButton
-import com.mukhtabir.android.ui.components.AppSheetSize
+import com.mukhtabir.android.ui.components.LearningFinishSheet
+import com.mukhtabir.android.ui.components.LearningQuestionMapSheet
+import com.mukhtabir.android.ui.components.LearningQuestionMapContent
 import com.mukhtabir.android.ui.components.AppTextButton
-import com.mukhtabir.android.ui.components.LearningQuestionChips
 import com.mukhtabir.android.ui.components.LearningSessionHeader
 import com.mukhtabir.android.ui.components.LearningSessionNavigation
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
@@ -85,35 +83,24 @@ internal fun SessionHeader(ui: SessionPresentation, clock: kotlinx.coroutines.fl
 internal fun SessionNavigation(ui: SessionPresentation, viewModel: QuizViewModel) {
     var confirmFinish by rememberSaveable(ui.sessionId) { mutableStateOf(false) }
     var showQuestions by rememberSaveable(ui.sessionId) { mutableStateOf(false) }
-    if (showQuestions) AppBottomSheet(
-        title = stringResource(R.string.session_question_navigation), onDismiss = { showQuestions = false },
-        size = AppSheetSize.FULL,
-        actions = { AppTextButton({ showQuestions = false }) { Text(stringResource(R.string.done)) } },
-    ) {
-        Text(stringResource(R.string.flow_final_counts,
-            com.mukhtabir.android.util.formatNumber(ui.answered.size),
-            com.mukhtabir.android.util.formatNumber((ui.total - ui.answered.size).coerceAtLeast(0)),
-            com.mukhtabir.android.util.formatNumber(ui.flagged.size)))
-        Text(stringResource(R.string.flow_map_hint))
-        LearningQuestionChips(ui.index, ui.total, ui.answered, ui.flagged, ui.canNavigate) {
-            viewModel.goTo(it); showQuestions = false
-        }
-    }
-    if (confirmFinish) AppBottomSheet(
+    if (showQuestions) LearningQuestionMapSheet(ui.index, ui.total, ui.answered, ui.flagged, ui.canNavigate,
+        onDismiss = { showQuestions = false }, onChoose = { viewModel.goTo(it); showQuestions = false })
+    if (confirmFinish) LearningFinishSheet(
         title = stringResource(R.string.finish_session_title), onDismiss = { confirmFinish = false },
-        actions = {
-            AppActionRow {
-                AppButton({ confirmFinish = false; viewModel.next() }, enabled = ui.canNavigate && ui.canPause) { Text(stringResource(R.string.finish)) }
-                if (ui.canFinishLocally) AppTextButton({ confirmFinish = false; viewModel.finishStudyLocally() }) {
-                    Text(stringResource(R.string.offline_finish_device))
-                }
-                AppTextButton({ confirmFinish = false }) { Text(stringResource(R.string.cancel)) }
+        confirmLabel = stringResource(R.string.finish), canFinish = ui.canNavigate && ui.canPause,
+        onFinish = { confirmFinish = false; viewModel.next() },
+        extraAction = {
+            if (ui.canFinishLocally) AppTextButton({ confirmFinish = false; viewModel.finishStudyLocally() }) {
+                Text(stringResource(R.string.offline_finish_device))
             }
         },
     ) {
         Text(stringResource(R.string.flow_final_review))
         Text(stringResource(R.string.finish_session_message))
-        SessionQuestionPicker(ui, viewModel, onSelected = { confirmFinish = false })
+        LearningQuestionMapContent(ui.index, ui.total, ui.answered, ui.flagged, ui.canNavigate) {
+            viewModel.goTo(it)
+            confirmFinish = false
+        }
     }
     LearningSessionNavigation(
         onPrevious = viewModel::previous,
@@ -126,18 +113,4 @@ internal fun SessionNavigation(ui: SessionPresentation, viewModel: QuizViewModel
             if (ui.locallyFinished) R.string.offline_sync_finish else R.string.finish
         } else R.string.next),
     )
-}
-
-
-
-@Composable
-internal fun SessionQuestionPicker(ui: SessionPresentation, viewModel: QuizViewModel, onSelected: () -> Unit) {
-    Text(stringResource(R.string.flow_final_counts,
-        com.mukhtabir.android.util.formatNumber(ui.answered.size),
-        com.mukhtabir.android.util.formatNumber((ui.total - ui.answered.size).coerceAtLeast(0)),
-        com.mukhtabir.android.util.formatNumber(ui.flagged.size)))
-    Text(stringResource(R.string.flow_map_hint))
-    LearningQuestionChips(ui.index, ui.total, ui.answered, ui.flagged, ui.canNavigate) {
-        viewModel.goTo(it); onSelected()
-    }
 }

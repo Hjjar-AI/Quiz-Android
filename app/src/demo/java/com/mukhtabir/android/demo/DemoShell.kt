@@ -29,6 +29,7 @@ import com.mukhtabir.android.ui.analytics.AnalyticsRoute
 import com.mukhtabir.android.ui.bookmarks.BookmarksRoute
 import com.mukhtabir.android.ui.components.*
 import com.mukhtabir.android.ui.fragile.FragileRoute
+import com.mukhtabir.android.ui.components.LearnerSectionSwitcher
 import com.mukhtabir.android.ui.history.HistoryRoute
 import com.mukhtabir.android.ui.home.HomeRoute
 import com.mukhtabir.android.ui.mistakes.MistakesRoute
@@ -51,7 +52,7 @@ private enum class Destination(val route: String, val shellRoute: String = route
     QUIZZES("quizzes"),
     BOOKMARKS("bookmarks"),
     HISTORY("history"),
-    MISTAKES("mistakes", "more/mistakes"),
+    MISTAKES("mistakes", "more/review_notebook"),
     FRAGILE("fragile", "more/fragile"),
     ANALYTICS("analytics", "more/analytics"),
     ACTIVITY("activity", "more/activity"),
@@ -130,7 +131,7 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
             }
             composable(Destination.BOOKMARKS.route) {
                 BookmarksRoute(runtime.bookmarks, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id,
-                    openQuestion, openPractice, back, download)
+                    openQuestion, openPractice, back, download, onBrowseLibrary = { go(Destination.LIBRARY) })
             }
             composable(Destination.HOME.route) {
                 val label = stringResource(SharedR.string.study_now_title)
@@ -138,31 +139,35 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
                     runtime.notices, runtime.images, onOpenLibrary = { go(Destination.LIBRARY) },
                     onOpenQuestion = openQuestion, onOpenPlanner = { go(Destination.PLANNER) },
                     onOpenActivity = { go(Destination.ACTIVITY) },
-                    onOpenStudyMode = { runtime.presets.configure(it); go(Destination.QUIZZES) },
-                    onOpenExam = {}, onCreateQuestion = null, canStartTests = true, canViewHistory = true,
+                    onOpenExam = {}, canStartTests = true,
                     maxQuizQuestions = SAMPLE_LIMIT, onStartStudyNow = { openPractice(TestMode.STUDY, it, label) },
                     onOpenQuizzes = { go(Destination.QUIZZES) }, onOpenBookmarks = { go(Destination.BOOKMARKS) },
-                    onOpenAnalytics = { go(Destination.ANALYTICS) }, onOpenHistory = { go(Destination.HISTORY) },
                     onOpenMistakes = { go(Destination.MISTAKES) }, onOpenFragile = { go(Destination.FRAGILE) },
                     draftStore = runtime.store, onOpenAssignedExam = {}, onOpenOfflineStudy = { go(Destination.OFFLINE) })
             }
             composable(Destination.HISTORY.route) {
                 HistoryRoute(user.id, pageSize = pageSize, service = runtime.history, imageRepository = runtime.images, onBack = back)
             }
-            composable(Destination.MISTAKES.route) {
-                MistakesRoute(runtime.questions, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id, openPractice, openQuestion)
+            listOf(Destination.MISTAKES, Destination.FRAGILE).forEach { route ->
+                composable(route.route) {
+                    LearnerSectionSwitcher(SharedR.string.nav_mistakes, SharedR.string.nav_fragile,
+                        initiallySecond = route == Destination.FRAGILE) { fragile ->
+                        if (fragile) FragileRoute(runtime.questions, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id, openPractice, openQuestion)
+                        else MistakesRoute(runtime.questions, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id, openPractice, openQuestion)
+                    }
+                }
             }
-            composable(Destination.FRAGILE.route) {
-                FragileRoute(runtime.questions, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id, openPractice, openQuestion)
-            }
-            composable(Destination.ANALYTICS.route) {
-                AnalyticsRoute(runtime.analytics, false, false, user.id, back, onPracticeCategory = { categoryId ->
-                    runtime.presets.configure(TestMode.STUDY, categoryId)
-                    go(Destination.QUIZZES)
-                })
-            }
-            composable(Destination.ACTIVITY.route) {
-                ActivityRoute(runtime.analytics, user.id, runtime.preferences)
+            listOf(Destination.ANALYTICS, Destination.ACTIVITY).forEach { route ->
+                composable(route.route) {
+                    LearnerSectionSwitcher(SharedR.string.analytics_overview, SharedR.string.activity_title,
+                        initiallySecond = route == Destination.ACTIVITY) { activity ->
+                        if (activity) ActivityRoute(runtime.analytics, user.id, runtime.preferences)
+                        else AnalyticsRoute(runtime.analytics, false, false, user.id, back, onPracticeCategory = { categoryId ->
+                            runtime.presets.configure(TestMode.STUDY, categoryId)
+                            go(Destination.QUIZZES)
+                        })
+                    }
+                }
             }
             composable(Destination.PLANNER.route) {
                 PlannerRoute(runtime.planner, runtime.categories, runtime.questions, user.id, runtime.store, back) { routeBusy = it }

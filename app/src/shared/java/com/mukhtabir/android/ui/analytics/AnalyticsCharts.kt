@@ -4,6 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
@@ -44,12 +47,19 @@ internal enum class AnalyticsChartKind { LINE, BAR }
 
 /** Decorative geometry and the equivalent keyboard and TalkBack daily values share the same rows. */
 @Composable
-internal fun AnalyticsChart(points: List<AnalyticsChartPoint>, kind: AnalyticsChartKind) {
+internal fun AnalyticsChart(
+    points: List<AnalyticsChartPoint>, kind: AnalyticsChartKind, percentage: Boolean = false, primary: Boolean = false,
+) {
     if (points.isEmpty()) return
 
     val colors = appDataColors()
     val values = points.map { it.value }
     val finite = values.filter { it.isFinite() }
+    val chartHeight = when {
+        primary -> AnalyticsChartsGeometry.primaryHeight
+        kind == AnalyticsChartKind.LINE -> AnalyticsChartsGeometry.chartLineHeight
+        else -> AnalyticsChartsGeometry.chartBarHeight
+    }
     val dates = points.map { it.date }
     var selectedIndex by remember(dates) { mutableStateOf<Int?>(null) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -76,9 +86,38 @@ internal fun AnalyticsChart(points: List<AnalyticsChartPoint>, kind: AnalyticsCh
                     selectedIndex = index.coerceIn(points.indices)
                 }
             }
-            when (kind) {
-                AnalyticsChartKind.LINE -> AnalyticsLineChart(values, finite, selectedIndex, rtl, colors.primary, colors.track, inspect)
-                AnalyticsChartKind.BAR -> AnalyticsBarChart(values, finite, selectedIndex, rtl, colors.secondary, colors.track, inspect)
+            val low = finite.min()
+            val high = finite.max()
+            val padding = ((high - low) * 0.05).coerceAtLeast(if (percentage) 1.0 else 0.5)
+            val bounds = when {
+                kind == AnalyticsChartKind.BAR -> minOf(0.0, low) to maxOf(1.0, high)
+                percentage -> (low.coerceIn(0.0, 100.0) - padding).coerceAtLeast(0.0) to
+                    (high.coerceIn(0.0, 100.0) + padding).coerceAtMost(100.0)
+                else -> (low - padding) to (high + padding)
+            }
+            val lower = bounds.first
+            val upper = bounds.second
+            Row(horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+                Column(Modifier.height(chartHeight), verticalArrangement = Arrangement.SpaceBetween) {
+                    for (bound in listOf(upper, lower)) {
+                        val value = formatDecimal(bound)
+                        Text(if (percentage) stringResource(R.string.analytics_chart_axis_percent, value) else value,
+                            style = MaterialTheme.typography.bodySmall, color = colors.label)
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    when (kind) {
+                        AnalyticsChartKind.LINE -> AnalyticsLineChart(values, lower, upper, chartHeight,
+                            selectedIndex, rtl, colors.primary, colors.track, inspect)
+                        AnalyticsChartKind.BAR -> AnalyticsBarChart(values, finite, selectedIndex, rtl, colors.secondary, colors.track, inspect)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+                        Text(formatCalendarDate(points.first().date), Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall, color = colors.label)
+                        if (points.size > 1) Text(formatCalendarDate(points.last().date), Modifier.weight(1f),
+                            textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, color = colors.label)
+                    }
+                }
             }
             if (selectedIndex == null) Text(
                 stringResource(R.string.analytics_chart_inspect),
@@ -99,32 +138,31 @@ internal fun AnalyticsChart(points: List<AnalyticsChartPoint>, kind: AnalyticsCh
 
 @Composable
 private fun AnalyticsLineChart(
-    values: List<Double>, finite: List<Double>, selectedIndex: Int?, rtl: Boolean,
+    values: List<Double>, lower: Double, upper: Double, chartHeight: Dp, selectedIndex: Int?, rtl: Boolean,
     color: Color, grid: Color, modifier: Modifier,
 ) {
-    Canvas(modifier.fillMaxWidth().height(AnalyticsChartsGeometry.chartLineHeight).clearAndSetSemantics { }) {
+    Canvas(modifier.fillMaxWidth().height(chartHeight).clearAndSetSemantics { }) {
         val stroke = AnalyticsChartsGeometry.chartStroke.toPx()
         val radius = AnalyticsChartsGeometry.chartMarkerRadius.toPx()
         val inset = lineChartInset(size.width, size.height, radius, stroke)
         val width = (size.width - inset * 2).coerceAtLeast(0f)
         val height = (size.height - inset * 2).coerceAtLeast(0f)
-        val lower = minOf(0.0, finite.minOrNull() ?: 0.0)
-        val upper = maxOf(1.0, finite.maxOrNull() ?: 1.0)
-        fun y(value: Double) = inset + height * (1.0 - (value - lower) / (upper - lower)).toFloat()
-        for (step in 0..4) {
-            val row = inset + height * step / 4
+        fun y(value: Double) = inset + height * (1.0 - (value.coerceIn(lower, upper) - lower) / (upper - lower)).toFloat()
+        for (step in 0..3) {
+            val row = inset + height * step / 3
             drawLine(grid, Offset(inset, row), Offset(size.width - inset, row), strokeWidth = stroke / 2)
         }
         val path = Path()
         var connected = false
         var selectedPoint: Offset? = null
+        val latest = values.indexOfLast(Double::isFinite)
         values.forEachIndexed { index, value ->
             if (!value.isFinite()) { connected = false; return@forEachIndexed }
             val logicalX = if (values.size == 1) size.width / 2 else inset + width * index / (values.size - 1)
             val point = Offset(if (rtl) size.width - logicalX else logicalX, y(value))
             if (connected) path.lineTo(point.x, point.y) else path.moveTo(point.x, point.y)
             connected = true
-            drawCircle(color, radius, point)
+            if (values.size <= 14 || index == latest || index == selectedIndex) drawCircle(color, radius, point)
             if (index == selectedIndex) selectedPoint = point
         }
         drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
@@ -170,6 +208,7 @@ private object AnalyticsChartsGeometry {
     val chartBarHeight = 90.dp
     val chartGap = 2.dp
     val chartLineHeight = 120.dp
+    val primaryHeight = 160.dp
     val chartMarkerRadius = 3.dp
     val chartStroke = 2.dp
 }

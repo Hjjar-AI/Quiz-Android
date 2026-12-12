@@ -82,14 +82,30 @@ class HistoryViewModelTest : HttpViewModelTest() {
         val vm = model(); vm.toggleDetails(7); ready(vm)
         assertEquals(7L, vm.state.value.expandedId); assertNull(vm.state.value.detail); assertNotNull(vm.state.value.detailError)
     }
-    @Test fun `detail read retries explicitly and collapse clears detail state`() {
+    @Test fun `detail retry and Back preserve the history page and filter`() {
         var detailFails = true
         respond = { if (it.requestUrl?.encodedPath == "/api/v1/history/") page() else if (detailFails) errorResponse() else envelope("""{"id":7,"mode":"study","total_questions":2,"answered_count":2,"correct_count":1,"accuracy":50.0,"time_spent":60,"completed_at":"2026-10-23T12:00:00Z"}""") }
-        val vm = model(); vm.toggleDetails(7); ready(vm); assertNotNull(vm.state.value.detailError)
+        val vm = model(HistoryScope.ALL)
+        vm.setUserFilter("12")
+        vm.applyUserFilter()
+        ready(vm)
+        vm.setUserFilter("34")
+        vm.toggleDetails(7)
+        ready(vm)
+        assertNotNull(vm.state.value.detailError)
         detailFails = false; vm.retryDetails(); ready(vm)
         assertEquals(7L, vm.state.value.detail?.id); assertNull(vm.state.value.detailError)
-        val count = requests.size; vm.toggleDetails(7)
-        assertNull(vm.state.value.expandedId); assertNull(vm.state.value.detail); assertEquals(count, requests.size)
+        val count = requests.size
+        val page = vm.state.value.page
+        val rows = vm.state.value.items
+        vm.closeDetails()
+        assertNull(vm.state.value.expandedId)
+        assertNull(vm.state.value.detail)
+        assertEquals(page, vm.state.value.page)
+        assertEquals(rows, vm.state.value.items)
+        assertEquals("12", vm.state.value.appliedUserFilter)
+        assertEquals("34", vm.state.value.userFilter)
+        assertEquals(count, requests.size)
     }
     @Test fun `saved account scoped filters preserve draft separately from applied query`() {
         respond = { page() }; val handle = SavedStateHandle(); val first = model(HistoryScope.ALL, handle)
@@ -98,7 +114,7 @@ class HistoryViewModelTest : HttpViewModelTest() {
         assertEquals("34", restored.state.value.userFilter); assertEquals("12", restored.state.value.appliedUserFilter)
         assertEquals("12", listRequests().last().requestUrl?.queryParameter("user_id"))
     }
-    @Test fun `collapsing a pending History detail cancels the read and permits a fresh request`() {
+    @Test fun `leaving a pending History result cancels its read and permits reopening`() {
         respond = { page() }
         val vm = model()
         val gate = holdResponse(errorResponse())
@@ -106,7 +122,7 @@ class HistoryViewModelTest : HttpViewModelTest() {
         try {
             assertTrue(gate.awaitRequest())
             assertTrue(vm.state.value.detailLoading)
-            vm.toggleDetails(7)
+            vm.closeDetails()
             assertNull(vm.state.value.expandedId)
             assertFalse(vm.state.value.detailLoading)
             respond = { envelope("""{"id":7,"mode":"study","total_questions":2,"answered_count":2,"correct_count":1,"accuracy":50.0,"time_spent":60,"completed_at":"2026-10-23T12:00:00Z"}""") }

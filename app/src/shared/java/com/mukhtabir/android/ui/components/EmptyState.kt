@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -13,12 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
+import com.mukhtabir.android.ui.theme.AppShapes
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.ui.components.AppButton
-import com.mukhtabir.android.ui.theme.AppTheme
 
 /**
  * Empty-state placeholder.
@@ -36,6 +36,7 @@ fun EmptyState(
     icon: ImageVector = Icons.Outlined.Inbox,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    prominent: Boolean = false,
 ) {
     Column(
         modifier = modifier
@@ -44,11 +45,16 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (prominent) {
+            Surface(shape = AppShapes.indicator, color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+                Box(Modifier.size(AppLayoutTokens.touchTarget), contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(AppIconSize.standard))
+                }
+            }
+        } else {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,

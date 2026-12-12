@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material3.Icon
@@ -40,7 +39,6 @@ import com.mukhtabir.android.ui.components.AppCard
 import com.mukhtabir.android.ui.components.AppConfirmationDialog
 import com.mukhtabir.android.ui.components.AppDangerOutlinedButton
 import com.mukhtabir.android.ui.components.AppDangerTextButton
-import com.mukhtabir.android.ui.components.AppFilterChip
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
 import com.mukhtabir.android.ui.components.AppLoadingRow
@@ -49,7 +47,6 @@ import com.mukhtabir.android.ui.components.AppProgressBar
 import com.mukhtabir.android.ui.components.AppStatus
 import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.AppTextField
-import com.mukhtabir.android.ui.components.ClinicalCaseContext
 import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.ScreenBusyEffect
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
@@ -91,21 +88,21 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
         } },
         confirmButton = { AppTextButton({ renameSubmitted = vm.rename(collectionTitle) }, enabled = !renameSubmitted && collectionTitle.isNotBlank() && !s.busy && !s.storageFailed && !s.pendingStorage && row.pack.id !in s.syncingIds) { Text(stringResource(R.string.save)) } },
         dismissButton = { AppTextButton({ renameOpen = false }, enabled = !s.busy && !renameSubmitted) { Text(stringResource(R.string.cancel)) } })
-    val activeSelection = s.bank?.takeIf { !it.complete }?.selection ?: s.selection
-    val focused = activeSelection != com.mukhtabir.android.data.remote.OfflineSelection()
+    var downloadMode by rememberSaveable(userId, initialIds) {
+        mutableStateOf(if (initialIds.isNotBlank()) OfflineDownloadMode.IDS else OfflineDownloadMode.WHOLE)
+    }
+    val focused = downloadMode == OfflineDownloadMode.FOCUSED
+    val canDownload = !s.busy && !s.storageFailed && !s.pendingStorage && s.syncingIds.isEmpty()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var reviewToken by remember(s.selected) { mutableStateOf(0) }
     var reviewing by rememberSaveable(s.selected, row?.completionId) { mutableStateOf(false) }
     var reviewFilter by rememberSaveable(s.selected, row?.completionId) { mutableStateOf(ReviewFilter.ALL) }
     var confirmFinish by remember(s.selected) { mutableStateOf(false) }
     var showMap by remember(s.selected) { mutableStateOf(false) }
-    if (showMap && row != null) AppConfirmationDialog(onDismissRequest = { showMap = false },
-        title = { Text(stringResource(R.string.session_question_navigation)) },
-        text = { LearningQuestionMap(row.index, row.pack.questions.size,
-            row.pack.questions.indices.filter { i -> row.answers.any { it.questionId == row.pack.questions[i].id } }.toSet(),
-            row.flaggedIndices, !s.busy && !s.storageFailed) { target ->
-                reviewFilter = ReviewFilter.ALL; vm.go(target - row.index); showMap = false
-            } }, confirmButton = { AppTextButton({ showMap = false }) { Text(stringResource(R.string.done)) } })
+    if (showMap && row != null) LearningQuestionMapSheet(row.index, row.pack.questions.size,
+        row.pack.questions.indices.filter { i -> row.answers.any { it.questionId == row.pack.questions[i].id } }.toSet(),
+        row.flaggedIndices, !s.busy && !s.storageFailed, onDismiss = { showMap = false },
+        onChoose = { target -> reviewFilter = ReviewFilter.ALL; vm.go(target - row.index); showMap = false })
     val visibleReview = row?.let { material -> material.pack.questions.indices.filter { i ->
         val question = material.pack.questions[i]
         val saved = material.answers.firstOrNull { it.questionId == question.id }
@@ -117,15 +114,19 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
     val q = shownIndex?.let { row?.pack?.questions?.getOrNull(it) }
     androidx.compose.runtime.LaunchedEffect(s.selected, shownIndex, reviewToken, reviewing, reviewFilter, showDownloadManager) { listState.scrollToItem(0) }
     val showQuestion = row?.completionId != null && (row.frozenTime == null || reviewing)
-    if (confirmFinish) AppConfirmationDialog(onDismissRequest = { if (!s.busy) confirmFinish = false },
-        title = { Text(stringResource(R.string.flow_final_review)) }, text = { Column {
-            Text(stringResource(R.string.ui_finish_offline))
-            if (row != null) LearningQuestionMap(row.index, row.pack.questions.size,
-                row.pack.questions.indices.filter { i -> row.answers.any { it.questionId == row.pack.questions[i].id } }.toSet(),
-                row.flaggedIndices, !s.busy && !s.storageFailed) { target -> vm.go(target - row.index); confirmFinish = false }
-        } },
-        confirmButton = { AppTextButton({ confirmFinish = false; vm.finish() }, enabled = !s.busy && !s.storageFailed) { Text(stringResource(R.string.finish_session_action)) } },
-        dismissButton = { AppTextButton({ confirmFinish = false }, enabled = !s.busy) { Text(stringResource(R.string.cancel)) } })
+    if (confirmFinish) LearningFinishSheet(
+        title = stringResource(R.string.flow_final_review), onDismiss = { if (!s.busy) confirmFinish = false },
+        confirmLabel = stringResource(R.string.finish_session_action), canFinish = !s.busy && !s.storageFailed,
+        onFinish = { confirmFinish = false; vm.finish() },
+    ) {
+        Text(stringResource(R.string.ui_finish_offline))
+        if (row != null) LearningQuestionMapContent(row.index, row.pack.questions.size,
+            row.pack.questions.indices.filter { i -> row.answers.any { it.questionId == row.pack.questions[i].id } }.toSet(),
+            row.flaggedIndices, !s.busy && !s.storageFailed) { target ->
+                vm.go(target - row.index)
+                confirmFinish = false
+            }
+    }
     var readingLocale by androidx.compose.runtime.saveable.rememberSaveable(userId, row?.completionId) { mutableStateOf<String?>(null) }
     var confidence by remember(row?.completionId,q?.id) {mutableStateOf(3)}
     val back: () -> Unit = {
@@ -147,7 +148,7 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
     if(confirmBank) AppConfirmationDialog(onDismissRequest={confirmBank=false},
         title={Text(stringResource(if(focused) R.string.offline_scoped_download else R.string.offline_bank_download))},
         text={Text(stringResource(if(focused) R.string.offline_scoped_confirm else R.string.offline_bank_confirm))},
-        confirmButton={AppTextButton({confirmBank=false;vm.downloadBank()},enabled=!s.busy && !s.storageFailed && s.bankAllowed) {Text(stringResource(if(focused) R.string.offline_scoped_download else R.string.offline_bank_download))}},
+        confirmButton={AppTextButton({confirmBank=false;vm.downloadBank(wholeBank = !focused)},enabled=!s.busy && !s.storageFailed && s.bankAllowed) {Text(stringResource(if(focused) R.string.offline_scoped_download else R.string.offline_bank_download))}},
         dismissButton={AppTextButton({confirmBank=false}) {Text(stringResource(R.string.cancel))}})
     deleting?.let {id -> AppConfirmationDialog(onDismissRequest={deleting=null},
         title={Text(stringResource(R.string.ux_delete_download))},text={Text(stringResource(R.string.offline_delete_confirm))},
@@ -218,59 +219,94 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
                 message=stringResource(R.string.offline_storage_error),onRetry=vm::retryStorage,retryEnabled=!s.busy)
         }
         if (showDownloadManager) {
-            s.bank?.let {progress -> item {
-                Text(stringResource(R.string.offline_bank_progress, com.mukhtabir.android.util.formatNumber(progress.downloaded), com.mukhtabir.android.util.formatNumber(progress.total), com.mukhtabir.android.util.formatNumber(progress.excluded)))
-                Text(stringResource(if(progress.complete) R.string.offline_bank_completed else if(s.bankDownloading) R.string.offline_bank_running else R.string.offline_bank_paused))
-                if(progress.complete && progress.downloaded+progress.excluded!=progress.total) Text(stringResource(R.string.offline_bank_changed))
-                if(s.bankDownloading) AppOutlinedButton(vm::pauseBank) {Text(stringResource(R.string.offline_bank_pause))}
-                else if(!localOnly && s.bankAllowed && !progress.complete) AppOutlinedButton(vm::downloadBank,enabled=!s.busy && !s.storageFailed) {
-                    Text(stringResource(R.string.offline_bank_resume))
-                }
-                if(!progress.complete && !s.bankDownloading) AppOutlinedButton(vm::resetBank,
-                    enabled=!s.busy && !s.pendingStorage && !s.storageFailed && s.syncingIds.isEmpty()) {
-                    Text(stringResource(R.string.offline_reset_download))
-                }
-            } }
-            if(!localOnly) item {
-                if(!s.bankAllowed) Text(stringResource(R.string.offline_bank_permission_required))
-                AppOutlinedButton(vm::refreshDownloadPermission,enabled=!s.busy && !s.pendingStorage) {
-                    Text(stringResource(R.string.offline_bank_refresh_permission))
-                }
-            }
-            if(!localOnly && s.bankAllowed) item {
-                val selection = s.bank?.takeIf { !it.complete }?.selection ?: s.selection
-                val editable = !s.busy && s.bank?.complete != false && s.syncingIds.isEmpty()
-                s.filterError?.let { ErrorState(throwable=it, onRetry=if(s.busy) null else vm::refreshDownloadPermission) }
-                s.filterOptions?.takeIf { s.filterError == null }?.let { options ->
-                    AppSection(stringResource(R.string.offline_focused_download)) {
-                        Text(stringResource(R.string.offline_filter_hint))
-                        Text(stringResource(R.string.quiz_filter_matching), style = MaterialTheme.typography.bodySmall)
-                        AppActionRow {
-                            AppFilterChip(selection.book==null,{vm.selectBook(null)},enabled=editable,
-                                label={Text(stringResource(R.string.quiz_no_book_restriction))})
-                            options.books.forEach { book -> AppFilterChip(selection.book==book.name,{vm.selectBook(book.name)},enabled=editable,
-                                label={Text(book.name)}) }
+            s.bank?.let { progress -> item {
+                AppCard(Modifier.fillMaxWidth()) {
+                    AppCardBody {
+                        val label = stringResource(R.string.offline_bank_progress,
+                            com.mukhtabir.android.util.formatNumber(progress.downloaded),
+                            com.mukhtabir.android.util.formatNumber(progress.total),
+                            com.mukhtabir.android.util.formatNumber(progress.excluded))
+                        AppStatusChip(stringResource(when {
+                            progress.complete -> R.string.offline_bank_completed
+                            s.bankDownloading -> R.string.offline_bank_running
+                            else -> R.string.offline_bank_paused
+                        }), if (progress.complete) AppStatusKind.SUCCESS else AppStatusKind.INFO)
+                        Text(label)
+                        AppProgressBar((progress.downloaded + progress.excluded).toFloat() / progress.total.coerceAtLeast(1),
+                            Modifier.fillMaxWidth(), label = label)
+                        if (progress.complete && progress.downloaded + progress.excluded != progress.total) {
+                            AppStatus(stringResource(R.string.offline_bank_changed), kind = AppStatusKind.WARNING)
                         }
-                        Text(stringResource(R.string.select_categories))
-                        AppActionRow { options.categories.forEach { category -> AppFilterChip(category.id in selection.categories,
-                            {vm.toggleCategory(category.id)},enabled=editable,label={Text(category.name)}) } }
-                        Text(stringResource(R.string.ux_tags_any))
-                        AppActionRow { options.tags.forEach { tag -> AppFilterChip(tag.name in selection.tags,
-                            {vm.toggleTag(tag.name)},enabled=editable,label={Text(tag.name)}) } }
+                        AppActionRow {
+                            if (s.bankDownloading) AppOutlinedButton(vm::pauseBank) { Text(stringResource(R.string.offline_bank_pause)) }
+                            else if (s.bankAllowed && !progress.complete) AppButton({ vm.downloadBank() }, enabled = canDownload) {
+                                Text(stringResource(R.string.offline_bank_resume))
+                            }
+                            if (!progress.complete && !s.bankDownloading) AppDangerOutlinedButton(vm::resetBank, enabled = canDownload) {
+                                Text(stringResource(R.string.offline_reset_download))
+                            }
+                        }
                     }
                 }
-                Text(stringResource(if(focused) R.string.offline_scoped_hint else R.string.offline_bank_hint))
-                AppButton({confirmBank=true},modifier=Modifier.fillMaxWidth(),enabled=!s.busy && !s.storageFailed && s.syncingIds.isEmpty() && s.bank?.complete!=false) {
-                    Text(stringResource(if(focused) R.string.offline_scoped_download else R.string.offline_bank_download))
+            } }
+            item {
+                val choices = buildList {
+                    if (s.bankAllowed) {
+                        add(OfflineDownloadMode.WHOLE to stringResource(R.string.offline_mode_whole))
+                        add(OfflineDownloadMode.FOCUSED to stringResource(R.string.offline_mode_focused))
+                    }
+                    if (canSync) add(OfflineDownloadMode.IDS to stringResource(R.string.offline_mode_ids))
                 }
-            }
-            if(!localOnly && canSync) item {
-                AppCheckboxRow(stringResource(R.string.offline_include_images),
-                    checked=s.bank?.takeIf { !it.complete }?.includeImages ?: s.includeImages,
-                    onCheckedChange=vm::includeImages, enabled=!s.busy && s.bank?.complete!=false)
-                AppTextField(s.ids,vm::ids,label={Text(stringResource(R.string.offline_ids))},enabled=!s.busy,modifier=Modifier.fillMaxWidth())
-                Text(stringResource(R.string.offline_limits, com.mukhtabir.android.util.formatNumber(maxQuestions.coerceAtMost(200))))
-                AppButton(vm::download,modifier=Modifier.fillMaxWidth(),enabled=!s.busy && !s.storageFailed && s.syncingIds.isEmpty()) {Text(stringResource(R.string.offline_download))}
+                val mode = downloadMode.takeIf { requested -> choices.any { it.first == requested } } ?: choices.firstOrNull()?.first
+                if (mode != null) AppModeSelector(choices, mode, { downloadMode = it }, enabled = !s.busy)
+                if (!s.bankAllowed) {
+                    Text(stringResource(R.string.offline_bank_permission_required))
+                    AppTextButton(vm::refreshDownloadPermission, enabled = !s.busy && !s.pendingStorage) {
+                        Text(stringResource(R.string.offline_bank_refresh_permission))
+                    }
+                }
+                if (mode != null) AppCheckboxRow(stringResource(R.string.offline_include_images),
+                    checked = s.bank?.takeIf { !it.complete }?.includeImages ?: s.includeImages,
+                    onCheckedChange = vm::includeImages, enabled = !s.busy && s.bank?.complete != false)
+                when (mode) {
+                    OfflineDownloadMode.WHOLE -> Text(stringResource(R.string.offline_bank_hint))
+                    OfflineDownloadMode.FOCUSED -> {
+                        Text(stringResource(R.string.offline_mode_focused_hint))
+                        Text(stringResource(R.string.quiz_filter_matching), style = MaterialTheme.typography.bodySmall)
+                        s.filterError?.let { ErrorState(throwable = it, onRetry = if (s.busy) null else vm::refreshDownloadPermission) }
+                        s.filterOptions?.takeIf { s.filterError == null }?.let { options ->
+                            val selection = s.bank?.takeIf { !it.complete }?.selection ?: s.selection
+                            val editable = canDownload && s.bank?.complete != false
+                            AppChoicePickerRow(stringResource(R.string.select_source_book),
+                                listOf("" to stringResource(R.string.quiz_no_book_restriction)) + options.books.map { it.name to it.name },
+                                setOf(selection.book.orEmpty()), { vm.selectBook(it.takeIf(String::isNotBlank)) }, enabled = editable)
+                            AppChoicePickerRow(stringResource(R.string.select_categories), options.categories.map { it.id to it.name },
+                                selection.categories.toSet(), vm::toggleCategory, singleChoice = false, enabled = editable)
+                            AppChoicePickerRow(stringResource(R.string.ux_tags_any), options.tags.map { it.name to it.name },
+                                selection.tags.toSet(), vm::toggleTag, singleChoice = false, enabled = editable)
+                        }
+                    }
+                    OfflineDownloadMode.IDS -> {
+                        AppTextField(s.ids, vm::ids, label = { Text(stringResource(R.string.offline_ids)) },
+                            enabled = !s.busy, modifier = Modifier.fillMaxWidth())
+                        Text(stringResource(R.string.offline_limits, com.mukhtabir.android.util.formatNumber(maxQuestions.coerceAtMost(200))))
+                    }
+                    null -> Unit
+                }
+                if (mode != null) {
+                    val bankReady = s.bank?.complete != false && s.bankAllowed &&
+                        (mode != OfflineDownloadMode.FOCUSED || (s.filterError == null && s.filterOptions != null &&
+                            s.selection != com.mukhtabir.android.data.remote.OfflineSelection()))
+                    AppButton({
+                        if (mode == OfflineDownloadMode.IDS) vm.download()
+                        else {
+                            downloadMode = mode
+                            confirmBank = true
+                        }
+                    }, modifier = Modifier.fillMaxWidth(), enabled = canDownload && (mode == OfflineDownloadMode.IDS || bankReady)) {
+                        Text(stringResource(R.string.offline_download))
+                    }
+                }
             }
         } else if (row == null) {
             item {
@@ -289,36 +325,39 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
                     val summary = material.summary ?: material.summaryOnly().summary
                     Text(summary?.title?.takeIf(String::isNotBlank) ?: stringResource(R.string.flow_collection), style = MaterialTheme.typography.titleMedium)
                     if (summary?.sources.isNullOrEmpty()) Text(stringResource(R.string.flow_source_unknown), style = MaterialTheme.typography.bodySmall)
-                    else AppMetadataRow(summary?.sources.orEmpty())
+                    else AppMetadataRow(summary?.sources.orEmpty(), separated = true)
                     Text(summary?.lastStudiedAt?.let { stringResource(R.string.flow_last_studied,
                         com.mukhtabir.android.util.formatLocalDateTime(it)) } ?: stringResource(if ((summary?.answeredCount ?: material.answers.size) > 0 || material.completionId != null)
                         R.string.flow_studied_date_unknown else R.string.flow_not_studied), style = MaterialTheme.typography.bodySmall)
                     val total = summary?.questionCount ?: material.pack.questions.size
                     val done = summary?.answeredCount ?: material.answers.size
-                    AppProgressBar(if (total > 0) (done.toFloat() / total).coerceIn(0f,1f) else 0f, Modifier.fillMaxWidth())
-                    AppMetadataRow(listOf(stringResource(R.string.offline_pack_count, com.mukhtabir.android.util.formatNumber(material.summary?.questionCount ?: material.pack.questions.size), com.mukhtabir.android.util.formatNumber(material.summary?.answeredCount ?: material.answers.size))))
-                    LearningSaveStatus(when {
-                        material.pack.id in s.syncingIds -> LearningSaveState.SYNCING
-                        s.syncErrors[material.pack.id] != null -> LearningSaveState.REVIEW
-                        material.summary?.synced == true || material.result != null -> LearningSaveState.SERVER
-                        material.summary?.finished == true || material.frozenTime != null -> LearningSaveState.WAITING
-                        else -> LearningSaveState.DEVICE
-                    }, detail = stringResource(
-                        if(material.pack.id in s.syncingIds) R.string.quiz_syncing
-                        else if(s.syncErrors[material.pack.id]!=null) R.string.quiz_sync_failed
-                        else if(material.summary?.synced==true || material.result!=null) R.string.offline_synced
-                        else if(material.summary?.finished==true || material.frozenTime!=null) R.string.offline_ready else R.string.offline_local),
-                        )
+                    val count = stringResource(R.string.offline_progress_short,
+                        com.mukhtabir.android.util.formatNumber(done), com.mukhtabir.android.util.formatNumber(total))
+                    Text(count, style = MaterialTheme.typography.bodySmall)
+                    AppProgressBar(if (total > 0) done.toFloat() / total else 0f, Modifier.fillMaxWidth(), label = count)
                     val finished = summary?.finished == true || material.frozenTime != null
                     val synced = summary?.synced == true || material.result != null
-                    AppOutlinedButton({ vm.open(material.pack.id) }, enabled = !s.busy && !s.pendingStorage) {
+                    val pendingUpload = finished && !synced && !localOnly && canSync
+                    if (material.pack.id in s.syncingIds || s.syncErrors[material.pack.id] != null || finished) {
+                        val status = when {
+                            material.pack.id in s.syncingIds -> R.string.quiz_syncing to AppStatusKind.INFO
+                            s.syncErrors[material.pack.id] != null -> R.string.quiz_sync_failed to AppStatusKind.WARNING
+                            synced -> R.string.offline_synced to AppStatusKind.SUCCESS
+                            else -> R.string.offline_ready to AppStatusKind.WARNING
+                        }
+                        AppStatusChip(stringResource(status.first), status.second)
+                    }
+                    val action: @Composable () -> Unit = {
                         Text(stringResource(when {
-                            finished && !synced && !localOnly && canSync -> R.string.offline_review_upload
+                            pendingUpload -> R.string.offline_review_upload
                             finished -> R.string.results
                             summary?.started == true || material.completionId != null || done > 0 -> R.string.quiz_continue_session
                             else -> R.string.offline_open
                         }))
                     }
+                    val open = { vm.open(material.pack.id) }
+                    if (pendingUpload) AppButton(open, enabled = !s.busy && !s.pendingStorage) { action() }
+                    else AppOutlinedButton(open, enabled = !s.busy && !s.pendingStorage) { action() }
                     s.syncErrors[material.pack.id]?.let { AppRecoveryPanel(throwable = it) }
                 } }
             } }
@@ -346,39 +385,40 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
             if(q!=null && showQuestion) {
                 val display=q.localizedForDisplay(readingLocale ?: java.util.Locale.getDefault().toLanguageTag())
                 val saved=row.answers.firstOrNull {it.questionId==q.id}
-                item { QuestionLanguageSelector(q.translations, q.choices.size,
-                    readingLocale, { readingLocale = it }, hasCase = q.case?.stem?.isNotBlank() == true, caseTranslations = q.case?.translations ?: kotlinx.serialization.json.JsonObject(emptyMap()),
-                    explanationAvailable = saved != null && !q.explanation.isNullOrBlank(),
-                    explanationTranslated = !display.explanation.isNullOrBlank()) }
-                item {ClinicalCaseContext(display.case)}
-                item {QuestionTextCard(display.question)}
-                row.pack.images[q.id.toString()]?.let { encoded -> item {
-                    QuestionImage(url = null, downloadedImage = encoded)
-                } }
-                if(q.id in row.pack.imageQuestionIds && row.pack.images[q.id.toString()]==null) item {
-                    Text(stringResource(R.string.offline_image_omitted),style=MaterialTheme.typography.bodySmall)
+                item {
+                    LearningQuestionReader(display.case, display.question, language = {
+                        QuestionLanguageSelector(q.translations, q.choices.size, readingLocale, { readingLocale = it },
+                            hasCase = q.case?.stem?.isNotBlank() == true,
+                            caseTranslations = q.case?.translations ?: kotlinx.serialization.json.JsonObject(emptyMap()),
+                            explanationAvailable = saved != null && !q.explanation.isNullOrBlank(),
+                            explanationTranslated = !display.explanation.isNullOrBlank())
+                    }, media = {
+                        val image = row.pack.images[q.id.toString()]
+                        if (image != null) QuestionImage(url = null, downloadedImage = image)
+                        else if (q.id in row.pack.imageQuestionIds) {
+                            Text(stringResource(R.string.offline_image_omitted), style = MaterialTheme.typography.bodySmall)
+                        }
+                    })
                 }
                 if(saved==null && row.frozenTime==null) item {
                     androidx.compose.runtime.key(q.id) {
                         ConfidenceSelector(confidence, { confidence = it }, enabled = !s.busy && !s.storageFailed,
-                            hint = stringResource(R.string.offline_answer_hint))
+                            hint = stringResource(R.string.offline_answer_hint) + " " +
+                                stringResource(R.string.confidence_default_help, com.mukhtabir.android.util.formatNumber(3)))
                     }
                 }
                 if (reviewing && saved == null) item { AppSaveStatus(stringResource(R.string.unanswered)) }
                 item(key="answer-choices-${q.id}") {
-                    Column(Modifier.fillMaxWidth().selectableGroup(),
-                        verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-                    display.choices.forEachIndexed { index, choice ->
-                    AnswerChoice(number=index+1,text=choice,
-                        selected=saved?.answer==index+1, onClick={vm.answer(index+1,confidence)},
-                        answerCorrect=if(q.correctAnswer==null || (saved==null && !(reviewing && row.frozenTime!=null))) null else when(index+1) {
+                    LearningQuestionChoices(display.choices) { number, choice ->
+                    AnswerChoice(number=number,text=choice,
+                        selected=saved?.answer==number, onClick={vm.answer(number,confidence)},
+                        answerCorrect=if(q.correctAnswer==null || (saved==null && !(reviewing && row.frozenTime!=null))) null else when(number) {
                             q.correctAnswer -> true
                             saved?.answer -> false
                             else -> null
                         },
                         enabled=saved==null && row.frozenTime==null && !s.busy && !s.storageFailed,
                         interactiveText=row.frozenTime!=null, reviewMode=reviewing && row.frozenTime!=null)
-                    }
                     }
                 }
                 item { BilingualQuestionComparison(q, choicesVisible = true, explanationVisible = saved != null || row.frozenTime != null) }
@@ -408,3 +448,5 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
     }
     }
 }
+
+private enum class OfflineDownloadMode { WHOLE, FOCUSED, IDS }

@@ -8,18 +8,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,11 +56,16 @@ import com.mukhtabir.android.ui.components.AppStatus
 import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.AppTextField
-import com.mukhtabir.android.ui.components.ClinicalCaseContext
+import com.mukhtabir.android.ui.components.LearningQuestionReader
+import com.mukhtabir.android.ui.components.LearningQuestionChoices
+import com.mukhtabir.android.ui.components.LearningQuestionMapSheet
+import com.mukhtabir.android.ui.components.LearningFinishSheet
+import com.mukhtabir.android.ui.components.PullToRefresh
+import com.mukhtabir.android.ui.components.AppCardBody
+import com.mukhtabir.android.ui.components.AppStatusChip
 import com.mukhtabir.android.ui.components.ConfidenceSelector
 import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.components.ErrorState
-import com.mukhtabir.android.ui.components.LearningQuestionChips
 import com.mukhtabir.android.ui.components.LearningResultsSummary
 import com.mukhtabir.android.ui.components.LearningSaveState
 import com.mukhtabir.android.ui.components.LearningSaveStatus
@@ -73,7 +74,6 @@ import com.mukhtabir.android.ui.components.LearningSessionNavigation
 import com.mukhtabir.android.ui.components.MarkdownText
 import com.mukhtabir.android.ui.components.QuestionImage
 import com.mukhtabir.android.ui.components.QuestionLanguageSelector
-import com.mukhtabir.android.ui.components.QuestionTextCard
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.components.AppMetricRow
@@ -120,17 +120,8 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
     val canNavigate = !s.busy && !s.finishPending && !s.storageFailed && !s.needsSync && s.draft == null &&
         (s.graceRemainingSeconds ?: 0) > 0
     var showMap by remember(status?.sessionId) { mutableStateOf(false) }
-    if (showMap && active) AppConfirmationDialog(onDismissRequest = { showMap = false },
-        title = { Text(stringResource(R.string.session_question_navigation)) },
-        text = {
-            Column(Modifier.heightIn(max = AppLayoutTokens.menuMaxHeight).verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.master_navigation_hint))
-                LearningQuestionChips(currentIndex, ids.size,
-                    answeredIndices, emptySet(), canNavigate, onChoose = { index ->
-                        vm.goto(ids[index]); showMap = false
-                    })
-            }
-        }, confirmButton = { AppTextButton({ showMap = false }) { Text(stringResource(R.string.done)) } })
+    if (showMap && active) LearningQuestionMapSheet(currentIndex, ids.size, answeredIndices, emptySet(), canNavigate,
+        onDismiss = { showMap = false }, onChoose = { index -> vm.goto(ids[index]); showMap = false }, showFlags = false)
     val pageId = s.page?.question?.id
     val draft = s.draft
     val currentDraft = active && !s.draftConflict && draft != null &&
@@ -151,7 +142,7 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
             val seconds = if (grace) s.graceRemainingSeconds else s.remainingSeconds
             LearningSessionHeader(currentIndex, ids.size, answeredIndices.size,
                 seconds = seconds?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt(),
-                overtime = grace, compact = true) {
+                overtime = grace) {
                 Box {
                     AppIconButton({ showTools = true }) {
                         Icon(Icons.Filled.MoreVert, stringResource(R.string.master_attempt_actions))
@@ -173,12 +164,13 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
             }
         }
         Box(Modifier.weight(1f)) {
+        PullToRefresh(s.busy && s.examId == null, vm::refresh, enabled = !active && s.examId == null) {
         LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
         if (!active) {
             item {
                 AppPageHeading(s.result?.examName?.takeIf { it.isNotBlank() } ?: s.exam?.name
                     ?: stringResource(R.string.master_exams_title), action = {
-                    AppTextButton(vm::refresh, enabled = !s.busy) { Text(stringResource(R.string.refresh)) }
+                    AppIconButton(vm::refresh, enabled = !s.busy) { Icon(Icons.Filled.Refresh, stringResource(R.string.refresh)) }
                 })
                 if (s.examId == null && onManage != null) {
                     AppOutlinedButton(onManage, enabled = !s.busy) { Text(stringResource(R.string.exam_author_manage)) }
@@ -191,7 +183,7 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
         if(s.busy && s.page == null) item { AppLoadingIndicator() }
         s.error?.let { item { ErrorState(throwable=it,onRetry=if(s.busy) null else vm::refresh) } }
         s.message?.takeUnless { it == R.string.saved && active && s.page?.savedAnswer != null && draft == null && !s.needsSync }
-            ?.let { item { Text(stringResource(it)) } }
+            ?.let { item { AppStatus(stringResource(it), kind = AppStatusKind.INFO) } }
         if (!requestHandled && s.examId != null && s.examId != initialExamId) item {
             Text(stringResource(R.string.notice_existing_exam))
         }
@@ -224,13 +216,20 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
             s.noticesError?.let { item { ErrorState(throwable=it,title=stringResource(R.string.master_notices_failed),onRetry=if(s.busy) null else vm::refresh) } }
             if(s.exams.none { s.statusFilter=="all" || it.status==s.statusFilter } && !s.busy && s.error==null) item { EmptyState(stringResource(R.string.master_empty)) }
             items(s.exams.filter { s.statusFilter=="all" || it.status==s.statusFilter },key={it.id}) { exam ->
-                AppCard(onClick={vm.open(exam.id)},enabled=!s.busy && !s.storageFailed,modifier=Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(AppLayoutTokens.denseCardInsets),verticalArrangement=Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+                AppCard(Modifier.fillMaxWidth()) {
+                    AppCardBody(dense = true) {
+                        val needsNotice = exam.id in s.notices
                         MasterExamSummary(exam, notices = {
-                            if (exam.id in s.notices) Text(stringResource(R.string.master_ack_required), color = MaterialTheme.colorScheme.primary)
+                            if (needsNotice) AppStatusChip(stringResource(R.string.master_ack_required), AppStatusKind.WARNING)
                         }, actions = {
-                            exam.myAttempt?.let { attempt ->
-                                Text(stringResource(if (attempt.isComplete) R.string.master_result else R.string.master_resume))
+                            val label = when {
+                                needsNotice -> R.string.master_read_notice
+                                exam.myAttempt?.isComplete == true -> R.string.master_result
+                                exam.myAttempt != null -> R.string.master_resume
+                                else -> R.string.master_open_exam
+                            }
+                            AppOutlinedButton({ vm.open(exam.id) }, enabled = !s.busy && !s.storageFailed) {
+                                Text(stringResource(label))
                             }
                         })
                     }
@@ -257,7 +256,7 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
                         Text(stringResource(R.string.master_server_answer,vm.serverDraftAnswer()?.toString() ?: stringResource(R.string.none)))
                         AppButton(vm::rebaseDraft,enabled=!s.busy && !s.storageFailed && !s.needsSync && !s.finishPending && s.status?.sessionId==s.draftSessionId && (s.graceRemainingSeconds ?: 0)>0) {Text(stringResource(R.string.content_keep_draft))}
                     }
-                    Text(stringResource(R.string.master_unsaved))
+                    AppStatus(stringResource(R.string.master_unsaved), kind = AppStatusKind.WARNING)
                     s.draftPage?.let { draftPage ->
                         val pending=QuestionDto(id=draftPage.question.id,question=draftPage.question.text,choices=draftPage.question.choices,
                             translations=draftPage.question.translations,answersHidden=true).localizedForDisplay(readingLocale ?: java.util.Locale.getDefault().toLanguageTag())
@@ -298,25 +297,24 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
                         (s.draft==null || s.draft?.questionId==page.question.id)
                     val displayDraft=s.draft?.takeIf { !s.draftConflict && it.questionId==page.question.id }
                     val selected=displayDraft?.answer ?: page.savedAnswer
-                    item { QuestionLanguageSelector(page.question.translations,
-                        page.question.choices.size, readingLocale, { readingLocale = it },
-                        hasCase = page.question.case?.stem?.isNotBlank() == true, caseTranslations = page.question.case?.translations ?: kotlinx.serialization.json.JsonObject(emptyMap())) }
-                    item { ClinicalCaseContext(question.case) }
-                    item { QuestionTextCard(question.question) }
-                    item { QuestionImage(page.question.imageUrl,images) }
+                    item {
+                        LearningQuestionReader(question.case, question.question, language = {
+                            QuestionLanguageSelector(page.question.translations, page.question.choices.size, readingLocale,
+                                { readingLocale = it }, hasCase = page.question.case?.stem?.isNotBlank() == true,
+                                caseTranslations = page.question.case?.translations ?: kotlinx.serialization.json.JsonObject(emptyMap()))
+                        }, media = { QuestionImage(page.question.imageUrl, images) })
+                    }
                     item(key = "answer-choices") {
-                        Column(Modifier.fillMaxWidth().selectableGroup(),
-                            verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-                            question.choices.forEachIndexed { index, choice ->
-                                AnswerChoice(number=index+1, text=choice, selected=selected==index+1,
-                                    enabled=canEdit, neutralSelection=true, onClick={vm.choose(index+1)})
-                            }
+                        LearningQuestionChoices(question.choices) { number, choice ->
+                            AnswerChoice(number = number, text = choice, selected = selected == number,
+                                enabled = canEdit, neutralSelection = true, onClick = { vm.choose(number) })
                         }
                     }
                     item {
                         androidx.compose.runtime.key(page.question.id) {
                             ConfidenceSelector(displayDraft?.confidence ?: page.savedConfidence ?: 3,
-                                vm::confidence, enabled = canEdit && selected != null)
+                                vm::confidence, enabled = canEdit && selected != null,
+                                hint = stringResource(R.string.confidence_default_help, com.mukhtabir.android.util.formatNumber(3)))
                         }
                     }
                     item {
@@ -326,6 +324,7 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
                     }
                 }
             }
+        }
         }
         }
         if (s.busy && s.page != null) AppLoadingIndicator(Modifier.align(Alignment.TopEnd), compact = true)
@@ -356,17 +355,24 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
             )
         }
     }
-    confirmation?.let { action ->
+    if (confirmation == "finish") LearningFinishSheet(
+        title = stringResource(R.string.finish),
+        onDismiss = { if (!s.busy) confirmation = null },
+        confirmLabel = stringResource(R.string.finish_exam_action),
+        canFinish = canFinish,
+        onFinish = { confirmation = null; vm.finish() },
+    ) { Text(stringResource(R.string.master_finish_confirm)) }
+    confirmation?.takeUnless { it == "finish" }?.let { action ->
         AppConfirmationDialog(
             onDismissRequest={if(!s.busy) confirmation=null},
-            title={Text(stringResource(when(action){"discard-recovery"->R.string.ux_discard_local_recovery;"start"->R.string.master_start;"finish"->R.string.finish;"report"->R.string.master_report;"discard"->R.string.master_discard_draft;else->R.string.back}))},
+            title={Text(stringResource(when(action){"discard-recovery"->R.string.ux_discard_local_recovery;"start"->R.string.master_start;"report"->R.string.master_report;"discard"->R.string.master_discard_draft;else->R.string.back}))},
             text={if(action=="report") AppTextField(reportReason,{reportReason=it},label={Text(stringResource(R.string.master_report_reason))},modifier=Modifier.fillMaxWidth())
-                else Text(stringResource(when(action){"discard-recovery"->R.string.master_recovery_discard;"start"->R.string.master_start_confirm;"finish"->R.string.master_finish_confirm;"discard"->R.string.master_discard_confirm;else->R.string.master_leave_confirm}))},
+                else Text(stringResource(when(action){"discard-recovery"->R.string.master_recovery_discard;"start"->R.string.master_start_confirm;"discard"->R.string.master_discard_confirm;else->R.string.master_leave_confirm}))},
             confirmButton={AppConfirmationButton(
                 destructive = action == "discard" || action == "discard-recovery", onClick = {
                 confirmation=null
-                when(action){"discard-recovery"->vm.discardUnreadableRecovery();"start"->vm.start();"finish"->vm.finish();"report"->vm.flag(reportReason);"discard"->vm.discardDraft();else->vm.back()}
-            },enabled=!s.busy){Text(stringResource(when(action){"discard-recovery"->R.string.ux_discard_local_recovery;"discard"->R.string.master_discard_draft;"start"->R.string.master_start;"finish"->R.string.finish_exam_action;"report"->R.string.master_report;else->R.string.back_to_exams_action}))}},
+                when(action){"discard-recovery"->vm.discardUnreadableRecovery();"start"->vm.start();"report"->vm.flag(reportReason);"discard"->vm.discardDraft();else->vm.back()}
+            },enabled=!s.busy){Text(stringResource(when(action){"discard-recovery"->R.string.ux_discard_local_recovery;"discard"->R.string.master_discard_draft;"start"->R.string.master_start;"report"->R.string.master_report;else->R.string.back_to_exams_action}))}},
             dismissButton={AppTextButton({confirmation=null},enabled=!s.busy){Text(stringResource(R.string.cancel))}},
         )
     }

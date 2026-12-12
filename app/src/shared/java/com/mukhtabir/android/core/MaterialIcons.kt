@@ -26,4 +26,13 @@ object MaterialIcons {
     const val GROUPS = "Groups"
     const val TAGS = "Label"
     const val VERIFIED = "Verified"
+    const val NOTEBOOK = "MenuBook"
+    const val DOWNLOAD = "Download"
+    const val DEVICES = "Devices"
+    const val HELP = "HelpOutline"
+    const val EDIT = "Edit"
+    const val ACTIVITY = "ShowChart"
+    const val TOOLS = "Build"
+    const val TRANSFER = "SwapHoriz"
+    const val GROUP_WORK = "GroupWork"
 }

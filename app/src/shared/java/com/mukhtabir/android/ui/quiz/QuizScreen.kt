@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -49,7 +48,6 @@ import com.mukhtabir.android.ui.components.AppDangerTextButton
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
 import com.mukhtabir.android.ui.components.AppOutlinedButton
-import com.mukhtabir.android.ui.components.AppPageHeading
 import com.mukhtabir.android.ui.components.AppRecoveryPanel
 import com.mukhtabir.android.ui.components.AppSaveStatus
 import com.mukhtabir.android.ui.components.AppStatus
@@ -272,14 +270,6 @@ fun QuizRoute(
                     SessionSyncStatus(state, viewModel)
                 }
             }
-            if (!sessionActive && state.results == null) Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AppPageHeading(stringResource(R.string.nav_practice))
-            }
-
             if (state.isLoading && state.questionPage == null) AppLoadingIndicator()
             if (state.locallyFinished) Text(stringResource(R.string.offline_finished_session),
                 style = MaterialTheme.typography.bodySmall)

@@ -13,6 +13,7 @@ import com.mukhtabir.android.data.remote.*
 import com.mukhtabir.android.testing.OfflineFileBuilderShadow
 import com.mukhtabir.android.testing.OfflineFileShadow
 import com.mukhtabir.android.testing.answerChoices
+import com.mukhtabir.android.util.formatNumber
 import java.io.File
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -64,6 +65,25 @@ class OfflineStudyScreenInteractionTest {
         compose.waitUntil(5_000) { compose.onAllNodes(match).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(match).performScrollTo().performClick()
     }
+    @Test fun `offline question map displays counts and dismisses without recording an answer`() {
+        clickReady(R.string.offline_open)
+        clickReady(R.string.offline_start)
+        val mapLabel = text(R.string.session_question_navigation)
+        val map = hasContentDescription(mapLabel) and isEnabled() and hasClickAction()
+        compose.waitUntil(5_000) { compose.onAllNodes(map).fetchSemanticsNodes().size == 1 }
+        compose.onNode(map).performClick()
+        val progress = compose.activity.getString(R.string.flow_final_counts,
+            formatNumber(0), formatNumber(1), formatNumber(0))
+        compose.onNodeWithText(progress).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.done)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(text(R.string.close)).performClick()
+        compose.onNodeWithText(progress).assertDoesNotExist()
+        compose.runOnIdle {
+            assertTrue(store.readOfflinePack(41, true, packId).getOrThrow().answers.isEmpty())
+            assertEquals(0, server.requestCount)
+        }
+    }
+
     @Test fun `real offline screen records a local answer and completion without any request`() {
         clickReady(R.string.offline_open)
         clickReady(R.string.offline_start)

@@ -1,5 +1,6 @@
 package com.mukhtabir.android.ui.theme
 
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontListFontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -20,7 +21,9 @@ class AppFontsTest {
         val amiri = appFontFamily(R.font.amiri, "amiri") as FontListFontFamily
         assertEquals(listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold),
             cairo.map { it.weight })
-        assertEquals(listOf(FontWeight.Normal), amiri.map { it.weight })
+        assertEquals(listOf(FontWeight.Normal, FontWeight.Bold), amiri.map { it.weight })
+        assertEquals(Font(R.font.amiri), amiri.first())
+        assertEquals(Font(R.font.amiri_bold, weight = FontWeight.Bold), amiri.last())
         assertEquals(FontFamily.Default, appFontFamily(0, "system"))
     }
 
@@ -30,7 +33,8 @@ class AppFontsTest {
         val cairo = appFontFamily(R.font.cairo, "cairo") as FontListFontFamily
         val amiri = appFontFamily(R.font.amiri, "amiri") as FontListFontFamily
         assertEquals(listOf(FontWeight.Normal), cairo.map { it.weight })
-        assertEquals(amiri.single(), cairo.single())
+        assertEquals(amiri.first(), cairo.single())
+        assertEquals(Font(R.font.amiri_bold, weight = FontWeight.Bold), amiri.last())
         assertEquals(FontFamily.Default, appFontFamily(0, "system"))
     }
 }

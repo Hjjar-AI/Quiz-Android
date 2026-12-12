@@ -17,7 +17,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.mukhtabir.android.R
 import com.mukhtabir.android.data.remote.ClinicalCaseContextDto
 import com.mukhtabir.android.testing.ContractTestTheme
@@ -135,6 +137,68 @@ class SharedComponentInteractionTest {
         compose.runOnIdle { assertEquals(3, value); enabled = false }
         compose.onNode(radio and hasText(text(R.string.confidence_guessing))).assertIsNotEnabled().performTouchInput { click() }
         compose.runOnIdle { assertEquals(3, value); assertEquals(1, selections) }
+    }
+
+    @Test fun `applied filter chip exposes removal without a selection state`() {
+        var applied by mutableStateOf(true)
+        var removals = 0
+        compose.setContent { ContractTestTheme {
+            val filters = if (applied) listOf(ActiveFilter("book", "Cardiology") {
+                applied = false
+                removals++
+            }) else emptyList()
+            ActiveFilterSummary(filters, onClear = { applied = false })
+        } }
+        val remove = compose.activity.getString(R.string.quiz_remove_filter, "Cardiology")
+        compose.onNodeWithContentDescription(remove)
+            .assertHasClickAction()
+            .assert(SemanticsMatcher("no selection state") { !it.config.contains(SemanticsProperties.Selected) })
+            .performClick()
+        compose.onNodeWithContentDescription(remove).assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, removals) }
+    }
+
+    @Test fun `learner section switcher remembers the active section and each section draft`() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { ContractTestTheme {
+            LearnerSectionSwitcher(R.string.nav_mistakes, R.string.nav_fragile, initiallySecond = true) { second ->
+                var draft by rememberSaveable { mutableStateOf("") }
+                AppTextField(draft, { draft = it }, singleLine = true,
+                    label = { androidx.compose.material3.Text(if (second) "Fragile filter" else "Mistakes filter") })
+            }
+        } }
+        val mistakes = compose.onNode(radio and hasText(text(R.string.nav_mistakes)))
+        val fragile = compose.onNode(radio and hasText(text(R.string.nav_fragile)))
+        fragile.assertIsSelected()
+        compose.onNode(hasSetTextAction()).performTextReplacement("first draft")
+        mistakes.performClick().assertIsSelected()
+        compose.onNode(hasSetTextAction()).performTextReplacement("second draft")
+        restoration.emulateSavedInstanceStateRestore()
+        mistakes.assertIsSelected()
+        compose.onNode(hasSetTextAction()).assertTextContains("second draft")
+        fragile.performClick().assertIsSelected()
+        compose.onNode(hasSetTextAction()).assertTextContains("first draft")
+    }
+
+    @Test fun `searchable multi-select preserves choices when a different search hides them`() {
+        var selected by mutableStateOf(setOf(7L))
+        compose.setContent { ContractTestTheme {
+            AppChoicePickerRow(
+                title = "Categories",
+                options = listOf(7L to "Cardiology", 9L to "Neurology"),
+                selected = selected,
+                onSelect = { id -> selected = if (id in selected) selected - id else selected + id },
+                singleChoice = false,
+            )
+        } }
+        compose.onNodeWithText("Categories").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("Neuro")
+        compose.onNodeWithText("Cardiology").assertDoesNotExist()
+        compose.onNodeWithText("Neurology").performClick().assertIsOn()
+        compose.onNodeWithText(text(R.string.done)).performClick()
+        compose.runOnIdle { assertEquals(setOf(7L, 9L), selected) }
+        val count = compose.activity.getString(R.string.ui_selected_count, "2")
+        compose.onNodeWithText(count).assertExists()
     }
 
     @Test fun `rating options show localized values and retain the caller lock`() {

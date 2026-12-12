@@ -184,6 +184,23 @@ class LearnerFeatureFlowTest : HttpViewModelTest() {
         assertEquals(2, requests.size)
     }
 
+    @Test fun `Home overview reads learner totals without fetching bank verification counts`() {
+        val summaries = setOf("/api/v1/questions/attempt-summary/", "/api/v1/questions/bookmarks/count/")
+        respond = { request -> when (request.requestUrl?.encodedPath) {
+            "/api/v1/questions/attempt-summary/" -> envelope("""{"total_seen":12}""")
+            "/api/v1/questions/bookmarks/count/" -> envelope("""{"count":3}""")
+            else -> errorResponse()
+        } }
+        val vm = own(DashboardViewModel(BookmarkService(api), QuestionService(api), TipsService(api),
+            AnalyticsService(api), PlannerService(api), MasterExamService(api)))
+        vm.setExpanded(DashboardSection.OVERVIEW, true)
+        val overview = await(vm.state) { DashboardSection.OVERVIEW in it.loaded }
+        assertEquals(12, overview.attempts.totalSeen)
+        assertEquals(3, overview.bookmarkCount)
+        assertEquals(summaries, requests.mapNotNull { it.requestUrl?.encodedPath }.toSet())
+        assertEquals(2, requests.size)
+    }
+
     @Test fun `notices retain last successful content on failure and clear it on confirmed empty response`() {
         respond = { envelope("""{"items":[{"id":7,"name":"Scheduled exam","opens_at":"2026-12-05T10:00:00Z","closes_at":"2026-12-05T12:00:00Z","duration_minutes":45}],"count":1}""") }
         val vm = own(NoticesViewModel(MasterExamService(api)))

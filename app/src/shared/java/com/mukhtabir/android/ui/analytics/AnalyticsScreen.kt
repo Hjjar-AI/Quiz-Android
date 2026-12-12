@@ -18,14 +18,20 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.data.remote.LearnerAnalytics
 import com.mukhtabir.android.ui.components.AppActionRow
-import com.mukhtabir.android.ui.components.AppButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import com.mukhtabir.android.ui.components.AppIconButton
+import com.mukhtabir.android.ui.components.PullToRefresh
+import com.mukhtabir.android.ui.components.AppMetadataRow
+import com.mukhtabir.android.ui.components.AppSectionHeading
+import com.mukhtabir.android.ui.components.AppPageHeading
 import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.AppFilterChip
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
 import com.mukhtabir.android.ui.components.AppMetricRow
 import com.mukhtabir.android.ui.components.AppMetricTile
-import com.mukhtabir.android.ui.components.AppPageHeading
 import com.mukhtabir.android.ui.components.AppProgressBar
 import com.mukhtabir.android.ui.components.AppProgressMetric
 import com.mukhtabir.android.ui.components.AppSection
@@ -34,7 +40,6 @@ import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.theme.AppTheme
-import com.mukhtabir.android.ui.theme.appDataColors
 import com.mukhtabir.android.util.bidi
 import com.mukhtabir.android.util.formatDecimal
 import com.mukhtabir.android.util.formatNumber
@@ -52,14 +57,15 @@ fun AnalyticsRoute(
     val viewModel: AnalyticsViewModel = viewModel(key = "analytics-$userId-$canViewAll-$canViewActiveUsers", factory = AnalyticsViewModel.Factory(service, canViewAll, canViewActiveUsers, userId))
     val state by viewModel.state.collectAsLifecycleState()
 
+    PullToRefresh(state.isLoading, viewModel::load) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets),
         verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section),
     ) {
         item {
-            AppPageHeading(stringResource(R.string.analytics), action = {
-                AppButton(onClick = viewModel::load, enabled = !state.isLoading) { Text(stringResource(R.string.refresh)) }
-            })
+            AppIconButton(viewModel::load, enabled = !state.isLoading) {
+                Icon(Icons.Filled.Refresh, stringResource(R.string.refresh))
+            }
         }
         if (state.isLoading) item { AppLoadingIndicator() }
         item {
@@ -83,54 +89,53 @@ fun AnalyticsRoute(
         } }
 
         val summary = state.summary
-        if (summary != null) {
-            if (summary.userPerformance.isNotEmpty()) {
-                item {
-                    AnalyticsCard(stringResource(R.string.performance_trend)) {
-                        AnalyticsChart(summary.userPerformance.map { point ->
-                            val detail = if (point.accuracy.isFinite()) {
-                                stringResource(R.string.analytics_daily_performance, point.accuracy, formatNumber(point.questionsAnswered))
-                            } else stringResource(R.string.unknown)
-                            AnalyticsChartPoint(point.date, point.accuracy, detail)
-                        }, AnalyticsChartKind.LINE)
-                    }
+        val mastery = state.mastery?.categories.orEmpty()
+        val byCategory = buildMap<Long, CategoryInsight> {
+            mastery.forEach { category ->
+                put(category.categoryId, CategoryInsight(category.categoryId, category.categoryName,
+                    category.accuracy.takeIf(Double::isFinite), category.masteryScore.takeIf(Double::isFinite)))
+            }
+            summary?.weakCategories.orEmpty().forEach { row ->
+                val id = row["category_id"]?.toString()?.toLongOrNull() ?: return@forEach
+                if (id > 0) {
+                    val name = row["category_name"]?.toString()?.trim('"') ?: get(id)?.name.orEmpty()
+                    val accuracy = row["accuracy"]?.toString()?.toDoubleOrNull()?.takeIf(Double::isFinite)
+                    put(id, CategoryInsight(id, name, accuracy ?: get(id)?.accuracy, get(id)?.masteryScore))
                 }
             }
+        }
+        val categoryRows = byCategory.values.sortedWith(compareBy({ it.accuracy ?: Double.POSITIVE_INFINITY }, { it.name }))
+        val candidateIds = summary?.weakCategories.orEmpty().mapNotNull { it["category_id"]?.toString()?.toLongOrNull() }.toSet()
+        val weakest = categoryRows.firstOrNull { it.id in candidateIds && it.accuracy != null } ?:
+            categoryRows.firstOrNull { row -> row.accuracy != null && mastery.any { it.categoryId == row.id && it.attempts >= 3 } }
 
-            item {
-                val confidence = summary.confidenceStats
-                AnalyticsCard(stringResource(R.string.confidence)) {
-                    AppMetricRow(stringResource(R.string.total_attempted), formatNumber(confidence.totalAttempted))
-                    AppProgressMetric(stringResource(R.string.confident_correct), confidence.correctConfident, confidence.totalAttempted)
-                    AppProgressMetric(stringResource(R.string.fragile_answers), confidence.correctFragile, confidence.totalAttempted)
-                    AppProgressMetric(stringResource(R.string.open_mistakes), confidence.wrongOpen, confidence.totalAttempted)
-                    AppMetricRow(stringResource(R.string.fragile_ratio), bidi("${formatDecimal(confidence.fragileRatio)}%"))
-                }
+        if (summary != null && summary.userPerformance.isNotEmpty()) item {
+            AnalyticsCard(stringResource(R.string.performance_trend), expanded = true) {
+                AnalyticsChart(summary.userPerformance.map { point ->
+                    val detail = if (point.accuracy.isFinite()) stringResource(R.string.analytics_daily_performance,
+                        point.accuracy, formatNumber(point.questionsAnswered)) else stringResource(R.string.unknown)
+                    AnalyticsChartPoint(point.date, point.accuracy, detail)
+                }, AnalyticsChartKind.LINE, percentage = true, primary = true)
             }
-
-            val weakCategories = summary.weakCategories.map { row ->
-                WeakCategory(row["category_id"]?.toString()?.toLongOrNull(),
-                    row["category_name"]?.toString()?.trim('"') ?: "—",
-                    row["accuracy"]?.toString()?.toDoubleOrNull() ?: 0.0)
-            }.ifEmpty {
-                state.mastery?.categories.orEmpty().filter { it.attempts >= 3 }
-                    .sortedWith(compareBy({ it.accuracy }, { -it.attempts })).take(3)
-                    .map { WeakCategory(it.categoryId, it.categoryName, it.accuracy) }
+        }
+        weakest?.let { row -> item {
+            AnalyticsCard(stringResource(R.string.analytics_weakest_category), expanded = true) {
+                CategoryInsightRow(row, onPracticeCategory, !state.isLoading)
             }
-            if (weakCategories.isNotEmpty()) {
-                item {
-                    AnalyticsCard(stringResource(R.string.weak_categories_title)) {
-                        weakCategories.forEach { category ->
-                            AppMetricRow(category.name, bidi("${formatDecimal(category.accuracy)}%"))
-                            val id = category.id
-                            if (id != null && id > 0 && onPracticeCategory != null) {
-                                AppTextButton({ onPracticeCategory(id) }, enabled = !state.isLoading) {
-                                    Text(stringResource(R.string.analytics_practice_category, category.name))
-                                }
-                            }
-                        }
-                    }
-                }
+        } }
+        if (categoryRows.isNotEmpty()) item {
+            AnalyticsCard(stringResource(R.string.category_mastery)) {
+                categoryRows.forEach { CategoryInsightRow(it, onPracticeCategory, !state.isLoading) }
+            }
+        }
+        if (summary != null) item {
+            val confidence = summary.confidenceStats
+            AnalyticsCard(stringResource(R.string.confidence)) {
+                AppMetricRow(stringResource(R.string.total_attempted), formatNumber(confidence.totalAttempted))
+                AppProgressMetric(stringResource(R.string.confident_correct), confidence.correctConfident, confidence.totalAttempted)
+                AppProgressMetric(stringResource(R.string.fragile_answers), confidence.correctFragile, confidence.totalAttempted)
+                AppProgressMetric(stringResource(R.string.open_mistakes), confidence.wrongOpen, confidence.totalAttempted)
+                AppMetricRow(stringResource(R.string.fragile_ratio), bidi("${formatDecimal(confidence.fragileRatio)}%"))
             }
         }
 
@@ -149,29 +154,6 @@ fun AnalyticsRoute(
                 }
             }
         } }
-
-        state.mastery?.let { mastery ->
-            item {
-                AnalyticsCard(stringResource(R.string.category_mastery)) {
-                    val colors = appDataColors()
-                    if (mastery.categories.isEmpty() && !state.isLoading && state.errors.isEmpty()) EmptyState(stringResource(R.string.no_items))
-                    mastery.categories.forEach { category ->
-                        Text(category.categoryName, style = MaterialTheme.typography.titleSmall)
-                        AppProgressBar(
-                            progress = (category.masteryScore / 100.0).toFloat().coerceIn(0f, 1f),
-                            modifier = Modifier.fillMaxWidth(),
-                            label = category.categoryName,
-                            color = colors.primary,
-                            trackColor = colors.track,
-                        )
-                        AppMetricRow(
-                            stringResource(R.string.mastery_details, com.mukhtabir.android.util.formatNumber(category.attempts), com.mukhtabir.android.util.formatNumber(category.distinctQuestions)),
-                            bidi("${formatDecimal(category.masteryScore)}%"),
-                        )
-                    }
-                }
-            }
-        }
 
         state.streak?.let { streak ->
             item {
@@ -196,7 +178,7 @@ fun AnalyticsRoute(
             }
         }
 
-        if (summary != null && summary.categoryCoverage.isNotEmpty()) {
+        if (canViewAll && summary != null && summary.categoryCoverage.isNotEmpty()) {
             item {
                 AnalyticsCard(stringResource(R.string.category_coverage)) {
                     summary.categoryCoverage.forEach { category ->
@@ -205,7 +187,7 @@ fun AnalyticsRoute(
                 }
             }
         }
-        if (summary != null && summary.tagCoverage.isNotEmpty()) {
+        if (canViewAll && summary != null && summary.tagCoverage.isNotEmpty()) {
             item {
                 AnalyticsCard(stringResource(R.string.tag_coverage)) {
                     summary.tagCoverage.forEach { tag ->
@@ -214,7 +196,7 @@ fun AnalyticsRoute(
                 }
             }
         }
-        if (summary != null && summary.difficultyStats.isNotEmpty()) {
+        if (canViewAll && summary != null && summary.difficultyStats.isNotEmpty()) {
             item {
                 AnalyticsCard(stringResource(R.string.difficulty_breakdown)) {
                     summary.difficultyStats.forEach { difficulty ->
@@ -243,11 +225,28 @@ fun AnalyticsRoute(
             }
         }
     }
+    }
 }
 
-private data class WeakCategory(val id: Long?, val name: String, val accuracy: Double)
+private data class CategoryInsight(val id: Long, val name: String, val accuracy: Double?, val masteryScore: Double?)
 
 @Composable
-private fun AnalyticsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    AppSection(title, initiallyExpanded = true, content = content)
+private fun CategoryInsightRow(row: CategoryInsight, onPractice: ((Long) -> Unit)?, enabled: Boolean) {
+    val name = row.name.ifBlank { formatNumber(row.id) }
+    AppSectionHeading(name)
+    val mastery = row.masteryScore
+    if (mastery != null) AppProgressBar((mastery / 100).toFloat(), Modifier.fillMaxWidth(),
+        label = stringResource(R.string.analytics_mastery_percent, formatDecimal(mastery)))
+    AppMetadataRow(listOfNotNull(
+        row.accuracy?.let { stringResource(R.string.analytics_accuracy_percent, formatDecimal(it)) },
+        mastery?.let { stringResource(R.string.analytics_mastery_percent, formatDecimal(it)) },
+    ), separated = true)
+    if (onPractice != null && row.id > 0) AppTextButton({ onPractice(row.id) }, enabled = enabled) {
+        Text(stringResource(R.string.analytics_practice_category, name))
+    }
+}
+
+@Composable
+private fun AnalyticsCard(title: String, expanded: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    AppSection(title, initiallyExpanded = expanded, composeCollapsedContent = false, content = content)
 }

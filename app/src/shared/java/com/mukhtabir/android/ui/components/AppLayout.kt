@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Card
@@ -57,11 +58,13 @@ fun AppCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun AppCard(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+fun AppCard(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, quietBorder: Boolean = false,
     content: @Composable ColumnScope.() -> Unit) {
     Card(onClick = onClick, modifier = modifier, enabled = enabled, shape = AppShapes.container,
         colors = CardDefaults.cardColors(containerColor = AppSurfaces.container),
-        border = BorderStroke(AppLayoutTokens.cardBorderWidth, MaterialTheme.colorScheme.outline), content = content)
+        border = if (quietBorder) appCardBorder()
+            else BorderStroke(AppLayoutTokens.cardBorderWidth, MaterialTheme.colorScheme.outline),
+        content = content)
 }
 
 @Composable
@@ -190,6 +193,48 @@ fun AppListRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -
         .padding(horizontal = AppLayoutTokens.cardPadding, vertical = AppLayoutTokens.denseCardVerticalPadding),
         horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap),
         verticalAlignment = Alignment.CenterVertically, content = content)
+}
+
+data class AppNavigationItem(
+    val label: String,
+    val onClick: () -> Unit,
+    val destructive: Boolean = false,
+)
+
+@Composable
+fun AppNavGroup(items: List<AppNavigationItem>, modifier: Modifier = Modifier) {
+    if (items.isEmpty()) return
+    AppCard(modifier.fillMaxWidth()) {
+        items.forEachIndexed { index, item ->
+            if (index > 0) AppDivider()
+            AppNavRow(item.label, item.onClick, destructive = item.destructive)
+        }
+    }
+}
+
+@Composable
+fun AppNavRow(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    supportingText: String? = null,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    val primary = if (destructive) colors.error else colors.onSurface
+    val secondary = colors.onSurfaceVariant
+    val alpha = if (enabled) 1f else AppControlTokens.disabledContentAlpha
+    AppListRow(modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.tightGap)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = primary.copy(alpha = alpha))
+            supportingText?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = secondary.copy(alpha = alpha))
+            }
+        }
+        if (!destructive) Icon(Icons.Filled.ChevronRight, null, Modifier.directionalIcon(),
+            tint = secondary.copy(alpha = alpha))
+    }
 }
 
 /** One semantic and touch target for a label and its passive Material control. */

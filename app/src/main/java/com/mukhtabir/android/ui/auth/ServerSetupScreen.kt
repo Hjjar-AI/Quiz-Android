@@ -42,14 +42,15 @@ import com.mukhtabir.android.ui.components.AppLaunchHeader
 import com.mukhtabir.android.ui.components.AppLaunchLayout
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
-import com.mukhtabir.android.ui.components.AppOutlinedButton
+import com.mukhtabir.android.ui.components.AppModeSelector
+import com.mukhtabir.android.ui.components.AppRadioRow
+import com.mukhtabir.android.ui.components.AppBackBar
 import com.mukhtabir.android.ui.components.AppSection
 import com.mukhtabir.android.ui.components.AppSectionHeading
 import com.mukhtabir.android.ui.components.AppStatus
 import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.AppTextField
 import com.mukhtabir.android.ui.components.appLanguageLabel
-import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.theme.AppTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -92,7 +93,6 @@ fun ServerSetupScreen(settings: ServerSettings, initialUrl: String, onSaved: (Bo
     // Switching to manual entry never copies an imported address into this field.
     var input by remember { mutableStateOf(if (initialFile != null || settings.isFileConfigured()) "" else initialUrl) }
     var pendingUrl by rememberSaveable { mutableStateOf<String?>(null) }
-    var showFiles by rememberSaveable { mutableStateOf(initialFile != null || settings.isFileConfigured()) }
     var showHelp by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -119,12 +119,22 @@ fun ServerSetupScreen(settings: ServerSettings, initialUrl: String, onSaved: (Bo
                     selectedSlot = slot
                     fileUrl = address
                     usingFile = true
-                    input = ""
                     sameServer = false
                     pendingUrl = null
                 } catch (cancel: CancellationException) { throw cancel }
                 catch (_: Exception) { error = R.string.server_file_invalid }
                 finally { busy = false }
+            }
+        }
+    }
+    val openFile: (Int) -> Unit = { slot ->
+        if (!busy) {
+            uploadSlot = slot
+            try {
+                picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+            } catch (_: Exception) {
+                uploadSlot = null
+                error = R.string.server_file_invalid
             }
         }
     }
@@ -159,70 +169,45 @@ fun ServerSetupScreen(settings: ServerSettings, initialUrl: String, onSaved: (Bo
             dismissButton={AppTextButton({pendingUrl=null},enabled=!busy) { Text(stringResource(R.string.cancel)) }})
     }
     AppLaunchLayout {
-        cancelSetup?.let { cancel ->
-            AppTextButton(cancel, enabled = !busy) { Text(stringResource(R.string.back)) }
-        }
+        val title = stringResource(R.string.server_setup_title)
+        if (cancelSetup != null) AppBackBar(title, enabled = !busy, onBack = cancelSetup)
+        else AppSectionHeading(title)
         SetupLanguageButton(language, onLanguageChange, enabled = !busy)
-        Text(stringResource(R.string.server_setup_title),style=MaterialTheme.typography.headlineMedium,
-            modifier=Modifier.semantics { heading() })
         Text(stringResource(R.string.server_setup_hint))
-        AppSection(stringResource(R.string.server_show_files), enabled = !busy,
-            expandedOverride = showFiles, onExpandedChange = { showFiles = it }) {
-            Text(stringResource(R.string.server_saved_files_hint))
-            (1..3).forEach { slot ->
-                val saved = savedFiles.firstOrNull { it.slot == slot }
-                AppCard(Modifier.fillMaxWidth()) {
-                    AppCardBody(dense = true) {
-                        AppSectionHeading(stringResource(R.string.server_saved_file_number,
-                            com.mukhtabir.android.util.formatNumber(slot)))
-                        if (saved != null) {
-                            if (settings.activeImportedSlot() == slot) {
-                                AppStatus(stringResource(R.string.server_saved_file_current), kind = AppStatusKind.INFO)
-                            }
-                            if (usingFile && selectedSlot == slot) {
-                                AppStatus(stringResource(R.string.server_saved_file_selected), kind = AppStatusKind.SUCCESS)
-                            }
-                            AppOutlinedButton({
-                                if (!busy) {
-                                    fileUrl = saved.address
-                                    selectedSlot = slot
-                                    usingFile = true
-                                    input = ""
-                                    sameServer = false
-                                    pendingUrl = null
-                                    error = null
-                                }
-                            }, enabled = !busy) { Text(stringResource(R.string.server_use_saved_file, com.mukhtabir.android.util.formatNumber(slot))) }
-                        }
-                        AppOutlinedButton({
-                            if (!busy) {
-                                uploadSlot = slot
-                                try { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
-                                catch (_: Exception) { uploadSlot = null; error = R.string.server_file_invalid }
-                            }
-                        }, enabled = !busy) {
-                            Text(stringResource(if (saved == null) R.string.server_add_file_slot else R.string.server_replace_file_slot, com.mukhtabir.android.util.formatNumber(slot)))
-                        }
-                    }
-                }
+        AppModeSelector(listOf(
+            false to stringResource(R.string.server_address),
+            true to stringResource(R.string.server_mode_file),
+        ), usingFile, {
+            if (usingFile != it) {
+                usingFile = it
+                sameServer = false
+                pendingUrl = null
+                error = null
+            }
+        }, enabled = !busy)
+        if (usingFile) {
+            if (savedFiles.isNotEmpty()) Text(stringResource(R.string.server_saved_files_hint))
+            savedFiles.forEach { saved ->
+                val label = stringResource(R.string.server_saved_file_number, com.mukhtabir.android.util.formatNumber(saved.slot))
+                val current = if (settings.activeImportedSlot() == saved.slot)
+                    "$label · ${stringResource(R.string.server_saved_file_current)}" else label
+                AppRadioRow(current, selectedSlot == saved.slot, {
+                    selectedSlot = saved.slot
+                    fileUrl = saved.address
+                    sameServer = false
+                    pendingUrl = null
+                    error = null
+                }, enabled = !busy)
+            }
+            val freeSlot = (1..3).firstOrNull { slot -> savedFiles.none { it.slot == slot } }
+            if (freeSlot != null) AppTextButton({ openFile(freeSlot) }, enabled = !busy) {
+                Text(stringResource(R.string.server_import_file))
+            }
+            selectedSlot?.takeIf { slot -> savedFiles.any { it.slot == slot } }?.let { slot ->
+                AppTextButton({ openFile(slot) }, enabled = !busy) { Text(stringResource(R.string.server_replace_selected_file)) }
             }
             Text(stringResource(R.string.server_file_hint))
-        }
-        if (usingFile) {
-            Text(stringResource(R.string.server_file_selected))
-            AppTextButton({
-                if (!busy) {
-                    usingFile = false
-                    fileUrl = null
-                    selectedSlot = null
-                    input = ""
-                    pendingUrl = null
-                    sameServer = false
-                    error = null
-                }
-            }, enabled = !busy) { Text(stringResource(R.string.server_enter_manually)) }
         } else {
-            AppSectionHeading(stringResource(R.string.server_enter_manually))
             AppTextField(input,{input=it;error=null;sameServer=false},enabled=!busy,
                 label={Text(stringResource(R.string.server_address))},singleLine=true,
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,autoCorrect=false),modifier=Modifier.fillMaxWidth(),
@@ -246,7 +231,7 @@ fun ServerSetupScreen(settings: ServerSettings, initialUrl: String, onSaved: (Bo
         AppButton({
             val normalized = if (usingFile) fileUrl else ServerSettings.normalize(input)
             if(normalized==null) error=R.string.server_invalid_address else pendingUrl=normalized
-        }, modifier = Modifier.fillMaxWidth(), enabled=!busy) { Text(stringResource(R.string.server_continue)) }
+        }, modifier = Modifier.fillMaxWidth(), enabled=!busy && (!usingFile || fileUrl != null)) { Text(stringResource(R.string.server_continue)) }
     }
 }
 
@@ -258,7 +243,7 @@ fun ServerSetupScreen(settings: ServerSettings, initialUrl: String, onSaved: (Bo
 private fun SetupLanguageButton(language: String, onLanguageChange: (String) -> Unit, enabled: Boolean = true) {
     var open by rememberSaveable { mutableStateOf(false) }
     val selectedLanguage = appLanguageLabel(language)
-    AppOutlinedButton({ open = true }, Modifier.fillMaxWidth(), enabled = enabled) {
+    AppTextButton({ open = true }, enabled = enabled) {
         Icon(Icons.Filled.Language, contentDescription = null)
         Text(stringResource(R.string.language_picker_selection,
             androidx.core.text.BidiFormatter.getInstance().unicodeWrap(selectedLanguage)),

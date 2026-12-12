@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -32,12 +33,27 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import com.mukhtabir.android.R
+import com.mukhtabir.android.core.AppPreferences
 import com.mukhtabir.android.core.DisplayPreferences
+import com.mukhtabir.android.core.NavigationCatalog
+import com.mukhtabir.android.data.remote.ActiveUsersPointDto
+import com.mukhtabir.android.data.remote.AnalyticsSummaryDto
+import com.mukhtabir.android.data.remote.CategoryMasteryDto
+import com.mukhtabir.android.data.remote.ExamDurationReportDto
+import com.mukhtabir.android.data.remote.LearnerAnalytics
+import com.mukhtabir.android.data.remote.PerformancePointDto
+import com.mukhtabir.android.data.remote.ReportRowsDto
+import com.mukhtabir.android.data.remote.StreakHistoryDto
+import com.mukhtabir.android.data.remote.UserDto
+import com.mukhtabir.android.ui.analytics.AnalyticsRoute
+import com.mukhtabir.android.ui.navigation.LearnerAppShell
+import com.mukhtabir.android.util.formatDecimal
 import com.mukhtabir.android.data.remote.LearnerImages
 import com.mukhtabir.android.data.remote.QuestionDto
 import com.mukhtabir.android.data.remote.StreakDayDto
 import com.mukhtabir.android.shared.R as SharedR
 import com.mukhtabir.android.testing.ContractTestTheme
+import com.mukhtabir.android.testing.singleDisplayed
 import com.mukhtabir.android.ui.about.FullContent
 import com.mukhtabir.android.ui.theme.LocalReadingComfort
 import com.mukhtabir.android.ui.theme.readingMaxWidth
@@ -99,6 +115,63 @@ class ScreenPlatformInteractionTest {
             loading = true
         }
         practice(1).assertIsNotEnabled()
+    }
+
+    @Config(qualifiers = "en-rUS-w440dp-h900dp")
+    @Test fun `learner shell keeps primary tab labels out of the drawer and titles Library`() {
+        val user = UserDto(41, "reader", capabilities = listOf("tests.start"))
+        val preferences = AppPreferences(compose.activity)
+        var route by mutableStateOf("home")
+        compose.setContent { ContractTestTheme {
+            LearnerAppShell("Test Mukhtabir", user, preferences, NavigationCatalog.visibleFor(user),
+                route, busy = false, sessionActive = false, onNavigate = { route = it }) {
+                Text("Learner content")
+            }
+        } }
+        val tab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        val library = compose.activity.getString(SharedR.string.nav_library_short)
+        val libraryTitle = compose.activity.getString(SharedR.string.question_library)
+        val bookmarks = compose.activity.getString(SharedR.string.bookmarks)
+        compose.onAllNodesWithText("Test Mukhtabir").singleDisplayed().assertIsDisplayed()
+        compose.onNode(tab and hasText(library)).performClick().assertIsSelected()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and hasText(libraryTitle))
+            .assertIsDisplayed()
+        compose.onNode(tab and hasText(bookmarks)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(compose.activity.getString(SharedR.string.drawer_open)).performClick()
+        compose.onNodeWithText(compose.activity.getString(SharedR.string.nav_review_notebook)).assertIsDisplayed()
+        compose.onNode(hasText(libraryTitle) and hasClickAction() and !tab).assertDoesNotExist()
+        compose.onNode(hasText(bookmarks) and hasClickAction() and !tab).assertDoesNotExist()
+    }
+
+    @Config(qualifiers = "en-rUS-w440dp-h900dp")
+    @Test fun `learner analytics labels the padded accuracy range and offers daily values`() {
+        val first = PerformancePointDto("2026-12-01", 60.0, 10)
+        val last = PerformancePointDto("2026-12-02", 70.0, 20)
+        val service = object : LearnerAnalytics {
+            override suspend fun summary(days: Int) = AnalyticsSummaryDto(userPerformance = listOf(first, last))
+            override suspend fun categoryMastery(minAttempts: Int?, top: Int?) = CategoryMasteryDto()
+            override suspend fun streakHistory(days: Int) = StreakHistoryDto()
+            override suspend fun activeUsers(days: Int): List<ActiveUsersPointDto> = error("Unexpected active-user request")
+            override suspend fun difficultyCalibration(): ReportRowsDto = error("Unexpected operator request")
+            override suspend fun authorFlagRate(): ReportRowsDto = error("Unexpected operator request")
+            override suspend fun cohortComparison(): ReportRowsDto = error("Unexpected operator request")
+            override suspend fun retention(): ReportRowsDto = error("Unexpected operator request")
+            override suspend fun examDuration(): ExamDurationReportDto = error("Unexpected operator request")
+        }
+        compose.setContent { ContractTestTheme {
+            AnalyticsRoute(service, canViewAll = false, canViewActiveUsers = false, userId = 41, onBack = {})
+        } }
+        val lower = compose.activity.getString(SharedR.string.analytics_chart_axis_percent, formatDecimal(59.0))
+        val upper = compose.activity.getString(SharedR.string.analytics_chart_axis_percent, formatDecimal(71.0))
+        compose.onNodeWithText(lower).assertIsDisplayed()
+        compose.onNodeWithText(upper).assertIsDisplayed()
+        compose.onNodeWithText(formatCalendarDate(first.date)).assertIsDisplayed()
+        compose.onNodeWithText(formatCalendarDate(last.date)).assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(SharedR.string.analytics_daily_values))
+            .performScrollTo().performClick()
+        val detail = compose.activity.getString(SharedR.string.analytics_daily_performance,
+            last.accuracy, formatNumber(last.questionsAnswered))
+        compose.onNodeWithText(detail).performScrollTo().assertIsDisplayed()
     }
 
     @Test fun `Arabic at large text retains focus touch target and polite error semantics`() {

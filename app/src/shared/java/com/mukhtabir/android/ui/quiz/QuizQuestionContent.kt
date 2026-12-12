@@ -31,17 +31,17 @@ import com.mukhtabir.android.data.remote.TestMode
 import com.mukhtabir.android.data.remote.localizedForDisplay
 import com.mukhtabir.android.ui.components.AppButton
 import com.mukhtabir.android.ui.components.AppIconButton
-import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppSection
 import com.mukhtabir.android.ui.components.AppStatus
 import com.mukhtabir.android.ui.components.AppTextButton
 import com.mukhtabir.android.ui.components.AppTextField
 import com.mukhtabir.android.ui.components.BilingualQuestionComparison
-import com.mukhtabir.android.ui.components.ClinicalCaseContext
+import com.mukhtabir.android.ui.components.LearningQuestionReader
+import com.mukhtabir.android.ui.components.LearningQuestionChoices
+import com.mukhtabir.android.ui.components.AppRadioRow
 import com.mukhtabir.android.ui.components.ConfidenceSelector
 import com.mukhtabir.android.ui.components.QuestionImage
 import com.mukhtabir.android.ui.components.QuestionLanguageSelector
-import com.mukhtabir.android.ui.components.QuestionTextCard
 import com.mukhtabir.android.ui.components.performAppHaptic
 import com.mukhtabir.android.ui.components.reflectionLabel
 import java.util.Locale
@@ -64,37 +64,40 @@ internal fun QuizQuestionContent(
         feedbackExplanation = state.explanation,
         showExplanation = showExplanation,
     )
-    QuestionLanguageSelector(page.question.translations, page.question.choices.size, readingLocale,
-        { readingLocale = it }, hasCase = page.question.case?.stem?.isNotBlank() == true, caseTranslations = page.question.case?.translations ?: kotlinx.serialization.json.JsonObject(emptyMap()),
-        explanationAvailable = showExplanation && (!state.explanation.isNullOrBlank() || !page.question.explanation.isNullOrBlank()),
-        explanationTranslated = !localized.explanation.isNullOrBlank(), action = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val flagged = page.index in state.flaggedIndices
-                val flagLabel = stringResource(if (flagged) R.string.flow_unflag else R.string.flow_flag)
-                AppIconButton(viewModel::toggleFlag, enabled = !state.isLoading,
-                    modifier = Modifier.semantics { selected = flagged; contentDescription = flagLabel }) {
-                    Icon(if (flagged) Icons.Filled.Flag else Icons.Outlined.Flag, contentDescription = null)
-                }
-                QuestionBookmark(state, viewModel)
+    LearningQuestionReader(localized.case, localized.text, textStyle = MaterialTheme.typography.titleMedium,
+        language = {
+            QuestionLanguageSelector(page.question.translations, page.question.choices.size, readingLocale,
+                { readingLocale = it }, hasCase = page.question.case?.stem?.isNotBlank() == true, caseTranslations = page.question.case?.translations ?: kotlinx.serialization.json.JsonObject(emptyMap()),
+                explanationAvailable = showExplanation && (!state.explanation.isNullOrBlank() || !page.question.explanation.isNullOrBlank()),
+                explanationTranslated = !localized.explanation.isNullOrBlank(), action = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val flagged = page.index in state.flaggedIndices
+                        val flagLabel = stringResource(if (flagged) R.string.flow_unflag else R.string.flow_flag)
+                        AppIconButton(viewModel::toggleFlag, enabled = !state.isLoading,
+                            modifier = Modifier.semantics { selected = flagged; contentDescription = flagLabel }) {
+                            Icon(if (flagged) Icons.Filled.Flag else Icons.Outlined.Flag, contentDescription = null)
+                        }
+                        QuestionBookmark(state, viewModel)
+                    }
+                })
+            if (state.flagError) {
+                AppStatus(stringResource(R.string.flow_flag_error))
+                AppTextButton(viewModel::retryFlags) { Text(stringResource(R.string.retry)) }
             }
-        })
-    if (state.flagError) {
-        AppStatus(stringResource(R.string.flow_flag_error))
-        AppTextButton(viewModel::retryFlags) { Text(stringResource(R.string.retry)) }
-    }
-    ClinicalCaseContext(localized.case)
-    QuestionTextCard(localized.text, Modifier.fillMaxWidth(),
-        textStyle = MaterialTheme.typography.titleMedium)
-    if (page.question.id in state.bookmarkErrors) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            AppStatus(stringResource(R.string.quiz_bookmark_error), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodySmall)
-            AppTextButton({ viewModel.refreshQuestionBookmark(page.question.id, force = true) },
-                enabled = page.question.id !in state.bookmarkBusyIds) { Text(stringResource(R.string.retry)) }
-        }
-    }
-    QuestionImage(page.question.imageUrl, imageRepository,
-        downloadedImage = viewModel.downloadedImage(page.question.imageUrl))
+        },
+        media = {
+            if (page.question.id in state.bookmarkErrors) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    AppStatus(stringResource(R.string.quiz_bookmark_error), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall)
+                    AppTextButton({ viewModel.refreshQuestionBookmark(page.question.id, force = true) },
+                        enabled = page.question.id !in state.bookmarkBusyIds) { Text(stringResource(R.string.retry)) }
+                }
+            }
+            QuestionImage(page.question.imageUrl, imageRepository,
+                downloadedImage = viewModel.downloadedImage(page.question.imageUrl))
+        },
+    )
 
     if (state.mode == TestMode.RECALL && !state.choicesRevealed) {
         Text(stringResource(R.string.recall_instruction))
@@ -112,9 +115,7 @@ internal fun QuizQuestionContent(
             enabled = state.preAnswer.isNotBlank() && !state.isLoading,
         ) { Text(stringResource(R.string.reveal_choices)) }
     } else {
-        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-            localized.choices.forEachIndexed { index, choice ->
-                val answer = index + 1
+        LearningQuestionChoices(localized.choices) { answer, choice ->
                 SelectableButton(
                     selected = state.selectedAnswer == answer,
                     enabled = !state.isLoading && !(state.mode.isLearningMode() && state.showFeedback),
@@ -136,7 +137,6 @@ internal fun QuizQuestionContent(
                     markdown = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-            }
         }
     }
 
@@ -180,9 +180,8 @@ private fun ReflectionButtons(disabled: Boolean, selectedReason: String, onSelec
     )
     Column(Modifier.fillMaxWidth().selectableGroup()) {
         reasons.forEach { (reason, label) ->
-            SelectableButton(selected = selectedReason == reason, enabled = !disabled,
-                onClick = { onSelect(reason) }, text = stringResource(label),
-                modifier = Modifier.fillMaxWidth())
+            AppRadioRow(stringResource(label), selected = selectedReason == reason,
+                onClick = { onSelect(reason) }, enabled = !disabled)
         }
     }
 }

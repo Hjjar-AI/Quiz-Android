@@ -28,8 +28,11 @@ import com.mukhtabir.android.ui.components.AppActivityWeekdays
 import com.mukhtabir.android.ui.components.AppFilterChip
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
-import com.mukhtabir.android.ui.components.AppOutlinedButton
-import com.mukhtabir.android.ui.components.AppPageHeading
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import com.mukhtabir.android.ui.components.AppIconButton
+import com.mukhtabir.android.ui.components.PullToRefresh
 import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.components.ErrorState
 import com.mukhtabir.android.ui.components.RefreshOnResume
@@ -85,9 +88,12 @@ fun ActivityRoute(service: LearnerAnalytics, userId: Long, preferences: AppPrefe
     val display by preferences.display.collectAsLifecycleState()
     var showDailyValues by rememberSaveable(userId) { mutableStateOf(false) }
     RefreshOnResume { vm.load() }
+    PullToRefresh(s.busy, { vm.load() }) {
     LazyColumn(Modifier.padding(AppLayoutTokens.pageInsets), verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
         item {
-            AppPageHeading(stringResource(R.string.activity_title))
+            AppIconButton({ vm.load() }, enabled = !s.busy) {
+                Icon(Icons.Filled.Refresh, stringResource(R.string.refresh))
+            }
             AppActionRow { listOf(30, 90, 365).forEach { count -> AppFilterChip(s.days == count, { vm.load(count) }, enabled = !s.busy,
                 label = { Text(stringResource(R.string.activity_days, formatNumber(count))) }) } }
             AppActionRow {
@@ -96,7 +102,6 @@ fun ActivityRoute(service: LearnerAnalytics, userId: Long, preferences: AppPrefe
                 AppFilterChip(display.activityHeatmap, { preferences.setDisplay(display.copy(activityHeatmap=true)) },
                     label={Text(stringResource(R.string.activity_heatmap))})
             }
-            AppOutlinedButton({ vm.load() }, enabled = !s.busy) { Text(stringResource(R.string.refresh)) }
             if (s.busy) AppLoadingIndicator()
             s.error?.let { ErrorState(throwable = it, onRetry = if (s.busy) null else ({ vm.load() })) }
             s.data?.let { data ->
@@ -128,5 +133,6 @@ fun ActivityRoute(service: LearnerAnalytics, userId: Long, preferences: AppPrefe
         if (!display.activityHeatmap) cells.chunked(7).forEach { week -> item {
             AppActivityWeek(week, showDetails = true)
         } }
+    }
     }
 }

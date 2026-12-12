@@ -52,6 +52,20 @@ class NavigationContractTest {
         }
     }
 
+    @Test fun `consolidated learner routes use a shared drawer identity and title`() {
+        val destinations = NavigationCatalog.visibleFor(UserDto(41, "reader"))
+        val notebook = destinations.single { it.route == "more/review_notebook" }
+        val analytics = destinations.single { it.route == "more/analytics" }
+        listOf("more/mistakes", "more/fragile").forEach { route ->
+            assertEquals(notebook, ShellNavigation.parent(route))
+            assertEquals(notebook.labelRes, ShellNavigation.title(route))
+            assertFalse(destinations.any { it.route == route })
+        }
+        assertEquals(analytics, ShellNavigation.parent("more/activity"))
+        assertEquals(analytics.labelRes, ShellNavigation.title("more/activity"))
+        assertFalse(destinations.any { it.route == "more/activity" })
+    }
+
     @Test fun `launch presets and category setup requests can each be consumed only once`() {
         val holder = QuizPresetHolder()
         holder.configure(TestMode.STUDY, categoryId = 24)

@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import com.mukhtabir.android.ui.theme.AppShapes
 import com.mukhtabir.android.ui.theme.AppTheme
 import com.mukhtabir.android.ui.theme.contrastInk
 
@@ -40,21 +41,37 @@ fun AppStatus(text: String, modifier: Modifier = Modifier, kind: AppStatusKind =
 @Composable
 private fun AppStatusContent(text: String, modifier: Modifier, kind: AppStatusKind,
     style: TextStyle, action: (@Composable () -> Unit)?, color: Color) {
-    val icon = when (kind) {
-        AppStatusKind.INFO -> Icons.Outlined.Info
-        AppStatusKind.SUCCESS -> Icons.Outlined.CheckCircle
-        AppStatusKind.WARNING -> Icons.Outlined.WarningAmber
-        AppStatusKind.ERROR -> Icons.Outlined.ErrorOutline
-    }
     Row(modifier.semantics(mergeDescendants = true) {
         liveRegion = LiveRegionMode.Polite
         if (kind == AppStatusKind.ERROR) error(text)
     },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(AppIconSize.small))
+        Icon(appStatusIcon(kind), contentDescription = null, tint = color, modifier = Modifier.size(AppIconSize.small))
         Text(text, Modifier.weight(1f, fill = false), style = style, color = color)
         action?.invoke()
+    }
+}
+
+private fun appStatusIcon(kind: AppStatusKind) = when (kind) {
+    AppStatusKind.INFO -> Icons.Outlined.Info
+    AppStatusKind.SUCCESS -> Icons.Outlined.CheckCircle
+    AppStatusKind.WARNING -> Icons.Outlined.WarningAmber
+    AppStatusKind.ERROR -> Icons.Outlined.ErrorOutline
+}
+
+/** Persistent status with no action or live-region behavior. */
+@Composable
+fun AppStatusChip(text: String, kind: AppStatusKind? = null, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val ink = kind?.let { appStatusColor(it) } ?: scheme.onSurfaceVariant
+    val fill = if (kind == null) scheme.surfaceVariant else lerp(scheme.surface, ink, AppControlTokens.bannerTint)
+    Surface(modifier, shape = AppShapes.chip, color = fill, contentColor = contrastInk(ink, listOf(fill), 4.5)) {
+        Row(Modifier.padding(AppLayoutTokens.denseCardInsets), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+            kind?.let { Icon(appStatusIcon(it), null, Modifier.size(AppIconSize.inline)) }
+            Text(text, style = MaterialTheme.typography.labelSmall)
+        }
     }
 }
 

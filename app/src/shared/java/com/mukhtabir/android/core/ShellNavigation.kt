@@ -8,7 +8,12 @@ object ShellNavigation {
     fun base(route: String?): String = route.orEmpty().substringBefore('?')
     fun matches(route: String?, parent: String): Boolean = base(route).let { it == parent || it.startsWith("$parent/") }
     fun parent(route: String?): MoreDestination? {
-        val identity = if (matches(route, "more/knowledge")) "more/knowledge_map" else base(route)
+        val identity = when {
+            matches(route, "more/knowledge") -> "more/knowledge_map"
+            base(route) in setOf("more/mistakes", "more/fragile") -> "more/review_notebook"
+            base(route) == "more/activity" -> "more/analytics"
+            else -> base(route)
+        }
         return AppDestinationCatalog.moreDestinations.filter { matches(identity, it.route) }.maxByOrNull { it.route.length }
     }
 

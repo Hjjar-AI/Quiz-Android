@@ -4,6 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -42,4 +47,45 @@ fun AppSearchPicker(title: String, onDismiss: () -> Unit, query: String,
                 content()
             }
         }, confirmButton = confirmButton, dismissButton = dismissButton)
+}
+
+/** Displays the selection and opens the common searchable picker for local choices. */
+@Composable
+fun <T : Any> AppChoicePickerRow(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: Set<T>,
+    onSelect: (T) -> Unit,
+    singleChoice: Boolean = true,
+    enabled: Boolean = true,
+    emptyValue: String = stringResource(R.string.difficulty_any),
+) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val value = when {
+        singleChoice -> options.firstOrNull { it.first in selected }?.second ?: emptyValue
+        selected.isEmpty() -> emptyValue
+        else -> stringResource(R.string.ui_selected_count, com.mukhtabir.android.util.formatNumber(selected.size))
+    }
+    AppNavRow(title, { open = true }, supportingText = value, enabled = enabled && options.isNotEmpty())
+    if (open) {
+        var query by rememberSaveable { mutableStateOf("") }
+        val matches = options.filter { it.second.contains(query.trim(), ignoreCase = true) }
+        AppSearchPicker(
+            title = title, onDismiss = { open = false }, query = query,
+            onQueryChange = { query = it }, onSearch = { query = query.trim() },
+            queryEnabled = enabled, searchEnabled = enabled, loading = false, error = null, onRetry = null,
+            confirmButton = { AppTextButton({ open = false }) { Text(stringResource(R.string.done)) } },
+        ) {
+            if (matches.isEmpty()) item { EmptyState(stringResource(R.string.no_items)) }
+            items(matches) { (id, label) ->
+                if (singleChoice) AppRadioRow(label, id in selected, {
+                    if (enabled) {
+                        onSelect(id)
+                        open = false
+                    }
+                }, enabled = enabled)
+                else AppCheckboxRow(label, id in selected, { onSelect(id) }, enabled = enabled)
+            }
+        }
+    }
 }

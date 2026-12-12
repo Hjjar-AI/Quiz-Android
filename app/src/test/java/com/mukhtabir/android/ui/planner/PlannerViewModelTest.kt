@@ -84,13 +84,34 @@ class PlannerViewModelTest : HttpViewModelTest() {
         assertEquals(PlannerOutcome.SAVED, vm.state.value.outcome); assertNotNull(vm.state.value.error)
         assertTrue(vm.state.value.recoveryRequired); assertEquals("25", vm.state.value.target); assertEquals(1, updates().size)
     }
-    @Test fun `changed revision requires explicit keep draft or server resolution`() {
-        defaults(); val vm = model(); vm.update("target", "25")
-        respond = { planResponse(plan.copy(version = 4, targetQuestionsPerDay = 30)) }; vm.load(); ready(vm)
-        assertTrue(vm.state.value.conflict); vm.save(); assertTrue(updates().isEmpty())
-        vm.resolvePlan(keep = true); assertFalse(vm.state.value.conflict); assertEquals("25", vm.state.value.target)
-        vm.resolvePlan(keep = false); assertEquals("30", vm.state.value.target)
+    @Test fun `conflict choices keep edits or replace them without writing a plan`() {
+        defaults()
+        val vm = model()
+        vm.update("target", "25")
+        respond = { planResponse(plan.copy(version = 4, targetQuestionsPerDay = 30)) }
+        vm.load()
+        ready(vm)
+        assertTrue(vm.state.value.conflict)
+        vm.save()
+        assertTrue(updates().isEmpty())
+
+        vm.resolvePlan(keep = true)
+        assertFalse(vm.state.value.conflict)
+        assertEquals(4, vm.state.value.baselineVersion)
+        assertEquals("25", vm.state.value.target)
+        assertTrue(updates().isEmpty())
+
+        respond = { planResponse(plan.copy(version = 5, targetQuestionsPerDay = 35)) }
+        vm.load()
+        ready(vm)
+        assertTrue(vm.state.value.conflict)
+        vm.resolvePlan(keep = false)
+        assertFalse(vm.state.value.conflict)
+        assertEquals(5, vm.state.value.baselineVersion)
+        assertEquals("35", vm.state.value.target)
+        assertTrue(updates().isEmpty())
     }
+
     @Test fun `stale delete identity leaves the planner and local edits available for review`() {
         defaults()
         val vm = model()

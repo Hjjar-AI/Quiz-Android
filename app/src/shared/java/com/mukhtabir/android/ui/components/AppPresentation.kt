@@ -122,9 +122,13 @@ fun AppFilterChip(selected: Boolean, onClick: () -> Unit, label: @Composable () 
         containerColor = MaterialTheme.colorScheme.surfaceVariant,
         labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
         disabledLabelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = AppControlTokens.disabledContentAlpha),
-        selectedContainerColor = MaterialTheme.colorScheme.primary,
-        selectedLabelColor = MaterialTheme.colorScheme.onPrimary)) {
-    val leading: (@Composable () -> Unit)? = leadingIcon?.let { content ->
+        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer)) {
+    val selectionIcon: (@Composable () -> Unit)? = if (selected) {
+        { Icon(Icons.Filled.Check, contentDescription = null) }
+    } else null
+    val leading: (@Composable () -> Unit)? = (leadingIcon ?: selectionIcon)?.let { content ->
         { Box(Modifier.size(AppLayoutTokens.secondaryIconSize)) { content() } }
     }
     val trailing: (@Composable () -> Unit)? = trailingIcon?.let { content ->
@@ -139,7 +143,13 @@ fun AppFilterChip(selected: Boolean, onClick: () -> Unit, label: @Composable () 
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-fun AppMetadataRow(values: List<String>, modifier: Modifier = Modifier) {
+fun AppMetadataRow(values: List<String>, modifier: Modifier = Modifier, separated: Boolean = false) {
+    if (separated) {
+        val text = values.filter(String::isNotBlank).joinToString(" · ") { com.mukhtabir.android.util.bidi(it) }
+        if (text.isNotEmpty()) Text(text, modifier, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
     if (values.none { it.isNotBlank() }) return
     AppActionRow(modifier) {
         values.filter { it.isNotBlank() }.forEach {
@@ -155,7 +165,7 @@ fun AppMetadataRow(values: List<String>, modifier: Modifier = Modifier) {
 fun AppMetadataChips(values: List<String>, modifier: Modifier = Modifier) {
     AppActionRow(modifier) {
         values.filter(String::isNotBlank).forEach { value ->
-            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceVariant,
+            Surface(shape = AppShapes.metadata, color = MaterialTheme.colorScheme.surfaceVariant,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant) {
                 Text(com.mukhtabir.android.util.bidi(value), Modifier.padding(AppLayoutTokens.denseCardInsets),
                     style = MaterialTheme.typography.bodySmall)

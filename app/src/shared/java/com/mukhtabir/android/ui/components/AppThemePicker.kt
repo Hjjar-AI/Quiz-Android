@@ -19,6 +19,8 @@ import com.mukhtabir.android.core.AppPreferences
 import com.mukhtabir.android.core.ThemePreference
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.theme.previewThemeColors
+import com.mukhtabir.android.ui.theme.warmLightOutlinePreview
+import com.mukhtabir.android.ui.theme.readingSurfaces
 import com.mukhtabir.android.ui.theme.themeLabel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -40,44 +42,53 @@ fun AppThemePicker(preferences: AppPreferences, enabled: Boolean = true, iconOnl
         AppButton({ open = false }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.done)) }
     }) {
         Text(stringResource(R.string.ui_theme_live_preview), style = MaterialTheme.typography.bodySmall)
-        val groups = listOf(
-            R.string.system_default to listOf(ThemePreference.SYSTEM),
-            R.string.ui_themes_light to ThemePreference.values().filter { it != ThemePreference.SYSTEM && it !in AppPreferences.DARK_THEMES },
-            R.string.ui_themes_dark to ThemePreference.values().filter { it in AppPreferences.DARK_THEMES })
-        groups.forEach { (title, options) ->
-            Text(stringResource(title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            AppTileGrid(options.size) { index, tileModifier ->
-                val option = options[index]
-                val colors = previewThemeColors(option, systemDark)
-                val label = themeLabel(option)
-                Surface(onClick = { if (enabled) preferences.setTheme(option) }, enabled = enabled,
-                    modifier = tileModifier.heightIn(min = AppLayoutTokens.touchTarget).semantics(mergeDescendants = true) {
-                        selected = theme == option
-                        contentDescription = label
-                    }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(if (theme == option) AppLayoutTokens.selectedBorderWidth else AppLayoutTokens.cardBorderWidth,
-                        if (theme == option) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
-                    Column(Modifier.padding(AppLayoutTokens.denseCardInsets),
-                        verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-                        Surface(Modifier.fillMaxWidth().heightIn(min = AppThemePickerGeometry.themePreviewHeight).clearAndSetSemantics { },
-                            color = colors.background, contentColor = colors.onBackground, shape = MaterialTheme.shapes.small) {
-                            Column(Modifier.padding(AppLayoutTokens.denseCardInsets)) {
-                                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.labelLarge)
-                                Surface(color = colors.surface, contentColor = colors.onSurface, shape = MaterialTheme.shapes.small) {
-                                    Text(stringResource(R.string.reading_preview), Modifier.padding(AppLayoutTokens.denseCardInsets),
-                                        style = MaterialTheme.typography.bodySmall)
-                                }
-                                Surface(color = colors.primary, contentColor = colors.onPrimary, shape = MaterialTheme.shapes.small) {
-                                    Text(stringResource(R.string.study), Modifier.padding(AppLayoutTokens.denseCardInsets),
-                                        style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
+        val core = listOf(ThemePreference.SYSTEM, ThemePreference.LIGHT, ThemePreference.DARK, ThemePreference.CONTRAST, theme).distinct()
+        val more = ThemePreference.values().filterNot { it in core }
+        ThemeTiles(core, theme, systemDark, enabled, preferences::setTheme)
+        AppSection(stringResource(R.string.theme_more_options), composeCollapsedContent = false) {
+            ThemeTiles(more, theme, systemDark, enabled, preferences::setTheme)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThemeTiles(
+    options: List<ThemePreference>, theme: ThemePreference, systemDark: Boolean,
+    enabled: Boolean, onSelect: (ThemePreference) -> Unit,
+) {
+    AppTileGrid(options.size) { index, tileModifier ->
+        val option = options[index]
+        val colors = previewThemeColors(option, systemDark)
+        val label = themeLabel(option)
+        Surface(onClick = { if (enabled) onSelect(option) }, enabled = enabled,
+            modifier = tileModifier.heightIn(min = AppLayoutTokens.touchTarget).semantics(mergeDescendants = true) {
+                selected = theme == option
+                contentDescription = label
+            }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(if (theme == option) AppLayoutTokens.selectedBorderWidth else AppLayoutTokens.cardBorderWidth,
+                if (theme == option) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
+            Column(Modifier.padding(AppLayoutTokens.denseCardInsets),
+                verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+                Surface(Modifier.fillMaxWidth().heightIn(min = AppThemePickerGeometry.themePreviewHeight).clearAndSetSemantics { },
+                    color = colors.background, contentColor = colors.onBackground, shape = MaterialTheme.shapes.small) {
+                    Column(Modifier.padding(AppLayoutTokens.denseCardInsets)) {
+                        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.labelLarge)
+                        Surface(color = readingSurfaces(colors).question, contentColor = colors.onSurface,
+                            shape = MaterialTheme.shapes.small,
+                            border = if (option == ThemePreference.LIGHT) BorderStroke(AppLayoutTokens.cardBorderWidth, warmLightOutlinePreview()) else null) {
+                            Text(stringResource(R.string.reading_preview), Modifier.padding(AppLayoutTokens.denseCardInsets),
+                                style = MaterialTheme.typography.bodySmall)
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                            if (theme == option) Icon(Icons.Filled.Check, contentDescription = null)
+                        Surface(color = colors.primary, contentColor = colors.onPrimary, shape = MaterialTheme.shapes.small) {
+                            Text(stringResource(R.string.study), Modifier.padding(AppLayoutTokens.denseCardInsets),
+                                style = MaterialTheme.typography.labelMedium)
                         }
                     }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                    if (theme == option) Icon(Icons.Filled.Check, contentDescription = null)
                 }
             }
         }

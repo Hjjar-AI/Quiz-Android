@@ -37,6 +37,9 @@ import com.mukhtabir.android.ui.components.AppBottomSheet
 import com.mukhtabir.android.ui.components.AppButton
 import com.mukhtabir.android.ui.components.AppCheckboxRow
 import com.mukhtabir.android.ui.components.AppFilterOptions
+import com.mukhtabir.android.ui.components.AppChoicePickerRow
+import com.mukhtabir.android.ui.components.directionalIcon
+import androidx.compose.material.icons.filled.ChevronRight
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
 import com.mukhtabir.android.ui.components.AppTextButton
@@ -85,14 +88,16 @@ internal fun LibraryFiltersSheet(
                 if (state.optionsLoading) AppLoadingIndicator()
                 state.optionsError?.let { ErrorState(throwable = it,
                     onRetry = if (state.optionsLoading) null else onRetry) }
-                LibraryFilterChoice(stringResource(R.string.source_categories), category,
-                    listOf("" to any) + state.categories.map { it.id.toString() to it.name }) { category = it }
+                AppChoicePickerRow(stringResource(R.string.source_categories),
+                    listOf("" to any) + state.categories.map { it.id.toString() to it.name },
+                    setOf(category), { category = it }, enabled = !state.optionsLoading)
                 LibraryFilterChoice(stringResource(R.string.difficulty), difficulty, listOf(
                     "" to any, "easy" to stringResource(R.string.difficulty_easy),
                     "medium" to stringResource(R.string.difficulty_medium),
                     "hard" to stringResource(R.string.difficulty_hard))) { difficulty = it }
-                LibraryFilterChoice(stringResource(R.string.source_tags), tag,
-                    listOf("" to any) + state.tags.map { it to it }) { tag = it }
+                AppChoicePickerRow(stringResource(R.string.source_tags),
+                    listOf("" to any) + state.tags.map { it to it },
+                    setOf(tag), { tag = it }, enabled = !state.optionsLoading)
                 Text(stringResource(R.string.ux_filter_single_tag), style = MaterialTheme.typography.bodySmall)
                 AppCheckboxRow(stringResource(R.string.verified_only), verified, { verified = it })
                 LibraryFilterChoice(stringResource(R.string.library_page_size), size,
@@ -122,6 +127,7 @@ internal fun QuestionLibraryRow(
     selectionEnabled: Boolean,
     rating: QuestionRatingRowDto?,
     ratingLoading: Boolean,
+    showVerified: Boolean = false,
     onRating: (() -> Unit)?,
 ) {
     val display = question.localizedForDisplay()
@@ -142,10 +148,18 @@ internal fun QuestionLibraryRow(
                 Text(if (title == null) stringResource(R.string.clinical_case_context) else stringResource(R.string.clinical_case_title, title),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            MarkdownText(display.question, interactive = false, maxLines = 2)
+            Row(horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+                MarkdownText(display.question, Modifier.weight(1f), interactive = false, maxLines = 2)
+                Icon(Icons.Filled.ChevronRight, null, Modifier.directionalIcon(),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             AppMetadataRow(listOfNotNull(question.categoryName,
                 question.difficulty.takeIf(String::isNotBlank)?.let { difficultyLabel(it) },
-                stringResource(if (question.verified) R.string.verified else R.string.unverified)))
+                when {
+                    !question.verified -> stringResource(R.string.unverified)
+                    showVerified -> stringResource(R.string.verified)
+                    else -> null
+                }), separated = true)
         }
         if (onSelect == null && (onRating != null || onVerify != null)) {
             var menuOpen by remember { mutableStateOf(false) }

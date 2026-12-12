@@ -109,6 +109,41 @@ class OfflineStudyFlowTest {
     }
     private fun persisted(localOnly: Boolean = false) = store.readOfflinePack(41, localOnly, packId).getOrThrow()
 
+    @Test fun `whole-bank download ignores a retained focused selection and focused download still uses it`() {
+        val scopes = CopyOnWriteArrayList<OfflineSelection>()
+        val downloadService = object : LearnerOffline by service {
+            override suspend fun downloadPermission() = UserDto(41, "sample",
+                capabilities = listOf("tests.start", "tests.download_full_bank"))
+
+            override suspend fun filterOptions() = OfflineFilterOptions(emptyList(), emptyList(), emptyList())
+
+            override suspend fun catalog(after: Long, upperBound: Long?, selection: OfflineSelection): OfflineCatalogPage {
+                scopes += selection
+                return OfflineCatalogPage(emptyList(), upperBound = 0, total = 0, excluded = 0, selection = selection)
+            }
+        }
+        val vm = OfflineStudyViewModel(downloadService, store, 41, localOnly = false, canSync = true, maxQuestions = 200, initialIds = "")
+        owners.put("download-modes", vm)
+        assertTrue(settle(vm).bankAllowed)
+        vm.selectBook("Cardiology")
+        vm.toggleCategory(7L)
+        vm.toggleTag("acute")
+        val focused = OfflineSelection("Cardiology", listOf(7L), listOf("acute"))
+
+        vm.downloadBank(wholeBank = true)
+        val wholeResult = settle(vm)
+        assertEquals(OfflineSelection(), wholeResult.bank?.selection)
+        assertTrue(wholeResult.bank?.complete == true)
+        assertEquals(focused, wholeResult.selection)
+
+        vm.downloadBank(wholeBank = false)
+        val focusedResult = settle(vm)
+        assertEquals(focused, focusedResult.bank?.selection)
+        assertTrue(focusedResult.bank?.complete == true)
+        assertEquals(listOf(OfflineSelection(), focused), scopes.toList())
+        assertEquals(0, server.requestCount)
+    }
+
     @Test fun `local practice finishes and restores without any HTTP connection`() {
         val vm = model(localOnly = true)
         val finished = complete(vm)

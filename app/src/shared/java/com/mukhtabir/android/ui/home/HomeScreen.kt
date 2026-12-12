@@ -1,17 +1,13 @@
 package com.mukhtabir.android.ui.home
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,10 +16,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -43,14 +39,18 @@ import com.mukhtabir.android.data.remote.UserDto
 import com.mukhtabir.android.ui.components.AppActionRow
 import com.mukhtabir.android.ui.components.AppActivityHeatmap
 import com.mukhtabir.android.ui.components.AppButton
+import com.mukhtabir.android.ui.components.AppCard
+import com.mukhtabir.android.ui.components.AppCardBody
+import com.mukhtabir.android.ui.components.AppNavRow
+import com.mukhtabir.android.ui.components.AppSectionHeading
+import com.mukhtabir.android.ui.components.AppStatus
+import com.mukhtabir.android.ui.components.AppStatusKind
 import com.mukhtabir.android.ui.components.AppHero
 import com.mukhtabir.android.ui.components.AppHeroRow
 import com.mukhtabir.android.ui.components.AppIconButton
 import com.mukhtabir.android.ui.components.AppLayoutTokens
-import com.mukhtabir.android.ui.components.AppListRow
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
 import com.mukhtabir.android.ui.components.AppMetricTile
-import com.mukhtabir.android.ui.components.AppPageHeading
 import com.mukhtabir.android.ui.components.AppProgressRing
 import com.mukhtabir.android.ui.components.AppRecoveryPanel
 import com.mukhtabir.android.ui.components.AppSection
@@ -63,7 +63,6 @@ import com.mukhtabir.android.ui.components.QuestionListCard
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.activityCalendarCells
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
-import com.mukhtabir.android.ui.components.directionalIcon
 import com.mukhtabir.android.ui.theme.AppTheme
 import com.mukhtabir.android.ui.quiz.quizModeLabel
 import com.mukhtabir.android.util.formatNumber
@@ -88,17 +87,12 @@ fun HomeRoute(
     onOpenQuestion: (Long) -> Unit,
     onOpenPlanner: () -> Unit,
     onOpenActivity: () -> Unit,
-    onOpenStudyMode: (TestMode) -> Unit,
     onOpenExam: (Long) -> Unit,
-    onCreateQuestion: (() -> Unit)?,
     canStartTests: Boolean,
-    canViewHistory: Boolean,
     maxQuizQuestions: Int,
     onStartStudyNow: (List<Long>) -> Unit,
     onOpenQuizzes: () -> Unit,
     onOpenBookmarks: () -> Unit,
-    onOpenAnalytics: () -> Unit,
-    onOpenHistory: () -> Unit,
     onOpenMistakes: () -> Unit,
     onOpenFragile: () -> Unit,
     draftStore: LearnerStorage,
@@ -150,7 +144,10 @@ fun HomeRoute(
         answerRecovery=draftStore.read(user.id)
         refreshCompletions()
     }
-    androidx.compose.runtime.LaunchedEffect(viewModel) { viewModel.load(DashboardSection.TIPS) }
+    androidx.compose.runtime.LaunchedEffect(viewModel) {
+        viewModel.load(DashboardSection.TIPS)
+        viewModel.setExpanded(DashboardSection.OVERVIEW, true)
+    }
     androidx.compose.runtime.LaunchedEffect(viewModel, canStartTests) {
         viewModel.initializeToday(canStartTests)
     }
@@ -196,22 +193,23 @@ fun HomeRoute(
             columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(
                 if (maxWidth >= AppLayoutTokens.homeColumnMinWidth * scale * 2) 2 else 1),
             modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.section),
+            horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.pageSection),
             contentPadding = AppLayoutTokens.pageInsets,
-            verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section),
+            verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.pageSection),
         ) {
             item(key = "greeting", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                AppPageHeading(
-                    stringResource(R.string.welcome, user.displayName), stringResource(R.string.home_intro),
-                    keepActionInline = true,
-                    titleAnimationDurationMillis = androidx.compose.ui.res.integerResource(R.integer.startup_reveal_duration) * 3,
-                    action = {
-                        AppIconButton(onClick = refreshHome, enabled = !state.isLoading) {
-                            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Refresh,
-                                contentDescription = stringResource(R.string.refresh))
-                        }
-                    },
-                )
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.tightGap)) {
+                        Text(stringResource(R.string.welcome, user.displayName),
+                            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.home_intro), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    AppIconButton(onClick = refreshHome, enabled = !state.isLoading && !state.studyLoading) {
+                        androidx.compose.material3.Icon(Icons.Filled.Refresh, stringResource(R.string.refresh))
+                    }
+                }
             }
             item(key = "learning-hero", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 AppHero {
@@ -270,7 +268,7 @@ fun HomeRoute(
                     }
                     if (state.studyLoading) AppLoadingIndicator()
                     state.studyError?.let { ErrorState(throwable = it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-                    if (state.studyEmpty) Text(stringResource(R.string.study_now_empty), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    if (state.studyEmpty) AppStatus(stringResource(R.string.study_now_empty), kind = AppStatusKind.INFO)
                 }
             }
             item(key = "learning-details", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
@@ -278,8 +276,6 @@ fun HomeRoute(
                     AppActionRow {
                         if (ordinaryAction != null && primary != ordinaryAction) {
                             AppTextButton(ordinaryAction.onClick) { Text(stringResource(ordinaryAction.label)) }
-                        } else if (canStartTests && ordinaryAction == null) {
-                            AppTextButton(onOpenQuizzes) { Text(stringResource(R.string.flow_check_sessions)) }
                         }
                         if (pendingPacks > 0 && primary != offlineAction) {
                             AppTextButton(offlineAction.onClick) { Text(stringResource(offlineAction.label)) }
@@ -295,54 +291,47 @@ fun HomeRoute(
                         AppRecoveryPanel(message = stringResource(R.string.home_pending_completion_read_error),
                             throwable = completionReadError, onRetry = refreshCompletions)
                     }
-                    state.currentStreak?.takeIf { todayFresh }?.let {
-                        Text(stringResource(R.string.home_streak, formatNumber(it)))
-                    }
-                    if (canStartTests && todayFresh) {
-                        Text(stringResource(R.string.smart_review_counts, formatNumber(state.srsDueCount),
-                            formatNumber(state.todayAttempts.wrongOpen), formatNumber(state.todayAttempts.fragileCorrect)),
-                            style = MaterialTheme.typography.bodySmall)
+                    if (todayFresh) {
+                        val metrics = buildList {
+                            state.currentStreak?.let {
+                                add(HomeMetricData(formatNumber(it), stringResource(R.string.home_streak_label), onOpenActivity))
+                            }
+                            if (canStartTests) {
+                                add(HomeMetricData(formatNumber(state.srsDueCount), stringResource(R.string.home_due_reviews_label)))
+                                add(HomeMetricData(formatNumber(state.todayAttempts.wrongOpen), stringResource(R.string.nav_mistakes), onOpenMistakes))
+                                add(HomeMetricData(formatNumber(state.todayAttempts.fragileCorrect), stringResource(R.string.nav_fragile), onOpenFragile))
+                            }
+                        }
+                        if (metrics.isNotEmpty()) {
+                            AppSectionHeading(stringResource(R.string.home_today_heading))
+                            HomeMetrics(metrics)
+                        }
                     }
                     state.errors[DashboardSection.TODAY]?.let {
                         ErrorState(throwable = it, onRetry = { viewModel.load(DashboardSection.TODAY, force = true) })
                     }
                 }
             }
-            item(key = "modes") {
-                DashboardCard(DashboardSection.MODES, stringResource(R.string.home_study_modes), state, viewModel,
-                    subtitle = stringResource(R.string.home_modes_description)) {
-                    if (canStartTests) {
-                        HomeModeGrid(listOf(
-                            HomeModeData(stringResource(R.string.study), stringResource(R.string.home_mode_study), TestMode.STUDY),
-                            HomeModeData(stringResource(R.string.exam), stringResource(R.string.home_mode_exam), TestMode.EXAM),
-                            HomeModeData(stringResource(R.string.recall), stringResource(R.string.home_mode_recall), TestMode.RECALL),
-                        ), onOpenStudyMode)
+            item(key = "overview") {
+                AppCard {
+                    AppCardBody {
+                        AppSectionHeading(stringResource(R.string.home_overview))
+                        if (DashboardSection.OVERVIEW in state.loading) AppLoadingIndicator()
+                        state.errors[DashboardSection.OVERVIEW]?.let {
+                            ErrorState(throwable = it, onRetry = { viewModel.load(DashboardSection.OVERVIEW, force = true) })
+                        }
+                        if (DashboardSection.OVERVIEW in state.loaded) HomeMetrics(listOf(
+                            HomeMetricData(formatNumber(state.attempts.totalSeen), stringResource(R.string.home_questions_seen)),
+                            HomeMetricData(formatNumber(state.bookmarkCount), stringResource(R.string.bookmarks), onOpenBookmarks),
+                        ))
                     }
-                    HomeLink(stringResource(R.string.question_library), onOpenLibrary)
-                    onCreateQuestion?.let { HomeLink(stringResource(R.string.create_question), it) }
-                    HomeLink(stringResource(R.string.bookmarks), onOpenBookmarks)
                 }
             }
-            item(key = "overview") {
-                DashboardCard(DashboardSection.OVERVIEW, stringResource(R.string.home_overview), state, viewModel,
-                    subtitle = stringResource(R.string.home_progress_description)) {
-                    val unavailable = stringResource(R.string.dashboard_unavailable)
-                    fun overviewMetric(value: Number): String =
-                        if (DashboardSection.OVERVIEW in state.loaded) formatNumber(value.toLong()) else unavailable
-                    HomeMetrics(listOf(
-                        HomeMetricData(overviewMetric(state.attempts.wrongOpen), stringResource(R.string.nav_mistakes), onOpenMistakes),
-                        HomeMetricData(overviewMetric(state.attempts.fragileCorrect), stringResource(R.string.nav_fragile), onOpenFragile),
-                        HomeMetricData(overviewMetric(state.attempts.everCorrect), stringResource(R.string.home_correct_once)),
-                        HomeMetricData(overviewMetric(state.attempts.totalSeen), stringResource(R.string.home_questions_seen)),
-                    ))
-                    HomeMetrics(listOf(
-                        HomeMetricData(state.bankTotal?.let(::formatNumber) ?: stringResource(R.string.dashboard_unavailable), stringResource(R.string.home_bank_total), onOpenLibrary),
-                        HomeMetricData(state.verifiedTotal?.let(::formatNumber) ?: stringResource(R.string.dashboard_unavailable), stringResource(R.string.verified)),
-                        HomeMetricData(state.bankTotal?.let { total -> state.verifiedTotal?.let { verified -> formatNumber((total - verified).coerceAtLeast(0)) } } ?: stringResource(R.string.dashboard_unavailable), stringResource(R.string.unverified)),
-                        HomeMetricData(overviewMetric(state.bookmarkCount), stringResource(R.string.bookmarks), onOpenBookmarks),
-                    ))
-                    if (canViewHistory) HomeLink(stringResource(R.string.history), onOpenHistory)
-                    HomeLink(stringResource(R.string.analytics), onOpenAnalytics)
+            item(key = "exams") {
+                DashboardCard(DashboardSection.EXAMS, stringResource(R.string.master_exams_title), state, viewModel) {
+                    val exams = state.notices.orEmpty()
+                    if (DashboardSection.EXAMS in state.loaded && exams.isEmpty()) EmptyState(stringResource(R.string.master_empty))
+                    exams.forEach { exam -> AppNavRow(exam.name, { onOpenExam(exam.id) }) }
                 }
             }
             item(key = "recent") {
@@ -368,19 +357,12 @@ fun HomeRoute(
                     AppTextButton(onOpenActivity) { Text(stringResource(R.string.home_all_activity)) }
                 }
             }
-            item(key = "exams") {
-                DashboardCard(DashboardSection.EXAMS, stringResource(R.string.master_exams_title), state, viewModel) {
-                    val exams = state.notices.orEmpty()
-                    if (DashboardSection.EXAMS in state.loaded && exams.isEmpty()) EmptyState(stringResource(R.string.master_empty))
-                    exams.forEach { exam -> HomeLink(exam.name) { onOpenExam(exam.id) } }
-                }
-            }
-
             item(key = "tips") {
-                DashboardCard(DashboardSection.TIPS, stringResource(R.string.tips_title), state, viewModel) {
-                    state.currentTip?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                    if (DashboardSection.TIPS in state.loaded && DashboardSection.TIPS !in state.loading &&
-                        DashboardSection.TIPS !in state.errors && state.currentTip == null) Text(stringResource(R.string.home_no_tips))
+                state.currentTip?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                state.errors[DashboardSection.TIPS]?.let {
+                    ErrorState(throwable = it, onRetry = { viewModel.load(DashboardSection.TIPS, force = true) })
                 }
             }
 
@@ -404,10 +386,8 @@ private fun DashboardCard(
         val summary = when {
             section in state.loading -> stringResource(R.string.loading)
             section in state.errors || section in state.stale -> stringResource(R.string.ui_summary_unavailable)
-            !section.requiresData -> listOf(stringResource(R.string.study), stringResource(R.string.exam), stringResource(R.string.recall)).joinToString(" · ")
             section !in state.loaded -> stringResource(R.string.ui_loading_summary)
             section == DashboardSection.TODAY -> stringResource(R.string.smart_review_counts, com.mukhtabir.android.util.formatNumber(state.srsDueCount), com.mukhtabir.android.util.formatNumber(state.todayAttempts.wrongOpen), com.mukhtabir.android.util.formatNumber(state.todayAttempts.fragileCorrect))
-            section == DashboardSection.OVERVIEW -> state.bankTotal?.let { stringResource(R.string.ui_summary_count, formatNumber(it)) }
             section == DashboardSection.ACTIVITY -> state.activity?.let { stringResource(R.string.activity_summary,
                 formatNumber(it.currentStreak), formatNumber(it.longestStreak), formatNumber(it.activeDays), formatNumber(it.totalQuestions)) }
             section == DashboardSection.RECENT -> state.bank?.items?.size?.let { stringResource(R.string.ui_summary_count, formatNumber(it)) }
@@ -422,7 +402,7 @@ private fun DashboardCard(
                 ErrorState(throwable = error, onRetry = if (section in state.loading) null else ({ viewModel.load(section, force = true) }),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
-            if (!section.requiresData || section == DashboardSection.TODAY || section in state.loaded) content()
+            if (section in state.loaded) content()
         }
     }
 }
@@ -434,31 +414,8 @@ private data class HomeMetricData(val value: String, val label: String, val onCl
 private fun HomeMetrics(metrics: List<HomeMetricData>) {
     AppTileGrid(metrics.size) { index, tileModifier ->
         val metric=metrics[index]
-        AppMetricTile(metric.value,metric.label,tileModifier,onClick=metric.onClick)
-    }
-}
-
-private data class HomeModeData(val title: String, val description: String, val mode: TestMode)
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun HomeModeGrid(modes: List<HomeModeData>, onOpen: (TestMode) -> Unit) {
-    AppTileGrid(modes.size) { index, tileModifier ->
-        val mode=modes[index]
-        val accent=when(mode.mode) {
-            TestMode.STUDY -> MaterialTheme.colorScheme.primary
-            TestMode.EXAM -> MaterialTheme.colorScheme.secondary
-            else -> MaterialTheme.colorScheme.tertiary
-        }
-        AppMetricTile(mode.title,mode.description,tileModifier,
-            onClick={onOpen(mode.mode)},accent=accent,
-            container=androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background,accent,.07f),
-            valueStyle=MaterialTheme.typography.titleMedium,
-            icon = when (mode.mode) {
-                TestMode.STUDY -> Icons.Outlined.MenuBook
-                TestMode.EXAM -> Icons.Outlined.Quiz
-                TestMode.RECALL -> Icons.Outlined.Psychology
-            })
+        AppMetricTile(metric.value, metric.label, tileModifier, onClick = metric.onClick,
+            accent = if (metric.onClick == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -466,16 +423,6 @@ private fun HomeModeGrid(modes: List<HomeModeData>, onOpen: (TestMode) -> Unit) 
 private fun HomeActivity(activity: StreakHistoryDto) {
     AppActivityHeatmap(
         activityCalendarCells(activity.days))
-}
-
-@Composable
-private fun HomeLink(label: String, onClick: () -> Unit) {
-    AppListRow(Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.ChevronRight,
-            modifier = Modifier.directionalIcon(),
-            contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
 }
 
 private data class HomePrimaryAction(val label: Int, val onClick: () -> Unit)

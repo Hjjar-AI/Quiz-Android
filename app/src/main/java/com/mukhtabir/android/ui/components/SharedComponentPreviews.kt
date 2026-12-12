@@ -41,7 +41,7 @@ private fun SharedComponentPreviews(compact: Boolean = false) {
     MukhtabirTheme(display = DisplayPreferences(compact = compact)) {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(AppLayoutTokens.pageInsets),
-                verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+                verticalArrangement = Arrangement.spacedBy(com.mukhtabir.android.ui.theme.AppTheme.spacing.pageSection)) {
                 AppCard(Modifier.fillMaxWidth()) {
                     AppCardBody { Text(stringResource(R.string.reading_preview_hint)) }
                 }
@@ -62,6 +62,15 @@ private fun SharedComponentPreviews(compact: Boolean = false) {
                 }
                 AppMetricRow(stringResource(R.string.profile_status), stringResource(R.string.saved))
                 AppBanner(stringResource(R.string.offline_banner), kind = AppStatusKind.WARNING)
+                AppStatusChip(stringResource(R.string.planner_active), AppStatusKind.SUCCESS)
+                AppModeSelector(listOf(0 to stringResource(R.string.study), 1 to stringResource(R.string.exam)), 0, {})
+                AppNavGroup(listOf(
+                    AppNavigationItem(stringResource(R.string.nav_review_notebook), {}),
+                    AppNavigationItem(stringResource(R.string.sign_out), {}, destructive = true),
+                ))
+                LearningQuestionReader(null, stringResource(R.string.demo_q1), language = {})
+                EmptyState(stringResource(R.string.bookmarks_empty_title),
+                    message = stringResource(R.string.bookmarks_empty_hint), prominent = true)
                 AppCheckboxRow(stringResource(R.string.offline_include_images), true, {}, enabled = false)
                 Column(Modifier.selectableGroup()) {
                     AppRadioRow(stringResource(R.string.demo_q1_c1), true, {})

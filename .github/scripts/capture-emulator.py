@@ -589,9 +589,11 @@ def verify_main_controls(package, output, report):
     adb('shell', 'am', 'start', '-W', '-n', package + '/.MainActivity')
     _, connect = find_device_control(package, start, text_matches(start))
     tap_node(connect)
-    normal = wait_for_text_geometry(package, title, output / 'setup-normal-text.xml')
+    # The shared back-bar title fills the available width at either font scale.
+    # Measure the naturally sized Continue label for width and height growth.
+    normal = wait_for_text_geometry(package, submit, output / 'setup-normal-text.xml')
     set_font_scale(1.3, report)
-    large = wait_for_text_geometry(package, title, output / 'setup-large-text.xml', normal)
+    large = wait_for_text_geometry(package, submit, output / 'setup-large-text.xml', normal)
     report['mainFontBounds'] = dict(normal=normal, large=large)
     screenshot(output, 'setup-large-text')
     checks.append('large-text')
@@ -629,12 +631,17 @@ def verify_demo_library(package, language, output, api):
             raise RuntimeError(f'Demo menu key injection reported an error: {diagnostic.splitlines()[0]}')
     else:
         tap_node(menu)
-    title = localized_label('question_library', language)
-    raw, library = find_device_control(package, title, text_matches(title), clickable=True,
-                                       failure_evidence=output / f'navigation-{language}-drawer-search.xml')
+    settings = localized_label('nav_settings', language)
+    raw, _ = find_device_control(package, 'Settings in the secondary drawer', text_matches(settings), clickable=True,
+                                 failure_evidence=output / f'navigation-{language}-drawer-search.xml')
     (output / f'navigation-{language}-drawer.xml').write_bytes(raw)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    tab = localized_label('nav_library_short', language)
+    _, library = find_device_control(package, 'Library primary tab', text_matches(tab), clickable=True)
     tap_node(library)
-    practice_prefix = localized_label('library_practice_page', language).split('%1$s')[0]
+    title = localized_label('question_library', language)
+    find_device_control(package, 'Library top-bar title', text_matches(title))
+    practice_prefix = localized_label('library_practice', language).split('%1$s')[0]
     raw, _ = find_device_control(package, 'practice available in the populated Library',
                                 lambda node: node.get('text', '').startswith(practice_prefix), scroll_down, clickable=True)
     (output / f'library-{language}.xml').write_bytes(raw)

@@ -1,15 +1,24 @@
 package com.mukhtabir.android.ui.history
 
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.mukhtabir.android.ui.components.AppNavRow
+import com.mukhtabir.android.ui.components.AppSectionHeading
+import com.mukhtabir.android.ui.components.AppTextButton
+import com.mukhtabir.android.util.formatCalendarDate
+import com.mukhtabir.android.util.formatDecimal
+import com.mukhtabir.android.util.formatNumber
+import java.time.OffsetDateTime
+import java.time.ZoneId
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,7 +29,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mukhtabir.android.shared.R
@@ -29,7 +37,6 @@ import com.mukhtabir.android.data.remote.LearnerImages
 import com.mukhtabir.android.ui.components.ActiveFilter
 import com.mukhtabir.android.ui.components.ActiveFilterSummary
 import com.mukhtabir.android.ui.components.AppButton
-import com.mukhtabir.android.ui.components.AppCard
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
 import com.mukhtabir.android.ui.components.AppMetadataRow
@@ -39,7 +46,7 @@ import com.mukhtabir.android.ui.components.AppSearchRow
 import com.mukhtabir.android.ui.components.AppTextField
 import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.components.ErrorState
-import com.mukhtabir.android.ui.components.LearningResultsSummary
+import com.mukhtabir.android.ui.components.LearningResultsHeadline
 import com.mukhtabir.android.ui.components.PullToRefresh
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.ResultReviewFilters
@@ -67,6 +74,46 @@ fun HistoryRoute(
     RefreshOnResume(viewModel::retry)
     val showAllUsers = scope == HistoryScope.ALL
 
+    val listState = rememberLazyListState()
+    val open = state.items.firstOrNull { it.id == state.expandedId }
+    if (open != null) {
+        val close = { viewModel.closeDetails() }
+        BackHandler(onBack = close)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = AppLayoutTokens.pageInsets,
+            verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
+            item {
+                AppPageHeading(stringResource(R.string.results), action = {
+                    AppTextButton(close) { Text(stringResource(R.string.back)) }
+                })
+                val detail = state.detail
+                LearningResultsHeadline(detail?.correctCount ?: open.correctCount, detail?.totalQuestions ?: open.totalQuestions,
+                    detail?.answeredCount ?: open.answeredCount, detail?.accuracy ?: open.accuracy)
+                AppMetadataRow(listOfNotNull(
+                    formatLocalDateTime(open.completedAt),
+                    open.tag?.let { stringResource(R.string.history_tag, it) },
+                    stringResource(R.string.history_duration, formatDuration(open.timeSpent)),
+                    stringResource(R.string.history_record_id, open.id),
+                ), separated = true)
+                open.masterMetadata.weightedScore?.let { score ->
+                    AppMetadataRow(listOf(stringResource(R.string.report_weighted_score), "${formatDecimal(score)}%"), separated = true)
+                }
+                if (state.detailLoading) AppLoadingIndicator()
+                state.detailError?.let {
+                    ErrorState(throwable = it, onRetry = if (state.detailLoading || state.isLoading) null else viewModel::retryDetails)
+                }
+            }
+            state.detail?.let { detail -> item(key = open.id) {
+                val rows = detail.results
+                var filter by rememberSaveable(open.id) { mutableStateOf(ReviewFilter.ALL) }
+                val matching = rows.withIndex().filter { (_, result) -> filter.includes(result.userAnswer != null, result.isCorrect) }
+                ResultReviewFilters(filter, { filter = it }, matching.size, rows.size)
+                if (matching.isEmpty()) EmptyState(stringResource(R.string.no_items))
+                else FrozenQuestionReview(matching, imageRepository)
+            } }
+        }
+        return
+    }
+
     PullToRefresh(state.isLoading,viewModel::retry,enabled=!state.detailLoading) {
     Column(
         modifier = Modifier
@@ -74,7 +121,6 @@ fun HistoryRoute(
             .padding(AppLayoutTokens.pageInsets),
         verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section),
     ) {
-        AppPageHeading(stringResource(if (showAllUsers) R.string.all_history else R.string.history))
 
         if (showAllUsers) {
             AppSearchRow(field = { fieldModifier ->
@@ -93,10 +139,6 @@ fun HistoryRoute(
 
         }
 
-        if (showAllUsers) {
-            Text(if (state.appliedUserFilter.isBlank()) stringResource(R.string.history_filter_all)
-                else stringResource(R.string.history_filter_user, state.appliedUserFilter))
-        }
         if (state.isLoading) AppLoadingIndicator()
         state.error?.let {
             ErrorState(throwable = it,
@@ -108,88 +150,43 @@ fun HistoryRoute(
                 EmptyState(title = stringResource(R.string.no_items))
             }
             state.items.isNotEmpty() -> LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap),
             ) {
-                items(state.items, key = { it.id }) { item ->
-                    val expanded = state.expandedId == item.id
-                    val detailState = stringResource(if (expanded) R.string.history_expanded else R.string.history_collapsed)
-                    val detailAction = stringResource(if (expanded) R.string.history_collapse else R.string.history_expand, com.mukhtabir.android.util.formatNumber(item.id))
-                    AppCard(
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(AppLayoutTokens.denseCardInsets),
-                            verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap),
-                        ) {
-                            Column(Modifier.fillMaxWidth().semantics { stateDescription = detailState }
-                                .clickable(role = androidx.compose.ui.semantics.Role.Button, enabled = !state.isLoading, onClickLabel = detailAction) {
-                                    viewModel.toggleDetails(item.id)
-                                }, verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.tightGap)) {
+                var previousDay: String? = null
+                state.items.forEach { session ->
+                    val day = runCatching {
+                        OffsetDateTime.parse(session.completedAt).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate().toString()
+                    }.getOrNull().orEmpty()
+                    if (day != previousDay) {
+                        previousDay = day
+                        item(key = "day-${session.id}") {
+                            AppSectionHeading(if (day.isEmpty()) stringResource(R.string.unknown) else formatCalendarDate(day))
+                        }
+                    }
+                    item(key = session.id) {
+                        val mode = when (session.mode.lowercase()) {
+                            "study" -> stringResource(R.string.study)
+                            "exam" -> stringResource(R.string.exam)
+                            "recall" -> stringResource(R.string.recall)
+                            "master", "master_exam" -> stringResource(R.string.master_exams_title)
+                            else -> session.mode
+                        }
+                        val meta = buildList {
+                            add(mode)
+                            add(stringResource(R.string.history_answered,
+                                formatNumber(session.answeredCount), formatNumber(session.totalQuestions)))
+                            add(formatLocalDateTime(session.completedAt))
                             if (showAllUsers) {
-                                val userName = item.fullName?.takeIf(String::isNotBlank)
-                                    ?: item.username?.takeIf(String::isNotBlank)
-                                    ?: stringResource(R.string.unknown)
-                                Text(
-                                    stringResource(
-                                        R.string.history_user,
-                                        userName,
-                                        item.user?.toString() ?: stringResource(R.string.unknown),
-                                    ),
-                                    style = MaterialTheme.typography.titleSmall,
-                                )
-                            }
-                            Text(
-                                stringResource(
-                                    R.string.completed_session,
-                                    when (item.mode.lowercase()) {
-                                        "study" -> stringResource(R.string.study)
-                                        "exam" -> stringResource(R.string.exam)
-                                        "recall" -> stringResource(R.string.recall)
-                                        "master", "master_exam" -> stringResource(R.string.master_exams_title)
-                                        else -> item.mode
-                                    },
-                                    item.accuracy, com.mukhtabir.android.util.formatNumber(item.correctCount), com.mukhtabir.android.util.formatNumber(item.totalQuestions),
-                                ),
-                            )
-                            item.masterMetadata.weightedScore?.let { score ->
-                                Text(stringResource(R.string.report_weighted_score) + ": " + com.mukhtabir.android.util.formatDecimal(score) + "%")
-                            }
-                            AppMetadataRow(listOf(formatLocalDateTime(item.completedAt)))
-                            }
-                            if (expanded) {
-                                AppMetadataRow(listOfNotNull(
-                                    item.tag?.let { stringResource(R.string.history_tag,it) },
-                                    stringResource(R.string.history_answered, com.mukhtabir.android.util.formatNumber(item.answeredCount), com.mukhtabir.android.util.formatNumber(item.totalQuestions)),
-                                    stringResource(R.string.history_duration,formatDuration(item.timeSpent)),
-                                    stringResource(R.string.history_record_id,item.id)))
-                                if (state.detailLoading) AppLoadingIndicator()
-                                state.detailError?.let {
-                                    ErrorState(throwable = it,
-                                        onRetry = if (state.detailLoading || state.isLoading) null else viewModel::retryDetails,
-                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                                }
-                                state.detail?.let { detail ->
-                                    LearningResultsSummary(detail.correctCount, detail.totalQuestions,
-                                        detail.answeredCount, detail.accuracy)
-                                    val rows = detail.results
-                                    var reviewFilter by androidx.compose.runtime.saveable.rememberSaveable(item.id) {
-                                        androidx.compose.runtime.mutableStateOf(ReviewFilter.ALL)
-                                    }
-                                    val visible = rows.withIndex().filter { (_, result) -> reviewFilter.includes(result.userAnswer != null, result.isCorrect) }
-                                    ResultReviewFilters(reviewFilter, { reviewFilter = it }, visible.size, rows.size)
-                                    androidx.compose.runtime.key(item.id) {
-                                        FrozenQuestionReview(visible, imageRepository)
-                                    }
-                                }
-                            } else {
-                                Text(
-                                    stringResource(R.string.tap_for_details),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                val name = session.fullName?.takeIf(String::isNotBlank)
+                                    ?: session.username?.takeIf(String::isNotBlank) ?: stringResource(R.string.unknown)
+                                add(stringResource(R.string.history_user, name, session.user?.let { formatNumber(it) } ?: stringResource(R.string.unknown)))
                             }
                         }
+                        AppNavRow("${formatDecimal(session.accuracy)}%", { viewModel.toggleDetails(session.id) },
+                            supportingText = meta.joinToString(" · ") { com.mukhtabir.android.util.bidi(it) },
+                            enabled = !state.isLoading)
                     }
                 }
                 if (state.totalPages > 1) {

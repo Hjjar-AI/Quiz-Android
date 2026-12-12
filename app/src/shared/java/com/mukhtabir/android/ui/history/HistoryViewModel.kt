@@ -152,7 +152,7 @@ class HistoryViewModel(
         loadDetail(id)
     }
 
-    private fun closeDetails() {
+    fun closeDetails() {
         detailJob?.cancel()
         _state.update { it.copy(expandedId = null, detail = null,
             detailLoading = false, detailError = null) }

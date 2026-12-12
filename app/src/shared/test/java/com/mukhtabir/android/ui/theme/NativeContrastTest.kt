@@ -2,6 +2,8 @@ package com.mukhtabir.android.ui.theme
 
 import android.app.Application
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import com.mukhtabir.android.core.ThemePreference
@@ -30,14 +32,41 @@ class NativeContrastTest {
         val result = contrastInk(Color(0xFFB69E86), backgrounds, 4.5)
         backgrounds.forEach { assertTrue(contrast(result, it) >= 4.5) }
     }
-    @Test fun `all supported theme feedback seeds can produce accessible text on reading surfaces`() {
-        ThemePreference.values().forEach { theme -> listOf(false, true).forEach { systemDark ->
+    @Test fun `all palettes keep reading text feedback and boundaries legible`() {
+        for (theme in ThemePreference.values()) for (systemDark in listOf(false, true)) {
             val colors = previewThemeColors(theme, systemDark)
-            val backgrounds = listOf(colors.background, colors.surface, colors.surfaceVariant)
-            val ink = contrastInk(colors.error, backgrounds, 4.5)
-            backgrounds.forEach { assertTrue("$theme dark=$systemDark", contrast(ink, it) >= 4.5) }
-        } }
+            val reading = readingSurfaces(colors)
+            val readerBackgrounds = listOf(reading.question, reading.choice)
+            val feedbackBackgrounds = listOf(
+                colors.background, colors.surface, colors.surfaceVariant,
+                colors.primaryContainer, colors.secondaryContainer, colors.tertiaryContainer,
+            ) + readerBackgrounds
+            val ink = contrastInk(colors.error, feedbackBackgrounds + colors.errorContainer, 4.5)
+            val context = "$theme dark=$systemDark"
+            for (background in readerBackgrounds) {
+                assertEquals(context, 1f, background.alpha, 0f)
+                assertTrue("$context reader text", contrast(colors.onSurface, background) >= 4.5)
+                assertTrue("$context reader border", contrast(reading.border, background) >= 3.0)
+            }
+            for (background in feedbackBackgrounds + colors.errorContainer) {
+                assertTrue("$context feedback", contrast(ink, background) >= 4.5)
+            }
+        }
     }
+
+    @Test fun `light reading surfaces move toward card tone and dark keeps its previous blend`() {
+        val light = previewThemeColors(ThemePreference.LIGHT, false)
+        val lightReading = readingSurfaces(light)
+        assertTrue(lightReading.question.luminance() > lightReading.choice.luminance())
+        assertTrue(lightReading.choice.luminance() > light.background.luminance())
+        assertTrue(lightReading.question.luminance() < light.surface.luminance())
+
+        val dark = previewThemeColors(ThemePreference.DARK, true)
+        val darkReading = readingSurfaces(dark)
+        assertEquals(lerp(dark.background, dark.onBackground, .11f), darkReading.question)
+        assertEquals(lerp(dark.background, dark.onBackground, .055f), darkReading.choice)
+    }
+
     @Test fun `system theme follows light and dark selection while fixed themes stay stable`() {
         assertNotEquals(previewThemeColors(ThemePreference.SYSTEM, false).background, previewThemeColors(ThemePreference.SYSTEM, true).background)
         ThemePreference.values().filter { it != ThemePreference.SYSTEM }.forEach {

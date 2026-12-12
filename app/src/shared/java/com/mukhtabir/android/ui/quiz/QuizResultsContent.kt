@@ -50,6 +50,25 @@ internal fun QuizResultsContent(
         val incorrectRows = remember(results) { results.results.filter { it.userAnswer != null && !it.isCorrect } }
         val incorrect = remember(incorrectRows) { incorrectRows.map { it.questionId }.filter { it > 0 }.distinct() }
         val unanswered = remember(results) { results.results.filter { it.userAnswer == null }.map { it.questionId }.filter { it > 0 }.distinct() }
+        val categoryRows = remember(results) {
+            results.results.groupBy { item ->
+                item.categoryId to if (item.categoryId == null) item.categoryName else null
+            }
+        }
+        val weakest = categoryRows.values.filter { rows ->
+            rows.first().categoryId != null || !rows.first().categoryName.isNullOrBlank()
+        }.minWithOrNull(
+            compareBy<List<SessionResultItemDto>> { rows -> rows.count { it.isCorrect }.toDouble() / rows.size }
+                .thenByDescending { it.size },
+        )
+        weakest?.let {
+            AppSectionHeading(stringResource(R.string.analytics_weakest_category))
+            CategoryResultRow(it, canPractice, categories, onCategory)
+        }
+        AppSection(stringResource(R.string.quiz_result_breakdowns), composeCollapsedContent = false) {
+            categoryRows.values.filter { it !== weakest }.forEach { CategoryResultRow(it, canPractice, categories, onCategory) }
+            ResultDifficultyBreakdown(results.results)
+        }
         QuizSelectionRow {
             if (incorrectRows.isNotEmpty()) {
                 AppButton({
@@ -60,13 +79,6 @@ internal fun QuizResultsContent(
             if (incorrect.isNotEmpty()) AppOutlinedButton({ practiceIds = incorrect }, enabled = canPractice) { Text(stringResource(R.string.flow_incorrect)) }
             if (unanswered.isNotEmpty()) AppOutlinedButton({ practiceIds = unanswered }, enabled = canPractice) { Text(stringResource(R.string.flow_unanswered)) }
         }
-        AppSection(stringResource(R.string.flow_category)) {
-            remember(results) { results.results.filter { it.categoryId != null }.distinctBy { it.categoryId } }.forEach { row ->
-                AppOutlinedButton({ row.categoryId?.let(onCategory) }, enabled = canPractice && row.categoryId?.let { it in categories } == true) {
-                    Text(row.categoryName ?: com.mukhtabir.android.util.formatNumber(requireNotNull(row.categoryId)))
-                }
-            }
-        }
         AppSectionHeading(stringResource(R.string.review_details), modifier = Modifier.bringIntoViewRequester(reviewHeading))
         val reviews = remember(results, reviewFilter) { results.results.withIndex().filter { (_, result) ->
             reviewFilter.includes(result.userAnswer != null, result.isCorrect)
@@ -74,29 +86,35 @@ internal fun QuizResultsContent(
         ResultReviewFilters(reviewFilter, { reviewFilter = it }, reviews.size, results.results.size)
         if (reviews.isEmpty()) EmptyState(stringResource(R.string.no_items))
         else key(results.sourceSessionId, results.historyId) { FrozenQuestionReview(reviews, imageRepository) }
-        AppSection(stringResource(R.string.quiz_result_breakdowns), composeCollapsedContent = false) {
-            ResultBreakdowns(results.results)
-        }
     }
 
 }
 
 @Composable
-private fun ResultBreakdowns(results: List<SessionResultItemDto>) {
-    val categories = remember(results) { results.groupBy { it.categoryName ?: "—" }
-        .map { (name, items) -> Triple(name, items.count { it.isCorrect }, items.size) } }
-    val difficulties = remember(results) { results.groupBy { it.difficulty }
-        .map { (name, items) -> Triple(name, items.count { it.isCorrect }, items.size) } }
-    if (categories.isNotEmpty()) {
-        AppSectionHeading(stringResource(R.string.breakdown_category))
-        categories.forEach { (name, correct, total) ->
-            AppProgressMetric(name, correct, total)
-        }
+private fun CategoryResultRow(
+    rows: List<SessionResultItemDto>,
+    canPractice: Boolean,
+    categories: Set<Long>,
+    onCategory: (Long) -> Unit,
+) {
+    val first = rows.first()
+    val category = first.categoryId
+    val name = first.categoryName?.takeIf(String::isNotBlank)
+        ?: category?.let { com.mukhtabir.android.util.formatNumber(it) }
+        ?: stringResource(R.string.unknown)
+    AppProgressMetric(name, rows.count { it.isCorrect }, rows.size)
+    if (canPractice && category != null && category in categories) {
+        AppTextButton({ onCategory(category) }) { Text(stringResource(R.string.results_practice_category, name)) }
     }
+}
+
+@Composable
+private fun ResultDifficultyBreakdown(results: List<SessionResultItemDto>) {
+    val difficulties = remember(results) { results.groupBy { it.difficulty } }
     if (difficulties.isNotEmpty()) {
         AppSectionHeading(stringResource(R.string.breakdown_difficulty))
-        difficulties.forEach { (name, correct, total) ->
-            AppProgressMetric(difficultyLabel(name), correct, total)
+        difficulties.forEach { (name, items) ->
+            AppProgressMetric(difficultyLabel(name), items.count { it.isCorrect }, items.size)
         }
     }
 }

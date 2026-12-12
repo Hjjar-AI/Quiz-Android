@@ -68,6 +68,7 @@ fun LearnerAppShell(
     snackbarHost: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val secondaryDestinations = drawerDestinations.filterNot { it.route in primaryRoutes.values }
     val primaryItems = primaryRoutes.keys.filter { item ->
         item == AppPrimaryDestination.HOME || drawerDestinations.any { it.route == primaryRoutes[item] }
     }
@@ -97,7 +98,7 @@ fun LearnerAppShell(
         gesturesEnabled = canOpenDrawer,
         drawerContent = {
             ModalDrawerSheet {
-                AppDrawerContent(title, user.id, user.displayName, drawerDestinations, currentRoute,
+                AppDrawerContent(title, user.id, user.displayName, secondaryDestinations, currentRoute,
                     enabled = canOpenDrawer, preferences = preferences) { route ->
                     if (canOpenDrawer) {
                         if (currentRoute != route) onNavigate(route)
@@ -124,7 +125,13 @@ fun LearnerAppShell(
                                 ?: ShellNavigation.title(currentRoute)
                             AppBackBar(stringResource(titleRes), enabled = !busy) { backDispatcher?.onBackPressed() }
                         }
-                        !sessionActive -> AppTopBar(title, enabled = canOpenDrawer, menuLabel = menuLabel,
+                        !sessionActive -> AppTopBar(
+                            when (currentRoute) {
+                                "more/questions" -> stringResource(R.string.question_library)
+                                "quizzes" -> stringResource(R.string.nav_practice)
+                                "bookmarks" -> stringResource(R.string.bookmarks)
+                                else -> title
+                            }, enabled = canOpenDrawer, menuLabel = menuLabel,
                             onMenu = { if (canOpenDrawer) scope.launch { drawer.open() } },
                             onSettings = { if (canOpenDrawer) onNavigate(settingsRoute) })
                     }

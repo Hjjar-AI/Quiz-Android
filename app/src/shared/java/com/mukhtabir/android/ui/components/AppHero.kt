@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.mukhtabir.android.ui.theme.AppShapes
 
 /** Only confirmed progress is passed here; the caller owns freshness and score authority. */
 @Composable
@@ -44,7 +45,7 @@ fun AppProgressRing(progress: Float, value: String, label: String, modifier: Mod
 
 @Composable
 fun AppHero(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+    Surface(modifier.fillMaxWidth(), shape = AppShapes.hero,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         tonalElevation = AppLayoutTokens.heroElevation) {

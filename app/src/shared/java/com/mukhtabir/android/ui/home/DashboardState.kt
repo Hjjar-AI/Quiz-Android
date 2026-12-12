@@ -6,14 +6,12 @@ import com.mukhtabir.android.data.remote.PlannerDto
 import com.mukhtabir.android.data.remote.MasterExamDto
 import com.mukhtabir.android.data.remote.StreakHistoryDto
 
-enum class DashboardSection(val requiresData: Boolean = true) {
-    TODAY, MODES(false), OVERVIEW, RECENT, ACTIVITY, EXAMS, TIPS,
+enum class DashboardSection {
+    TODAY, OVERVIEW, RECENT, ACTIVITY, EXAMS, TIPS,
 }
 
 data class DashboardUiState(
     val bank: QuestionPageDto? = null,
-    val bankTotal: Int? = null,
-    val verifiedTotal: Int? = null,
     val planner: PlannerDto? = null,
     val activity: StreakHistoryDto? = null,
     val notices: List<MasterExamDto>? = null,

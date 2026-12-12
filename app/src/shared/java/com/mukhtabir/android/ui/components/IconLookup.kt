@@ -1,6 +1,15 @@
 package com.mukhtabir.android.ui.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GroupWork
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -38,6 +47,15 @@ import com.mukhtabir.android.core.MaterialIcons
  * which is more useful than a crash.
  */
 fun iconFor(name: String): ImageVector = when (name) {
+    MaterialIcons.NOTEBOOK -> Icons.Filled.MenuBook
+    MaterialIcons.DOWNLOAD -> Icons.Filled.Download
+    MaterialIcons.DEVICES -> Icons.Filled.Devices
+    MaterialIcons.HELP -> Icons.Filled.HelpOutline
+    MaterialIcons.EDIT -> Icons.Filled.Edit
+    MaterialIcons.ACTIVITY -> Icons.Filled.ShowChart
+    MaterialIcons.TOOLS -> Icons.Filled.Build
+    MaterialIcons.TRANSFER -> Icons.Filled.SwapHoriz
+    MaterialIcons.GROUP_WORK -> Icons.Filled.GroupWork
     MaterialIcons.TAGS -> Icons.Filled.Label
     MaterialIcons.VERIFIED -> Icons.Filled.Verified
     MaterialIcons.HOME -> Icons.Filled.Home
