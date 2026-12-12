@@ -196,7 +196,7 @@ class SharedComponentInteractionTest {
         val search = compose.onNode(hasSetTextAction())
         search.performTouchInput { click() }
         search.performTextReplacement("Neuro")
-        search.assertTextContains("Neuro")
+        search.assertTextContains("Neuro").assertIsFocused()
         compose.onNodeWithText("Cardiology").assertDoesNotExist()
         compose.onNodeWithText("Neurology").assertIsDisplayed().assertIsOff().performClick().assertIsOn()
         compose.onNodeWithText(text(R.string.done)).performClick()
