@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="demo_launcher_name">Mukhtabir Demo</string>
+    <string name="demo_launcher_name" translatable="false">مختبر تجريبي</string>
+    <string name="demo_app_title">Mukhtabir Demo</string>
     <string name="demo_expired_title">Demo expired</string>
     <string name="demo_expired_message">The demo was available through %1$s.</string>
     <string name="sample_learner">Sample learner</string>

@@ -311,6 +311,10 @@ Reviewed production callers, enablement and recovery boundaries, checked 280 ref
 
 ## Standalone Android demo
 
+### 2026-12-12 MedYear5
+
+Bundled 473 reviewed Arabic questions with six topic categories under `الطب النفسي – طب سنة 5`, bringing the demo to 1,520 questions. Offline verification matched the question payloads and categories to the reviewed exports and verified UUID-derived IDs, including the three latest fixes. APK and device verification for source selection, topic filters and offline practice remains pending. [Demo data and regeneration](../guides/native-ui.md#learner-demo)
+
 ### 2026-12-10 PreTest Psychiatry 14
 
 The demo bank now includes 500 bilingual PreTest questions alongside the 547 existing exam questions. Offline asset checks matched chapter counts, question UUIDs, answer positions and bilingual choices to the reviewed exports and verified 13 chapter categories, 25 shared cases and 1,047 unique question IDs. The exam asset and seeded progress inputs are unchanged. Test execution, compilation, and device checks for source and chapter filtering, bilingual feedback and offline practice remain pending.

@@ -16,7 +16,10 @@ internal class DemoFixtures(private val context: Context) {
         capabilities = listOf("tests.start", "tests.view_own_history"),
     )
     private val reviewedQuestions by lazy { loadQuestions("reviewed_questions.json") }
-    val questions by lazy { reviewedQuestions + loadQuestions("pretest_psychiatry14.json") }
+    val questions by lazy {
+        reviewedQuestions + loadQuestions("pretest_psychiatry14.json") +
+            loadQuestions("medicine_year_5.json")
+    }
     val categories by lazy {
         questions.mapNotNull { question ->
             val id = question.category ?: return@mapNotNull null

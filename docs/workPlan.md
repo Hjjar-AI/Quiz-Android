@@ -17,6 +17,7 @@ The [previous coverage run](verification/checklist.md#android-device-and-contrac
 
 - Verify launch and resume on each side of the expiry boundary, an open session crossing midnight, clock changes, and the Arabic and English expiry screen.
 - Verify the 100-question session and pack limits, the 60-minute timer for new exams, and retained progress across restart in airplane mode.
+- Verify the 473-question MedYear5 source and all six topic filters in practice and Downloads. Check that the added and revised questions appear with their reviewed Arabic answers.
 - Verify the 500-question PreTest source and chapter filters in practice and downloads. Check Arabic and English questions, matching choices, case stems and feedback across study, recall, exam review and offline practice. Check existing history, packs and active sessions after updating the demo.
 - Verify main sign-in and saved-download behavior against a matching backend. Workflow 07 confirmed both debug APKs launch side by side on all six APIs.
 - Confirm the next approved local demo assemble exports the versioned APK to `Desktop/Mukhtabir/demo/debug/`. The hosted producer verifies the same export layout under its runner directory.

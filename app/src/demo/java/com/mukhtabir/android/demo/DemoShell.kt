@@ -96,7 +96,7 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
     }
 
     LearnerAppShell(
-        title = stringResource(R.string.demo_launcher_name),
+        title = stringResource(R.string.demo_app_title),
         user = user,
         preferences = runtime.preferences,
         drawerDestinations = demoDrawerDestinations,
