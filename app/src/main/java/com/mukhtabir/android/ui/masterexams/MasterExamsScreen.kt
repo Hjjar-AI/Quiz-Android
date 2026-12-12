@@ -74,6 +74,7 @@ import com.mukhtabir.android.ui.components.LearningSessionNavigation
 import com.mukhtabir.android.ui.components.MarkdownText
 import com.mukhtabir.android.ui.components.QuestionImage
 import com.mukhtabir.android.ui.components.QuestionLanguageSelector
+import com.mukhtabir.android.ui.components.QuestionTextCard
 import com.mukhtabir.android.ui.components.RefreshOnResume
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.components.AppMetricRow
