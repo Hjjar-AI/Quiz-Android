@@ -389,7 +389,7 @@ class StandaloneDemoTest {
     @Test fun `local progress and drafts survive reopening and reset restores the sample but keeps settings`() = runBlocking {
         val first = reopen()
         val preferences = AppPreferences(context)
-        preferences.setDisplay(preferences.display.value.copy(compact = true))
+        preferences.setDisplay(preferences.display.value.copy(font = "amiri", readingSize = 140))
         val questionId = unbookmarkedQuestionId
         DemoBookmarks(first, fixtures).set(questionId, true)
         DemoCatalog(first, fixtures).rate(questionId, 4)
@@ -411,7 +411,28 @@ class StandaloneDemoTest {
         assertEquals(0, DemoCatalog(clean, fixtures).rating(questionId).userRating)
         assertNull(clean.read(SAMPLE_USER_ID).getOrThrow())
         assertEquals(DemoConnection(), clean.connection.value)
-        assertTrue(AppPreferences(context).display.value.compact)
+        val display = AppPreferences(context).display.value
+        assertEquals("amiri", display.font)
+        assertEquals(140, display.readingSize)
+    }
+
+    @Test fun `paused quiz retains its exact question across reopening`() = runBlocking {
+        val sessions = DemoSessions(reopen(), fixtures)
+        val ids = fixtures.questions.take(2).map { it.id }
+        val session = sessions.start(TestMode.STUDY, StartSessionRequest(2, questionIds = ids))
+        sessions.submit(TestMode.STUDY, SubmitAnswerRequest(session.sessionId, action = "next", expectedIndex = 0))
+        sessions.pause(TestMode.STUDY, session.sessionId)
+
+        val reopened = DemoSessions(reopen(), fixtures)
+        val paused = reopened.status(TestMode.STUDY, session.sessionId)
+        assertEquals(session.sessionId, paused.sessionId)
+        assertFalse(paused.isActive)
+        assertEquals(1, paused.currentIndex)
+
+        val resumed = reopened.resume(TestMode.STUDY, session.sessionId)
+        assertTrue(resumed.isActive)
+        assertEquals(paused.accumulatedTime, resumed.accumulatedTime)
+        assertEquals(ids[1], reopened.question(TestMode.STUDY, session.sessionId).question.id)
     }
 
     @Test fun `demo planner rejects stale update and delete without changing the saved plan`() = runBlocking {

@@ -45,6 +45,7 @@ fun QuestionListCard(question: QuestionDto, imageRepository: LearnerImages, onOp
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuestionListMetadata(question: QuestionDto, category: CategoryDto? = null, showVerified: Boolean = false) {
     AppActionRow {

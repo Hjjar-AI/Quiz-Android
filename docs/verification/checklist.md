@@ -8,6 +8,10 @@ Main and Demo share the visible pause confirmation, exact-session recovery and H
 
 Kotlin PSI parsed 50 changed production files. Source checks covered 438 string references in both languages and their indexed placeholders, 92 cached Compose icon imports, eight static font weights, seven byte-identical launcher PNGs, splash mask geometry and diff whitespace. APK compilation, JVM tests, rendered comparisons, TalkBack and live API behavior remain pending. ADB could not open its local listener for the quick baseline. [Remaining checks](../workPlan.md#december-android-polish-and-ordinary-quiz-verification)
 
+Updated the Main, Shared and Demo JVM regressions for the retired Compact preference, pause confirmation, lost pause and resume responses, exact session restoration, older Android font weights and selected-state colours. Hosted JVM execution is pending.
+
+Quiz haptics now use touch-classified vibration in Main and Demo when opted in, and enabling the preference previews a pulse. Kotlin PSI parsed the three changed Kotlin files. Source manifest and bilingual resource checks passed. APK compilation and physical-device vibration are pending.
+
 ## 2026-12-12 Learner UI consolidation
 
 Implemented shared spacing, semantic shapes, Amiri Bold headings, selection and status treatments, and common navigation, picker, reader and result components. Updated the main and demo learner shell and the Home, Practice, Library, Bookmarks, History, Analytics, Planner, Downloads, Profile and Settings flows. Main server setup, sign-in and assigned exams use the same controls. The Light tile previews a warm native border, and reading surfaces use the shared light/dark contrast derivation.

@@ -39,27 +39,30 @@ class PreferencesAndRemindersTest {
     @After fun restoreLocale() { Locale.setDefault(originalLocale) }
 
     @Test fun `preferences recover invalid persisted display values independently`() {
-        context.getSharedPreferences("mukhtabir_preferences", Context.MODE_PRIVATE).edit()
+        val persisted = context.getSharedPreferences("mukhtabir_preferences", Context.MODE_PRIVATE)
+        persisted.edit()
             .putString("theme", "retired-theme").putInt("per_page", 777).putString("difficulty", "impossible")
             .putString("font", "missing-font").putInt("reading_size", 170).putInt("reading_leading", 90)
             .putInt("reading_paragraphs", 160).putString("reading_width", "narrow")
             .putBoolean("compact", true).commit()
         val restored = AppPreferences(context)
         assertEquals(ThemePreference.IRIS, restored.theme.value)
-        assertEquals(DisplayPreferences(compact = true, readingSize = 160), restored.display.value)
+        assertEquals(DisplayPreferences(readingSize = 160), restored.display.value)
+        restored.setDisplay(restored.display.value)
+        assertFalse(persisted.contains("compact"))
     }
 
     @Test fun `display and reading resets preserve the other preference group`() {
         val preferences = AppPreferences(context)
         preferences.setTheme(ThemePreference.MIDNIGHT)
         preferences.setLanguage("en")
-        val custom = DisplayPreferences(perPage = 50, difficulty = "hard", compact = true, font = "cairo",
+        val custom = DisplayPreferences(perPage = 50, difficulty = "hard", font = "cairo",
             autoAdvance = true, readingSize = 140, readingWidth = "focused")
         preferences.setDisplay(custom)
         val reopened = AppPreferences(context)
         assertEquals(custom, reopened.display.value)
         reopened.resetDisplay()
-        assertEquals(custom.copy(perPage = 0, difficulty = "", compact = false), reopened.display.value)
+        assertEquals(custom.copy(perPage = 0, difficulty = ""), reopened.display.value)
         reopened.resetReading()
         assertEquals(DisplayPreferences(autoAdvance = true), reopened.display.value)
         assertEquals(ThemePreference.MIDNIGHT, AppPreferences(context).theme.value)

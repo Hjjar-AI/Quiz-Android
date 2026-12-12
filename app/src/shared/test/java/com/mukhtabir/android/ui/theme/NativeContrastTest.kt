@@ -74,6 +74,19 @@ class NativeContrastTest {
         }
     }
 
+    @Test fun `selected containers follow each palette and keep their text readable`() {
+        for (theme in ThemePreference.values()) for (systemDark in listOf(false, true)) {
+            val colors = previewThemeColors(theme, systemDark)
+            val context = "$theme dark=$systemDark"
+            assertEquals(context, lerp(colors.surface, colors.primary, .14f), colors.primaryContainer)
+            assertEquals(context, lerp(colors.surface, colors.primary, .09f), colors.secondaryContainer)
+            assertEquals(context, lerp(colors.surface, colors.outline, .30f), colors.outlineVariant)
+            assertTrue("$context primary container text", contrast(colors.onPrimaryContainer, colors.primaryContainer) >= 4.5)
+            assertTrue("$context secondary container text", contrast(colors.onSecondaryContainer, colors.secondaryContainer) >= 4.5)
+            assertTrue("$context tertiary container text", contrast(colors.onTertiaryContainer, colors.tertiaryContainer) >= 4.5)
+        }
+    }
+
     @Test fun `every palette provides opaque background and native text colors`() {
         for (theme in ThemePreference.values()) for (dark in listOf(false, true)) {
             val colors = previewThemeColors(theme, dark)

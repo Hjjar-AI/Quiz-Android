@@ -84,6 +84,7 @@ internal fun SessionToolsMenu(state: QuizUiState, ui: SessionPresentation, viewM
     var expanded by rememberSaveable(ui.sessionId) { mutableStateOf(false) }
     var showDetails by rememberSaveable(ui.sessionId) { mutableStateOf(false) }
     val display by preferences.display.collectAsLifecycleState()
+    val view = LocalView.current
     if (showDetails) AppConfirmationDialog(
         onDismissRequest = { showDetails = false },
         title = { Text(stringResource(R.string.quiz_download_details)) },
@@ -117,7 +118,10 @@ internal fun SessionToolsMenu(state: QuizUiState, ui: SessionPresentation, viewM
                 style = AppMenuItemStyle.COMPACT, isSelected = display.sound, showSelectionIndicator = true)
             AppMenuItem(stringResource(R.string.preferences_haptics),
                 onClick = {
-                    preferences.setDisplay(preferences.display.value.copy(haptics = !display.haptics))
+                    val current = preferences.display.value
+                    val enabled = !current.haptics
+                    preferences.setDisplay(current.copy(haptics = enabled))
+                    if (enabled) performAppHaptic(view)
                     expanded = false
                 },
                 style = AppMenuItemStyle.COMPACT, isSelected = display.haptics, showSelectionIndicator = true)

@@ -9,6 +9,7 @@ The [previous coverage run](verification/checklist.md#android-device-and-contrac
 - Capture the quick pre-change Android and Vue baseline of Home, Library and Question at standard text size and roughly 390 width, starting with Iris, the fresh-install default on both clients. Review all Android themes in the same round and pair Vue equivalents where available. The local ADB daemon could not open its listener.
 - Verify exact-session pause and resume in Main and Demo. Include Study, Exam and Recall, single and multiple saved sessions, Back, blocked exit, failed or lost responses, explicit recovery, account switches, process recreation and deadline behavior. Verify both starts and the larger splash on API 23 and API 31+, with motion enabled and disabled.
 - Verify the updated components in Arabic RTL and English, 360dp width, tablets, 130% and 200% text, keyboard/TalkBack and theme contrast. Use the existing verification record for actual evidence.
+- On physical devices, verify Main and Demo haptics on app opt-in, answer selection and confirmed save. Check that Android touch vibration and the app setting each disable the pulse, including on an older API and API 33 or later.
 - Deferred from the UI review: compare medical Markdown tables, blockquotes and question image presentation and pinch-zoom against the existing Vue and Android readers. Evaluate a Home hero gradient in a later pass.
 
 ## Learner UI consolidation verification

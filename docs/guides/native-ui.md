@@ -83,7 +83,7 @@ Study and exam send queued answers at explicit sync. Recall submits directly. A 
 
 ### Future consolidation shortlist
 
-Only with real callers: labelled multi-series chart colors/markers, motion-gated state durations and preference/system-gated tick/confirm/reject haptics. Preserve defaults; avoid unused modes, automatic sounds and duplicate announcements.
+Only with real callers: labelled multi-series chart colors/markers and motion-gated state durations. Main and Demo provide opt-in haptics for ordinary quiz answer selection and confirmed saves. Enabling the preference previews a light pulse. The shared feedback uses Android touch vibration and falls back to view feedback when direct access is unavailable. Preserve defaults and device haptic settings and avoid duplicate announcements.
 
 ## Artwork and diagnostics
 

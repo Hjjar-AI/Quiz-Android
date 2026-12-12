@@ -28,7 +28,7 @@ class AppFontsTest {
     }
 
     @Config(sdk = [23, 25])
-    @Test fun `legacy devices fall back to one static face for a bundled variable font`() {
+    @Test fun `legacy devices retain the Amiri fallback for other variable fonts`() {
         assertFalse(supportsAppFontWeights("cairo"))
         val cairo = appFontFamily(R.font.cairo, "cairo") as FontListFontFamily
         val amiri = appFontFamily(R.font.amiri, "amiri") as FontListFontFamily
@@ -36,5 +36,19 @@ class AppFontsTest {
         assertEquals(amiri.first(), cairo.single())
         assertEquals(Font(R.font.amiri_bold, weight = FontWeight.Bold), amiri.last())
         assertEquals(FontFamily.Default, appFontFamily(0, "system"))
+    }
+
+    @Config(sdk = [23, 25])
+    @Test fun `both default families use their own four static weights on legacy devices`() {
+        val weights = listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
+        val inter = listOf(R.font.inter_regular, R.font.inter_medium, R.font.inter_semibold, R.font.inter_bold)
+        val arabic = listOf(R.font.noto_arabic_regular, R.font.noto_arabic_medium, R.font.noto_arabic_semibold, R.font.noto_arabic_bold)
+
+        assertTrue(supportsAppFontWeights("inter"))
+        assertTrue(supportsAppFontWeights("noto-arabic"))
+        assertEquals(inter.zip(weights) { id, weight -> Font(id, weight = weight) },
+            (appFontFamily(R.font.inter, "inter") as FontListFontFamily).toList())
+        assertEquals(arabic.zip(weights) { id, weight -> Font(id, weight = weight) },
+            (appFontFamily(R.font.noto_arabic, "noto-arabic") as FontListFontFamily).toList())
     }
 }

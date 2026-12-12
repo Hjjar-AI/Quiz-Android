@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import com.mukhtabir.android.core.AppPreferences
 import com.mukhtabir.android.shared.R
@@ -28,6 +29,7 @@ import com.mukhtabir.android.ui.components.AppSwitchRow
 import com.mukhtabir.android.ui.components.AppThemePicker
 import com.mukhtabir.android.ui.components.appLanguageLabel
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
+import com.mukhtabir.android.ui.components.performAppHaptic
 import com.mukhtabir.android.ui.theme.AppTheme
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -40,6 +42,7 @@ fun LearnerSettings(
     val theme by preferences.theme.collectAsLifecycleState()
     val language by preferences.language.collectAsLifecycleState()
     val display by preferences.display.collectAsLifecycleState()
+    val view = LocalView.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(AppLayoutTokens.pageInsets),
         verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
         Text(stringResource(R.string.preferences_local), style = MaterialTheme.typography.bodySmall)
@@ -65,7 +68,10 @@ fun LearnerSettings(
         AppSection(stringResource(R.string.settings_feedback)) {
             AppSwitchRow(stringResource(R.string.preferences_sound), display.sound, onCheckedChange = { preferences.setDisplay(display.copy(sound = it)) } )
             AppSwitchRow(stringResource(R.string.preferences_haptics), display.haptics,
-                onCheckedChange = { preferences.setDisplay(display.copy(haptics = it)) })
+                onCheckedChange = { enabled ->
+                    preferences.setDisplay(preferences.display.value.copy(haptics = enabled))
+                    if (enabled) performAppHaptic(view)
+                })
             Text(stringResource(R.string.preferences_haptics_hint), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

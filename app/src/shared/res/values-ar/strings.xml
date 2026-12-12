@@ -1555,7 +1555,7 @@
     <string name="quiz_review_unanswered">السؤال %1$s · بلا إجابة</string>
     <string name="quiz_result_breakdowns">النتائج حسب التصنيف والصعوبة</string>
     <string name="preferences_haptics">الاهتزاز الخفيف</string>
-    <string name="preferences_haptics_hint">لاختيار الإجابة وتأكيد حفظها. يتبع إعدادات الاهتزاز في الجهاز.</string>
+    <string name="preferences_haptics_hint">لاختيار إجابات الاختبار وتأكيد حفظها. يتبع إعداد اهتزاز اللمس في أندرويد.</string>
     <string name="quiz_tools">أدوات الجلسة</string>
     <string name="quiz_review_all">الكل</string>
     <string name="quiz_review_incorrect">غير الصحيحة</string>

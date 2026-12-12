@@ -1556,7 +1556,7 @@
     <string name="quiz_review_unanswered">Question %1$s · Unanswered</string>
     <string name="quiz_result_breakdowns">Category and difficulty breakdown</string>
     <string name="preferences_haptics">Haptic feedback</string>
-    <string name="preferences_haptics_hint">For answer selection and confirmed saves. Follows device haptic settings.</string>
+    <string name="preferences_haptics_hint">For quiz answers and confirmed saves. Uses Android’s touch vibration setting.</string>
     <string name="quiz_tools">Session tools</string>
     <string name="quiz_review_all">All</string>
     <string name="quiz_review_incorrect">Incorrect</string>

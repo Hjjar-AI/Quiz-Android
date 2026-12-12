@@ -87,4 +87,18 @@ class NavigationContractTest {
         holder.clear()
         assertNull(holder.consume())
     }
+
+    @Test fun `continue target replaces a pending quiz launch and is consumed once`() {
+        val holder = QuizPresetHolder()
+        val target = QuizResumeTarget(41, TestMode.RECALL, "saved-recall")
+        holder.set(QuizPreset(TestMode.STUDY, listOf(14), "Practice"))
+        holder.resume(target)
+        assertNull(holder.consume())
+        assertEquals(target, holder.consumeResumeTarget())
+        assertNull(holder.consumeResumeTarget())
+
+        holder.resume(target)
+        holder.clear()
+        assertNull(holder.resumeTarget.value)
+    }
 }

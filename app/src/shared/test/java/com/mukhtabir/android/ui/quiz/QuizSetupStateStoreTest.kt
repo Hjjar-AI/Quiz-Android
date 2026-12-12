@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Bundle
 import androidx.lifecycle.SavedStateHandle
 import com.mukhtabir.android.core.AppPreferences
+import com.mukhtabir.android.core.QuizResumeTarget
 import com.mukhtabir.android.data.remote.SessionQuestionDto
 import com.mukhtabir.android.data.remote.SessionQuestionPageDto
 import com.mukhtabir.android.data.remote.TestMode
@@ -68,5 +69,18 @@ class QuizSetupStateStoreTest {
         val restored = store.restore(canUseBlueprint = false)
         assertTrue(restored.finishPending)
         assertTrue(restored.recoveryRequired)
+    }
+
+    @Test fun `pending session check restores its exact identity only for its owner`() {
+        val handle = SavedStateHandle()
+        val original = QuizSetupStateStore(handle, 41, preferences)
+        val target = QuizResumeTarget(41, TestMode.RECALL, "saved-recall")
+        original.rememberSessionCheck(target)
+
+        val reopened = QuizSetupStateStore(handle, 41, preferences)
+        assertEquals(target, reopened.restoreSessionCheck())
+        assertNull(QuizSetupStateStore(handle, 42, preferences).restoreSessionCheck())
+        reopened.clearSessionCheck()
+        assertNull(original.restoreSessionCheck())
     }
 }

@@ -12,6 +12,8 @@ import com.mukhtabir.android.core.SessionDraftKind
 import com.mukhtabir.android.core.SessionDraftStore
 import com.mukhtabir.android.data.remote.*
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -44,7 +46,10 @@ class DownloadedSessionSyncTest {
     @Volatile private var savedConfidence: Int? = null
     private var loseAnswerResponse = false
     private var foreignBundle = false
-    private var pauseFails = false
+    @Volatile private var pauseFails = false
+    @Volatile private var losePauseResponse = false
+    @Volatile private var paused = false
+    private val pauseWrites = AtomicInteger()
     private var modelId = 0
     private val draft = SessionDraft("session-1", "study", 13, 0, SessionDraftKind.ANSWER, answer = 1, confidence = 3)
     private fun page() = SessionQuestionPageDto(0, 1,
@@ -67,7 +72,7 @@ class DownloadedSessionSyncTest {
                     "/api/v1/study/questions/" -> envelope(Json.encodeToString(SessionQuestionBundleDto.serializer(),
                         SessionQuestionBundleDto(if (foreignBundle) "foreign-session" else "session-1", listOf(page()))))
                     "/api/v1/study/question/" -> envelope(Json.encodeToString(SessionQuestionPageDto.serializer(), page()))
-                    "/api/v1/study/status/" -> envelope("""{"session_id":"session-1","question_ids":[13],"current_index":0,"is_active":true}""")
+                    "/api/v1/study/status/" -> envelope("""{"session_id":"session-1","question_ids":[13],"current_index":0,"is_active":${!paused}}""")
                     "/api/v1/study/answer/" -> {
                         val body = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
                         writes += body
@@ -76,8 +81,16 @@ class DownloadedSessionSyncTest {
                         if (loseAnswerResponse) MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
                         else envelope("""{"new_index":0,"is_correct":true,"explanation":"Saved"}""")
                     }
-                    "/api/v1/study/pause/" -> if (pauseFails) MockResponse().setResponseCode(503)
-                        .setBody("""{"code":503,"message":"unavailable"}""") else envelope("null")
+                    "/api/v1/study/pause/" -> {
+                        pauseWrites.incrementAndGet()
+                        if (pauseFails) MockResponse().setResponseCode(503)
+                            .setBody("""{"code":503,"message":"unavailable"}""")
+                        else {
+                            paused = true
+                            if (losePauseResponse) MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+                            else envelope("null")
+                        }
+                    }
                     "/api/v1/exam/results/" -> envelope(
                         """{"correct_count":0,"total_questions":1,"accuracy":0,"total_time":60,"answered_count":0,"source_session_id":"session-1","history_id":77,"mode":"exam"}""",
                     )
@@ -207,6 +220,27 @@ class DownloadedSessionSyncTest {
         assertEquals("session-1", vm.state.value.session?.sessionId)
         assertEquals("session-1", persisted().session.sessionId)
         assertTrue(writes.isEmpty())
+    }
+
+    @Test fun `lost pause response keeps the downloaded copy until an explicit status check`() {
+        store.writeDownloadedSession(41, snapshot(queued = false)).getOrThrow()
+        losePauseResponse = true
+        val vm = model()
+        val exits = AtomicInteger()
+
+        vm.pauseAndExit { exits.incrementAndGet() }
+        assertTrue(settle(vm).pauseNeedsReview)
+        assertEquals(0, exits.get())
+        assertEquals("session-1", persisted().session.sessionId)
+        assertEquals(1, pauseWrites.get())
+
+        val exited = CompletableDeferred<Unit>()
+        vm.pauseAndExit { exits.incrementAndGet(); exited.complete(Unit) }
+        runBlocking { withTimeout(5_000) { exited.await() } }
+        assertEquals(1, pauseWrites.get())
+        assertEquals(1, exits.get())
+        assertNull(vm.state.value.session)
+        assertNull(store.readDownloadedSession(41).getOrThrow())
     }
     @Test fun `local study finish freezes progress without creating a server result`() {
         val vm = model()

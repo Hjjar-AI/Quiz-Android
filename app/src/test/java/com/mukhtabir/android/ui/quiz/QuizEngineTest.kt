@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.mukhtabir.android.core.AppPreferences
 import com.mukhtabir.android.core.PendingSessionFinish
 import com.mukhtabir.android.core.QuizPreset
+import com.mukhtabir.android.core.QuizResumeTarget
 import com.mukhtabir.android.core.SessionDraftKind
 import com.mukhtabir.android.core.SessionDraftStore
 import com.mukhtabir.android.data.remote.*
@@ -165,6 +166,12 @@ class QuizEngineTest : HttpViewModelTest() {
     @Test fun `confirmed pause exits once and clears the active question`() {
         val vm = recall()
         val gate = holdResponse(envelope("null"))
+        val pauseResponse = respond
+        respond = { request -> when (request.requestUrl?.encodedPath) {
+            "/api/v1/recall/pause/" -> pauseResponse(request)
+            "/api/v1/recall/status/" -> envelope(recallProgress(active = false, index = 0))
+            else -> errorResponse(404)
+        } }
         val exited = CompletableDeferred<Unit>()
         try {
             vm.pauseAndExit { exited.complete(Unit) }
@@ -179,6 +186,46 @@ class QuizEngineTest : HttpViewModelTest() {
         assertNull(vm.state.value.questionPage)
         val pause = requests.single { it.method == "POST" && it.requestUrl?.encodedPath == "/api/v1/recall/pause/" }
         assertEquals(recallSession, pause.bodyObject().getValue("session_id").jsonPrimitive.content)
+        val check = requests.single { it.requestUrl?.encodedPath == "/api/v1/recall/status/" &&
+            it.requestUrl?.queryParameter("session_id") == recallSession }
+        assertTrue(requests.indexOf(check) > requests.indexOf(pause))
+    }
+
+    @Test fun `lost resume response is recovered at the chosen question without another resume`() {
+        val active = AtomicBoolean(false)
+        respond = { request -> when (request.requestUrl?.encodedPath) {
+            "/api/v1/recall/status/" -> envelope(recallProgress(active = active.get(), index = 1))
+            "/api/v1/recall/resume/" -> {
+                active.set(true)
+                MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+            }
+            "/api/v1/recall/question/" -> envelope(
+                """{"index":1,"total":2,"question":{"id":14,"text":"Saved question","choices":[],"choices_hidden":true}}""",
+            )
+            else -> errorResponse(404)
+        } }
+        val target = QuizResumeTarget(41, TestMode.RECALL, recallSession)
+        val vm = own(QuizViewModel(QuestionService(api), TestSessionService(api), BookmarkService(api),
+            CategoryService(api), BlueprintService(api), false, 41, SavedStateHandle(), store,
+            AppPreferences(context), ImageRepository(api), initialResume = target))
+        val failed = await(vm.state) { !it.isLoading && !it.openingSaved && (it.error != null || it.hasUnknownError) }
+        assertNull(failed.session)
+
+        vm.initialize()
+        val restored = await(vm.state) { !it.isLoading && !it.openingSaved && it.questionPage != null }
+        assertEquals(recallSession, restored.session?.sessionId)
+        assertEquals(1, restored.questionPage?.index)
+        assertEquals(14L, restored.questionPage?.question?.id)
+        assertFalse(restored.choicesRevealed)
+        val sessionCalls = requests.filter { it.requestUrl?.encodedPath?.startsWith("/api/v1/recall/") == true }
+        assertEquals(listOf("status", "resume", "status", "question"),
+            sessionCalls.map { it.requestUrl?.pathSegments?.lastOrNull(String::isNotBlank) })
+        for (request in sessionCalls) {
+            val id = if (request.method == "POST") request.bodyObject().getValue("session_id").jsonPrimitive.content
+                else request.requestUrl?.queryParameter("session_id")
+            assertEquals(recallSession, id)
+        }
+        assertFalse(requests.any { it.requestUrl?.encodedPath in setOf("/api/v1/exam/status/", "/api/v1/study/status/") })
     }
 
     @Test fun `revoking blueprint use cancels its selection but preserves ordinary setup filters`() = runTest {
@@ -342,6 +389,8 @@ class QuizEngineTest : HttpViewModelTest() {
     }
 
     private fun answerWrites() = requests.filter { it.method == "POST" && it.requestUrl?.encodedPath == "/api/v1/recall/answer/" }
+    private fun recallProgress(active: Boolean, index: Int) =
+        """{"session_id":"$recallSession","question_ids":[13,14],"current_index":$index,"is_active":$active}"""
     private fun RecordedRequest.bodyObject() = Json.parseToJsonElement(body.clone().readUtf8()).jsonObject
     private fun feedback(correct: Boolean = true) = envelope("""{"new_index":0,"is_correct":$correct,"explanation":"Saved"}""")
 }

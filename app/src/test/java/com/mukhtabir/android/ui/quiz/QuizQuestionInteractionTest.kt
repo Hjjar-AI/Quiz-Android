@@ -105,6 +105,25 @@ class QuizQuestionInteractionTest {
         }
         compose.onNodeWithText(compose.activity.getString(R.string.answer_status_correct)).assertDoesNotExist()
     }
+
+    @Test fun `visible pause action and system back show the same confirmation`() {
+        launch(TestMode.STUDY)
+        val pause = compose.activity.getString(R.string.pause_and_leave)
+        val title = compose.activity.getString(R.string.session_pause_title)
+        val stay = compose.activity.getString(R.string.quiz_stay)
+        compose.onNodeWithText(pause).performClick()
+        compose.onNodeWithText(title).assertExists()
+        compose.onNodeWithText(stay).performClick()
+        compose.onNodeWithText(title).assertDoesNotExist()
+
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText(title).assertExists()
+        compose.onNodeWithText(stay).performClick()
+        compose.runOnIdle {
+            assertEquals("reader-session", vm.state.value.session?.sessionId)
+            assertEquals(0, vm.state.value.questionPage?.index)
+        }
+    }
     @Test fun `restored confirmed study answer renders feedback and remains locked`() {
         launch(TestMode.STUDY, selected = 1, confidence = 3)
         compose.onAllNodes(answerChoices).onFirst().assertIsSelected()
