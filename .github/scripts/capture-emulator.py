@@ -201,20 +201,26 @@ def select_android6_font(scale):
 
 def observe_font_scale(scale, report):
     legacy = report['api'] == '23'
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + (30 if legacy else 15)
     observations = []
     settled = 0
     while time.monotonic() < deadline:
-        provider = adb('shell', 'settings', 'get', 'system', 'font_scale', check=False, timeout=5)
+        try:
+            provider = adb('shell', 'settings', 'get', 'system', 'font_scale', check=False, timeout=5)
+            # Android 6 exposes the effective global configuration in this dump.
+            config = adb('shell', 'dumpsys', 'activity', 'processes', check=False, timeout=5) if legacy else None
+        except subprocess.TimeoutExpired as error:
+            observations.append(dict(timedOut=error.cmd[-1]))
+            settled = 0
+            time.sleep(0.5)
+            continue
         value = provider.stdout.decode().strip()
         number = float(value) if re.fullmatch(r'[0-9]+(?:\.[0-9]+)?', value) else None
         observation = dict(provider=number, providerDefault=value == 'null',
                            providerExitCode=provider.returncode)
         matches = provider.returncode == 0 and (number == scale or legacy and value == 'null')
-        if legacy:
-            # Android 6 exposes the effective global configuration in this dump.
+        if config is not None:
             # Keep only the numeric value, never the process dump itself.
-            config = adb('shell', 'dumpsys', 'activity', 'processes', check=False, timeout=5)
             scales = set(re.findall(rb'^\s*mConfiguration: \{([0-9]+(?:\.[0-9]+)?)\s',
                                     config.stdout, re.M))
             effective = float(next(iter(scales))) if len(scales) == 1 else None
@@ -437,8 +443,8 @@ def clickable_target(tree, node, package):
 
 
 def find_device_control(package, description, matches, search=None, rotation=None, *,
-                        clickable=False, focused=False, failure_evidence=None):
-    deadline = time.monotonic() + 30
+                        clickable=False, focused=False, failure_evidence=None, max_moves=5, timeout=30):
+    deadline = time.monotonic() + timeout
     moves = 0
     last_hierarchy = None
     while time.monotonic() < deadline:
@@ -456,7 +462,7 @@ def find_device_control(package, description, matches, search=None, rotation=Non
                 target = clickable_target(tree, node, package) if clickable else node
                 if target is not None and (not focused or target.get('focused') == 'true'):
                     return raw, target
-        if search is not None and moves < 5:
+        if search is not None and moves < max_moves:
             search(tree)
             moves += 1
         time.sleep(0.5)
@@ -469,12 +475,12 @@ def text_matches(label):
     return lambda node: node.get('text') == label or node.get('text', '').startswith((label + '\n', label + ', '))
 
 
-def focus_with_tab(package, description, matches, *, clickable=False):
+def focus_with_tab(package, description, matches, **lookup):
     def tab(_tree=None):
         adb('shell', 'input', 'keyevent', 'KEYCODE_TAB')
 
     tab()
-    return find_device_control(package, description, matches, tab, clickable=clickable, focused=True)
+    return find_device_control(package, description, matches, tab, focused=True, **lookup)
 
 
 def display_size():
@@ -613,18 +619,17 @@ def demo_menu(package, language, evidence):
     return menu
 
 
-def verify_demo_library(package, language, output, api):
+def verify_demo_library(package, language, output):
     menu = demo_menu(package, language, output / f'navigation-{language}.xml')
     if language == 'en':
         label = localized_label('demo_navigation', language, 'demo')
+        # Home actions can precede the shell controls in keyboard traversal.
         raw, _ = focus_with_tab(package, 'keyboard focus in demo navigation',
-                                lambda node: node.get('content-desc') == label, clickable=True)
+                                lambda node: node.get('content-desc') == label, clickable=True,
+                                max_moves=24, timeout=90,
+                                failure_evidence=output / 'navigation-keyboard-focus-search.xml')
         (output / 'navigation-keyboard-focus.xml').write_bytes(raw)
-        if api in ('23', '25', '26'):
-            # Legacy input rejects a single key if a source prefix is supplied.
-            result = adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
-        else:
-            result = adb('shell', 'input', 'dpad', 'keyevent', 'KEYCODE_DPAD_CENTER')
+        result = adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
         diagnostic = (result.stdout + result.stderr).decode(errors='replace').strip()
         if diagnostic:
             raise RuntimeError(f'Demo menu key injection reported an error: {diagnostic.splitlines()[0]}')
@@ -635,11 +640,14 @@ def verify_demo_library(package, language, output, api):
                                  failure_evidence=output / f'navigation-{language}-drawer-search.xml')
     (output / f'navigation-{language}-drawer.xml').write_bytes(raw)
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    # Wait for the shell to become accessible again before tapping through it.
+    demo_menu(package, language, output / f'navigation-{language}-drawer-closed.xml')
     tab = localized_label('nav_library_short', language)
     _, library = find_device_control(package, 'Library primary tab', text_matches(tab), clickable=True)
     tap_node(library)
     title = localized_label('question_library', language)
-    find_device_control(package, 'Library top-bar title', text_matches(title))
+    find_device_control(package, 'Library top-bar title', text_matches(title),
+                        failure_evidence=output / f'library-{language}-title-search.xml')
     practice_prefix = localized_label('library_practice', language).split('%1$s')[0]
     raw, _ = find_device_control(package, 'practice available in the populated Library',
                                 lambda node: node.get('text', '').startswith(practice_prefix), scroll_down, clickable=True)
@@ -649,7 +657,7 @@ def verify_demo_library(package, language, output, api):
 def verify_demo_controls(package, output, report):
     checks = report['deviceChecks']
     set_font_scale(1.0, report)
-    verify_demo_library(package, 'ar', output, report['api'])
+    verify_demo_library(package, 'ar', output)
     checks.append('arabic-rtl-navigation')
     tap_node(demo_menu(package, 'ar', output / 'navigation-ar-from-library.xml'))
     settings_ar = localized_label('nav_settings', 'ar')
@@ -663,7 +671,7 @@ def verify_demo_controls(package, output, report):
     tap_node(english)
     intro = localized_label('home_intro', 'en')
     find_device_control(package, intro, text_matches(intro))
-    verify_demo_library(package, 'en', output, report['api'])
+    verify_demo_library(package, 'en', output)
     checks.append('english-ltr-navigation')
     settings_en = localized_label('nav_settings', 'en')
     _, settings = find_device_control(package, 'Settings shortcut',

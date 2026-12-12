@@ -69,13 +69,14 @@ fun <T : Any> AppChoicePickerRow(
     AppNavRow(title, { open = true }, supportingText = value, enabled = enabled && options.isNotEmpty())
     if (open) {
         var query by rememberSaveable { mutableStateOf("") }
-        val matches = options.filter { it.second.contains(query.trim(), ignoreCase = true) }
         AppSearchPicker(
             title = title, onDismiss = { open = false }, query = query,
             onQueryChange = { query = it }, onSearch = { query = query.trim() },
             queryEnabled = enabled, searchEnabled = enabled, loading = false, error = null, onRetry = null,
             confirmButton = { AppTextButton({ open = false }) { Text(stringResource(R.string.done)) } },
         ) {
+            val search = query.trim()
+            val matches = options.filter { (_, label) -> label.contains(search, ignoreCase = true) }
             if (matches.isEmpty()) item { EmptyState(stringResource(R.string.no_items)) }
             items(matches, key = { (id, _) -> id }) { (id, label) ->
                 if (singleChoice) AppRadioRow(label, id in selected, {
