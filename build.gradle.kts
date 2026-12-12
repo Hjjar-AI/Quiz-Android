@@ -48,14 +48,14 @@ plugins {
 
 // Settings has already selected the account/checkout cache namespace.
 val accountBuildRoot = requireNotNull(gradle.startParameter.projectCacheDir).parentFile.resolve("build")
-val hostedVerification = providers.environmentVariable("GITHUB_ACTIONS").orNull == "true"
+val hostedRobolectricSdkDir = providers.environmentVariable("CI_ROBOLECTRIC_SDKS").orNull
 allprojects {
     val module = if (path == ":") "root" else path.removePrefix(":").replace(':', '/')
     layout.buildDirectory.set(accountBuildRoot.resolve(module))
-    if (hostedVerification) {
+    if (hostedRobolectricSdkDir != null) {
         tasks.withType<Test>().configureEach {
-            // Robolectric resolves Android runtimes independently of Gradle's repositories.
-            systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+            systemProperty("robolectric.offline", "true")
+            systemProperty("robolectric.dependency.dir", hostedRobolectricSdkDir)
         }
     }
 }

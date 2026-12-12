@@ -37,6 +37,9 @@ SIGNING_FILES = {'sign-debug.yml', 'sign-release.yml'}
 INDEPENDENT_ANDROID_WORKFLOWS = {'verification.yml', 'emulator.yml'}
 WORKFLOW_REF_CONCURRENCY = '${{ github.workflow }}-${{ github.ref }}'
 ANDROID_BUILD_CONCURRENCY = 'mukhtabir-hosted-android'
+ROBOLECTRIC_CACHE_PATH = '${{ runner.temp }}/mukhtabir-hosted/robolectric'
+ROBOLECTRIC_CACHE_KEY = "mukhtabir-robolectric-v1-${{ hashFiles('.github/robolectric-runtimes.sha512') }}"
+ROBOLECTRIC_JVM_ONLY = "${{ inputs.dependency-scope == 'jvm' }}"
 DEPENDENCY_CACHE_PREFIX = 'mukhtabir-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.dependency-scope }}--'
 DEPENDENCY_CACHE_HASH = (
     "hashFiles('settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', "
@@ -117,6 +120,15 @@ def main():
                 wrapper_paths = {'~/.gradle/wrapper/dists'}
                 dependency_paths = {'~/.gradle/caches/modules-2/files-2.1', '~/.gradle/caches/modules-2/metadata-2.*'}
                 key = inputs.get('key', '')
+                if paths == {ROBOLECTRIC_CACHE_PATH}:
+                    restore = (name == 'actions/cache/restore' and step.get('id') == 'restore-robolectric'
+                               and step.get('if') == ROBOLECTRIC_JVM_ONLY and key == ROBOLECTRIC_CACHE_KEY)
+                    save = (name == 'actions/cache/save' and key == '${{ steps.restore-robolectric.outputs.cache-primary-key }}'
+                            and step.get('if') == '${{ github.ref_name == github.event.repository.default_branch'
+                            " && inputs.dependency-scope == 'jvm' && steps.restore-robolectric.outputs.cache-hit != 'true' }}")
+                    need(context == './.github/actions/setup-android' and (restore or save) and not inputs.get('restore-keys'),
+                         f'{context}: Robolectric cache must use the exact JVM checksum key')
+                    continue
                 restore_keys = [DEPENDENCY_CACHE_PREFIX]
                 if name == 'actions/cache' and paths == dependency_paths:
                     restore_keys.insert(0, LINT_CACHE_SEED)

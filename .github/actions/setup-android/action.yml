@@ -61,3 +61,20 @@ runs:
     - name: Ensure pinned Android SDK packages
       shell: bash
       run: bash .github/scripts/ensure-android-sdk.sh platform-and-build-tools
+    - name: Restore Robolectric runtimes
+      id: restore-robolectric
+      if: ${{ inputs.dependency-scope == 'jvm' }}
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+      with:
+        path: ${{ runner.temp }}/mukhtabir-hosted/robolectric
+        key: mukhtabir-robolectric-v1-${{ hashFiles('.github/robolectric-runtimes.sha512') }}
+    - name: Verify and prepare Robolectric runtimes
+      if: ${{ inputs.dependency-scope == 'jvm' }}
+      shell: bash
+      run: python3 .github/scripts/hosted-android.py prepare-robolectric
+    - name: Save verified Robolectric runtimes
+      if: ${{ github.ref_name == github.event.repository.default_branch && inputs.dependency-scope == 'jvm' && steps.restore-robolectric.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+      with:
+        path: ${{ runner.temp }}/mukhtabir-hosted/robolectric
+        key: ${{ steps.restore-robolectric.outputs.cache-primary-key }}

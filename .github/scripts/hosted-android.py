@@ -8,12 +8,14 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 from ci_reports import coverage_summary, report_summary
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULES = ('app', 'shared', 'demo')
+JVM_OPERATIONS = {'jvm', 'jvm-coverage'}
 JVM_TASKS = [f':{module}:testDebugUnitTest' for module in MODULES]
 DEBUG_COMPILATION = [':app:compileDebugSources', ':demo:compileDebugSources']
 RELEASE_COMPILATION = [':app:compileReleaseSources']
@@ -59,6 +61,47 @@ def prepare():
         stream.write(f'CI_PROJECT_CACHE={namespace / "project-cache"}\n')
         stream.write(f'CI_APP_BUILD={namespace / "build/app"}\n')
         stream.write(f'MUKHTABIR_DESKTOP_DIR={namespace / "exports"}\n')
+
+
+def sha512(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha512').hexdigest()
+
+
+def prepare_robolectric():
+    runtimes = require_hosted() / 'mukhtabir-hosted' / 'robolectric'
+    runtimes.mkdir(parents=True, exist_ok=True)
+    pins = (ROOT / '.github/robolectric-runtimes.sha512').read_text().splitlines()
+    if not pins:
+        raise ValueError('No Robolectric runtime checksums')
+    mirrors = ('https://maven-central.storage-download.googleapis.com/maven2',
+               'https://repo.maven.apache.org/maven2', 'https://repo1.maven.org/maven2')
+    with tempfile.TemporaryDirectory(dir=runtimes.parent) as directory:
+        pending = Path(directory) / 'runtime.jar'
+        for pin in pins:
+            digest, name = pin.split()
+            version = re.fullmatch(r'android-all-instrumented-([\w.-]+)\.jar', name)
+            if not version or not re.fullmatch(r'[0-9a-f]{128}', digest):
+                raise ValueError('Invalid Robolectric runtime pin')
+            jar = runtimes / name
+            if not jar.is_symlink() and jar.is_file() and sha512(jar) == digest:
+                print(f'Verified cached {name}', flush=True)
+                continue
+            artifact = f'org/robolectric/android-all-instrumented/{version[1]}/{name}'
+            for mirror in mirrors:
+                print(f'Fetching {name} via {mirror}', flush=True)
+                pending.unlink(missing_ok=True)
+                download = subprocess.run(['curl', '--fail', '--silent', '--show-error', '--location',
+                                           '--proto', '=https', '--proto-redir', '=https',
+                                           '--connect-timeout', '10', '--max-time', '150',
+                                           '--output', str(pending), f'{mirror}/{artifact}'])
+                if download.returncode == 0 and sha512(pending) == digest:
+                    pending.replace(jar)
+                    break
+            else:
+                raise ValueError(f'Could not obtain checksum-verified {name}')
+    with Path(os.environ['GITHUB_ENV']).open('a', encoding='utf-8') as stream:
+        stream.write(f'CI_ROBOLECTRIC_SDKS={runtimes}\n')
 
 
 def available_memory_mib():
@@ -180,6 +223,8 @@ def run(operation):
     build = Path(os.environ['CI_APP_BUILD']).resolve()
     if cache != expected / 'project-cache' or build != expected / 'build/app':
         raise ValueError('Unexpected hosted output namespace')
+    if operation in JVM_OPERATIONS and os.environ.get('CI_ROBOLECTRIC_SDKS') != str(expected / 'robolectric'):
+        raise ValueError('Hosted JVM operations require prepared Robolectric runtimes')
     directory = ROOT / 'ci-output' / operation
     directory.mkdir(parents=True, exist_ok=True)
     version = ROOT / 'gradle/app-version.properties'
@@ -255,6 +300,8 @@ if __name__ == '__main__':
         selected = sys.argv[1]
         if selected == 'prepare':
             prepare()
+        elif selected == 'prepare-robolectric':
+            prepare_robolectric()
         elif selected in OPERATIONS:
             sys.exit(run(selected))
         else:
