@@ -18,7 +18,8 @@ internal class DemoFixtures(private val context: Context) {
     private val reviewedQuestions by lazy { loadQuestions("reviewed_questions.json") }
     val questions by lazy {
         reviewedQuestions + loadQuestions("pretest_psychiatry14.json") +
-            loadQuestions("medicine_year_5.json")
+            loadQuestions("medicine_year_5.json") +
+            loadQuestions("behavioral_and_syrian_board_2026.json")
     }
     val categories by lazy {
         questions.mapNotNull { question ->

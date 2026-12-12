@@ -40,6 +40,19 @@ import org.robolectric.annotation.Config
 
 private const val PRETEST_BOOK = "Psychiatry: PreTest Self-Assessment and Review — 14th Edition (2016)"
 private const val MED_YEAR_5_BOOK = "الطب النفسي – طب سنة 5"
+private val aprilBoardSelection = OfflineSelection(
+    book = "الاختبار النهائي للبورد السوري في الطب النفسي – نيسان 2026",
+    tags = listOf("apr26"),
+)
+private val addedSourceSelections = mapOf(
+    OfflineSelection(book = "علم النفس السلوكي") to 285,
+    OfflineSelection(book = "علم النفس السلوكي – دورة 2020") to 3,
+    aprilBoardSelection to 95,
+    OfflineSelection(
+        book = "أسئلة البورد السوري في الطب النفسي (القسم الأول) – كانون الثاني 2026",
+        tags = listOf("jan26"),
+    ) to 92,
+)
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], qualifiers = "en-rUS")
@@ -78,12 +91,13 @@ class StandaloneDemoTest {
 
     @Test fun `packaged question bank has stable unique identities and valid grading material`() {
         val rows = fixtures.questions
-        assertEquals(1_520, rows.size)
+        assertEquals(1_995, rows.size)
         assertEquals(rows.size, rows.map { it.id }.toSet().size)
-        assertEquals(9, fixtures.sourceBooks.size)
+        assertEquals(13, fixtures.sourceBooks.size)
         assertEquals(rows.size, fixtures.sourceBooks.sumOf { it.count })
         assertEquals(500, fixtures.sourceBooks.single { it.name == PRETEST_BOOK }.count)
         assertEquals(473, fixtures.sourceBooks.single { it.name == MED_YEAR_5_BOOK }.count)
+        val expectedTagsBySource = addedSourceSelections.keys.associate { it.book to it.tags }
         for (row in rows) {
             assertTrue(row.id > 0)
             assertFalse(row.sourceDocument.isNullOrBlank())
@@ -94,7 +108,11 @@ class StandaloneDemoTest {
             assertTrue(requireNotNull(row.correctAnswer) in 1..row.choices.size)
             assertEquals(row.choices.size, row.choices.map(String::trim).toSet().size)
             assertTrue(row.choices.all { it.isNotBlank() && it.contentLength() <= QuestionContentLimits.CHOICE })
-            if (row.sourceDocument != MED_YEAR_5_BOOK) assertTrue(row.tags.isNotEmpty())
+            val expectedTags = expectedTagsBySource[row.sourceDocument]
+            when {
+                expectedTags != null -> assertEquals(expectedTags, row.tags)
+                row.sourceDocument != MED_YEAR_5_BOOK -> assertTrue(row.tags.isNotEmpty())
+            }
         }
         val pretest = pretestQuestions
         assertEquals(500, pretest.size)
@@ -163,21 +181,28 @@ class StandaloneDemoTest {
         assertEquals(400, (oversizedPack.exceptionOrNull() as? ApiException)?.statusCode)
     }
 
-    @Test fun `source and tag select the same practice pool and downloadable catalogue`() = runBlocking {
+    @Test fun `added sources select the same practice pools and downloadable catalogues`() = runBlocking {
         val store = reopen()
         val catalog = DemoCatalog(store, fixtures)
         val offline = DemoOffline(store, fixtures)
-        val sample = fixtures.questions.first()
-        val book = requireNotNull(sample.sourceDocument)
-        val tag = sample.tags.first()
-        val expected = fixtures.questions.filter { it.sourceDocument == book && tag in it.tags }
-        val selected = OfflineSelection(book = book, tags = listOf(tag))
-        assertEquals(expected.size, catalog.availableCount(tags = selected.tags, sourceDocument = book))
+        val practiceSources = catalog.sourceBooks().items.associate { it.name to it.count }
+        val offlineSources = offline.filterOptions().books.associate { it.name to it.count }
+        for ((selected, count) in addedSourceSelections) {
+            val book = requireNotNull(selected.book)
+            assertEquals(count, practiceSources[book])
+            assertEquals(count, offlineSources[book])
+            assertEquals(count, catalog.availableCount(tags = selected.tags, sourceDocument = book))
 
-        val page = offline.catalog(0, null, selected)
-        assertEquals(selected, page.selection)
-        assertEquals(expected.map { it.id }, page.questionIds)
-        val explicitIds = page.questionIds.take(3).reversed()
+            val page = offline.catalog(0, null, selected)
+            val expectedIds = fixtures.questions.filter { it.sourceDocument == book }.map { it.id }
+            assertEquals(selected, page.selection)
+            assertEquals(count, page.total)
+            assertEquals(expectedIds, page.questionIds)
+        }
+
+        val selected = aprilBoardSelection
+        val book = requireNotNull(selected.book)
+        val explicitIds = offline.catalog(0, null, selected).questionIds.take(3).reversed()
         val pack = offline.download(explicitIds, fullBank = false, includeImages = false)
         assertEquals(explicitIds, pack.questions.map { it.id })
         assertFalse(pack.imagesIncluded)
