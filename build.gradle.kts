@@ -1,6 +1,7 @@
 import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import java.io.File
+import org.gradle.api.tasks.testing.Test
 
 buildscript {
     // Raise vulnerable transitive versions on the buildscript classpath only.
@@ -47,9 +48,16 @@ plugins {
 
 // Settings has already selected the account/checkout cache namespace.
 val accountBuildRoot = requireNotNull(gradle.startParameter.projectCacheDir).parentFile.resolve("build")
+val hostedVerification = providers.environmentVariable("GITHUB_ACTIONS").orNull == "true"
 allprojects {
     val module = if (path == ":") "root" else path.removePrefix(":").replace(':', '/')
     layout.buildDirectory.set(accountBuildRoot.resolve(module))
+    if (hostedVerification) {
+        tasks.withType<Test>().configureEach {
+            // Robolectric resolves Android runtimes independently of Gradle's repositories.
+            systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+        }
+    }
 }
 
 val accountHome = file(System.getProperty("user.home"))

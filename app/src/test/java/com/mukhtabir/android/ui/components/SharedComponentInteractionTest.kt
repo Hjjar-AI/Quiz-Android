@@ -194,7 +194,8 @@ class SharedComponentInteractionTest {
         compose.onNodeWithText("Categories").performClick()
         val search = compose.onNode(hasSetTextAction())
         search.performTouchInput { click() }
-        search.performTextReplacement("Neuro").assertTextContains("Neuro")
+        search.performTextReplacement("Neuro")
+        search.assertTextContains("Neuro")
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("Cardiology").fetchSemanticsNodes().isEmpty() &&
                 compose.onAllNodesWithText("Neurology").fetchSemanticsNodes().size == 1

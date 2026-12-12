@@ -164,7 +164,7 @@ def wait_for(package, label_values, node_class=None, *, contacts_dialog_evidence
                     and (node_class is None or node.get('class') == node_class)):
                 return raw, node
         time.sleep(1)
-    raise RuntimeError('Expected startup/demo content not observed; no pass claimed')
+    raise TimeoutError('Expected startup/demo content not observed; no pass claimed')
 
 
 def text_bounds(node):
@@ -682,6 +682,39 @@ def verify_demo_controls(package, output, report):
     checks.append('settings-rotation')
 
 
+def api25_demo_zygote_crash(log, package):
+    activity = re.escape(package + '/.DemoActivity')
+    starts = list(re.finditer(rf'ActivityManager: START u0 .*cmp={activity}(?:[ }}])', log))
+    if not starts:
+        return False
+    since_start = log[starts[-1].end():]
+    process = re.search(rf'ActivityManager: Start proc (\d+):{re.escape(package)}/', since_start)
+    if process is None:
+        return False
+    crash = re.search(rf'pid: {process[1]}, tid: {process[1]}, name: main  >>> zygote64 <<<', since_start)
+    return crash is not None and 'Zygote.nativeForkAndSpecialize' in since_start[crash.end():]
+
+
+def relaunch_demo_home(package, api, home_labels, evidence):
+    for attempt in range(2 if api == '25' else 1):
+        owned_device()
+        # A regular start can just foreground a task still showing Settings.
+        launch = adb('shell', 'am', 'start', '-S', '-n', package + '/.DemoActivity')
+        with evidence.open('ab') as stream:
+            stream.write(launch.stdout + launch.stderr)
+        try:
+            wait_for(package, home_labels,
+                     contacts_dialog_evidence=evidence.with_name(evidence.stem + '-contacts-dialog.xml'))
+            return
+        except TimeoutError:
+            if api != '25' or attempt:
+                raise
+            log = adb('logcat', '-d', '-t', '1500').stdout
+            if not api25_demo_zygote_crash(log.decode(errors='replace'), package):
+                raise
+            evidence.with_name(evidence.stem + '-zygote-crash.txt').write_bytes(log)
+
+
 def verify_coinstallation(demo, demo_identity, output, report):
     owned_device()
     main = PACKAGES['main']
@@ -700,7 +733,8 @@ def verify_coinstallation(demo, demo_identity, output, report):
         raw, _ = wait_for(main, labels('launch_connect_server'),
                           contacts_dialog_evidence=output / 'coinstalled-contacts-dialog.xml')
         (output / 'coinstalled-main.xml').write_bytes(raw)
-        adb('shell', 'am', 'start', '-W', '-n', demo + '/.DemoActivity')
+        relaunch_demo_home(demo, report['api'], {localized_label('home_intro', 'en')},
+                           output / 'coinstalled-demo-launch.txt')
         demo_menu(demo, 'en', output / 'coinstalled-demo.xml')
     finally:
         owned_device()
@@ -849,9 +883,7 @@ def capture(kind, demo=False, device_checks=False):
             owned_device()
             if identity(package) != installed:
                 raise RuntimeError('Installation identity changed before font-scale relaunch')
-            adb('shell', 'am', 'force-stop', package)
-            launch = adb('shell', 'am', 'start', '-W', '-n', package + '/' + activity)
-            (output / 'launch-large-text.txt').write_bytes(launch.stdout + launch.stderr)
+            relaunch_demo_home(package, report['api'], labels('home_intro'), output / 'launch-large-text.txt')
             font['afterRelaunch'] = observe_font_scale(1.3, report)
             font['largeBounds'] = wait_for_text_geometry(
                 package, heading_text, output / 'demo-large-text.xml', font['normalBounds'])
