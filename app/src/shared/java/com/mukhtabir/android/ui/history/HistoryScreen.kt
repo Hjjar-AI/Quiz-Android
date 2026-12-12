@@ -1,6 +1,8 @@
 package com.mukhtabir.android.ui.history
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -64,6 +66,7 @@ fun HistoryRoute(
     service: LearnerHistory,
     imageRepository: LearnerImages,
     @Suppress("UNUSED_PARAMETER") onBack: () -> Unit,
+    onOpenQuizzes: (() -> Unit)? = null,
 ) {
     val viewModel: HistoryViewModel = viewModel(
         key = "history-${scope.name.lowercase()}-$signedInUserId",
@@ -147,7 +150,9 @@ fun HistoryRoute(
         }
         when {
             state.items.isEmpty() && !state.isLoading && state.error == null -> {
-                EmptyState(title = stringResource(R.string.no_items))
+                EmptyState(title = stringResource(R.string.history_empty), icon = Icons.Outlined.History,
+                    actionLabel = if (onOpenQuizzes != null) stringResource(R.string.nav_practice) else null,
+                    onAction = onOpenQuizzes, prominent = true)
             }
             state.items.isNotEmpty() -> LazyColumn(
                 state = listState,

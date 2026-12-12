@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import com.mukhtabir.android.ui.theme.AppShapes
 import androidx.compose.ui.text.style.TextAlign
 import com.mukhtabir.android.ui.components.AppButton
@@ -46,9 +47,9 @@ fun EmptyState(
         verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap),
     ) {
         if (prominent) {
-            Surface(shape = AppShapes.indicator, color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
-                Box(Modifier.size(AppLayoutTokens.touchTarget), contentAlignment = Alignment.Center) {
+            Surface(shape = AppShapes.indicator, color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
+                Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
                     Icon(icon, contentDescription = null, modifier = Modifier.size(AppIconSize.standard))
                 }
             }

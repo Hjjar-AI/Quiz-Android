@@ -1,5 +1,12 @@
 package com.mukhtabir.android.ui.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import com.mukhtabir.android.ui.components.AppMotion
+import com.mukhtabir.android.ui.components.rememberMotionEnabled
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -113,10 +120,13 @@ internal fun AuthenticatedAppShell(
                 com.mukhtabir.android.util.formatNumber(requireNotNull(expiryDays).coerceAtLeast(0))),
                 kind = AppStatusKind.WARNING)
         }
+        val motionEnabled = rememberMotionEnabled()
         NavHost(
             navController = navController,
             startDestination = AppRoutes.HOME,
             modifier = Modifier.fillMaxWidth().weight(1f),
+            enterTransition = { if (motionEnabled) fadeIn(tween(AppMotion.destinationFadeMillis)) else EnterTransition.None },
+            exitTransition = { if (motionEnabled) fadeOut(tween(AppMotion.destinationFadeMillis)) else ExitTransition.None },
         ) {
             registerAppDestinations(
                 container = container, user = user, publicConfig = publicConfig,

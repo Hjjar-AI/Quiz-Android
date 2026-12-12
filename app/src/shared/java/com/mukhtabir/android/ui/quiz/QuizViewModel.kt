@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import com.mukhtabir.android.core.DownloadedSession
 import com.mukhtabir.android.core.PendingSessionFinish
 import com.mukhtabir.android.core.QuizPreset
+import com.mukhtabir.android.core.QuizResumeTarget
 import com.mukhtabir.android.core.SessionDraft
 import com.mukhtabir.android.core.SessionDraftKind
 import com.mukhtabir.android.core.LearnerStorage
@@ -61,6 +62,7 @@ class QuizViewModel(
     private val draftStore: LearnerStorage,
     private val preferences: com.mukhtabir.android.core.AppPreferences,
     private val imageRepository: com.mukhtabir.android.data.remote.LearnerImages,
+    initialResume: QuizResumeTarget? = null,
 ) : ViewModel() {
     private val setupState = QuizSetupStateStore(savedStateHandle, userId, preferences)
     private val _state = MutableStateFlow(setupState.restore(canUseBlueprint))
@@ -78,6 +80,10 @@ class QuizViewModel(
     private var downloadedTimerDisabled = false
     private var pendingFinishClear = false
     private var bookmarkCountGeneration = 0L
+    private val savedSessionCheck = setupState.restoreSessionCheck()
+    private var requestedResume = initialResume?.takeIf { it.userId == userId } ?: savedSessionCheck
+    private var handledResume = requestedResume
+    private var resumeReadOnly = requestedResume != null && requestedResume == savedSessionCheck
 
     init {
         initialize()
@@ -143,6 +149,16 @@ class QuizViewModel(
         }
     }
 
+    fun requestResume(target: QuizResumeTarget) {
+        val current = _state.value
+        if (target.userId != userId || handledResume === target || current.session != null ||
+            current.isLoading || current.syncing || current.results?.sourceSessionId == target.sessionId) return
+        handledResume = target
+        requestedResume = target
+        resumeReadOnly = false
+        initialize()
+    }
+
     fun initialize() {
         if (_state.value.syncing) return
         if (initializationJob?.isActive == true) return
@@ -162,27 +178,29 @@ class QuizViewModel(
         _state.update { it.copy(pendingDraft = if (localStorageFailed) localDraft else
             storedDraft.getOrNull() ?: localDraft.takeIf { storedDraft.isFailure }, draftCanRetry = false,
             draftStorageFailed = storedDraft.isFailure || localStorageFailed) }
-        _state.update { it.copy(isLoading = true, setupLoaded = false, error = null, hasUnknownError = false, metadataError = null,finishStatusChecked=false) }
+        _state.update { it.copy(isLoading = true, setupLoaded = false, error = null, hasUnknownError = false,
+            metadataError = null, finishStatusChecked = false, resumeUnavailable = false) }
         val downloadedRead = draftStore.readDownloadedSession(userId)
         if (downloadedRead.isFailure) {
             _state.update { it.copy(draftStorageFailed = true, recoveryRequired = true, isLoading = false) }
             return
         }
         val retained = downloadedSession ?: downloadedRead.getOrNull()
-        if (retained != null && finish == null && _state.value.pendingDraft == null && retained.session.isActive) {
+        val resume = requestedResume
+        val storageReady = finishRead.isSuccess && storedDraft.isSuccess && !_state.value.draftStorageFailed &&
+            !_state.value.finishPending && !_state.value.finishStorageFailed
+        if (retained != null && storageReady && _state.value.pendingDraft == null && retained.session.isActive &&
+            (resume == null || retained.answers.isNotEmpty() || retained.locallyFinished)) {
+            clearSessionCheck()
             downloadedSession = retained
-            loadFlags(retained.session.sessionId, retained.session.questionIds.size)
-            _state.update { it.copy(mode = TestMode.values().first { mode -> mode.path == retained.session.mode },
-                session = retained.session, setupLoaded = true, downloaded = true,
-                queuedAnswers = retained.answers.size, syncRequired = retained.answers.isNotEmpty() || retained.locallyFinished,
-                locallyFinished = retained.locallyFinished,
-                answeredIndices = downloadedAnsweredIndices(retained),
-                recoveryRequired = false, isLoading = false) }
-            applyDownloadedPage(retained.session.currentIndex)
-            if (retained.locallyFinished) _clock.value = QuizClock(retained.finishedTimerSeconds, retained.finishedTimerOvertime)
-            else startTimer(if (retained.timerDisabled) retained.session.copy(durationMinutes = null) else retained.session)
+            initializeAfterOfflineResume(retained, TestMode.values().first { it.path == retained.session.mode })
             return
         }
+        if (resume != null && storageReady && _state.value.pendingDraft == null) {
+            openExactSession(resume, retained)
+            return
+        }
+        clearSessionCheck()
         initializationJob = viewModelScope.launch {
             runCatching {
                 coroutineScope {
@@ -306,6 +324,110 @@ class QuizViewModel(
                 }
             }.onFailure(::handleSessionFailure)
         }
+    }
+
+    private fun openExactSession(target: QuizResumeTarget, retained: DownloadedSession?) {
+        _state.update { it.copy(openingSaved = true) }
+        initializationJob = viewModelScope.launch {
+            var fetchingStatus = true
+            try {
+                var progress = sessionService.status(target.mode, target.sessionId)
+                fetchingStatus = false
+                if (progress.sessionId == null) {
+                    if (retained?.session?.sessionId == target.sessionId) downloadedSession = retained
+                    showMissingOrCompletedSession(target.mode, target.sessionId)
+                    return@launch
+                }
+                check(progress.sessionId == target.sessionId)
+                if (!progress.isActive && resumeReadOnly) {
+                    if (retained != null && retained.session.sessionId == target.sessionId && retained.answers.isEmpty() && !retained.locallyFinished) {
+                        downloadedSession = retained
+                        if (!retainDownloaded(null)) return@launch
+                    }
+                    clearSessionCheck()
+                    _state.update { it.copy(resumable = SavedSession(target.mode, progress), setupLoaded = true,
+                        isLoading = false, recoveryRequired = false, results = null) }
+                    persistSetup(sessionId = target.sessionId)
+                    initializationJob?.invokeOnCompletion { viewModelScope.launch { refreshMetadata() } }
+                    return@launch
+                }
+                if (!progress.isActive) {
+                    resumeReadOnly = true
+                    setupState.rememberSessionCheck(target)
+                    progress = sessionService.resume(target.mode, target.sessionId)
+                    check(progress.sessionId == target.sessionId && progress.isActive)
+                }
+                val session = progress.toSession(target.mode)
+                if (session.currentIndex !in session.questionIds.indices) {
+                    clearSessionCheck()
+                    startTimer(session)
+                    _state.update { it.copy(mode = target.mode, session = session, questionPage = null, results = null,
+                        resumable = null, setupLoaded = true, isLoading = false, recoveryRequired = false) }
+                    return@launch
+                }
+                val question = sessionService.question(target.mode, target.sessionId)
+                check(question.index == session.currentIndex && session.questionIds.getOrNull(question.index) == question.question.id)
+                downloadedSession = null
+                _state.update { it.copy(setupLoaded = true, recoveryRequired = false) }
+                showSession(target.mode, session, question, restoredAnswers = progress.answers)
+                clearSessionCheck()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                // A failed status read may still allow the exact cached quiz to open offline.
+                val status = (failure as? ApiException)?.statusCode
+                if (fetchingStatus && !resumeReadOnly && retained != null && retained.session.sessionId == target.sessionId &&
+                    retained.session.isActive && retained.session.mode == target.mode.path && (status == null || status >= 500)) {
+                    clearSessionCheck()
+                    downloadedSession = retained
+                    initializeAfterOfflineResume(retained, target.mode)
+                } else {
+                    resumeReadOnly = true
+                    fail(failure)
+                }
+            } finally {
+                _state.update { it.copy(openingSaved = false) }
+            }
+        }
+    }
+
+    private fun clearSessionCheck() {
+        requestedResume = null
+        setupState.clearSessionCheck()
+    }
+
+    private fun initializeAfterOfflineResume(retained: DownloadedSession, mode: TestMode) {
+        loadFlags(retained.session.sessionId, retained.session.questionIds.size)
+        _state.update { it.copy(mode = mode, session = retained.session, setupLoaded = true, downloaded = true,
+            queuedAnswers = retained.answers.size, syncRequired = retained.answers.isNotEmpty() || retained.locallyFinished,
+            locallyFinished = retained.locallyFinished, answeredIndices = downloadedAnsweredIndices(retained),
+            recoveryRequired = false, isLoading = false) }
+        applyDownloadedPage(retained.session.currentIndex)
+        if (retained.locallyFinished) _clock.value = QuizClock(retained.finishedTimerSeconds, retained.finishedTimerOvertime)
+        else startTimer(if (retained.timerDisabled) retained.session.copy(durationMinutes = null) else retained.session)
+    }
+
+    private suspend fun showMissingOrCompletedSession(mode: TestMode, id: String) {
+        val result = try {
+            sessionService.completedResult(mode, id)
+        } catch (failure: ApiException) {
+            if (failure.statusCode == 404) null else throw failure
+        }
+        if (result != null) check(result.sourceSessionId == id)
+        timerJob?.cancel()
+        if (downloadedSession?.session?.sessionId == id && downloadedSession?.answers?.isEmpty() == true &&
+            downloadedSession?.locallyFinished == false) {
+            if (!retainDownloaded(null)) {
+                _state.update { it.copy(resumeUnavailable = result == null, results = result, recoveryRequired = true,
+                    finishStorageFailed = result != null) }
+                return
+            }
+        }
+        clearSessionCheck()
+        persistSetup(sessionId = null)
+        _state.update { it.copy(session = null, questionPage = null, resumable = null, results = result,
+            resumeUnavailable = result == null, pauseNeedsReview = false, pauseConfirmed = false,
+            mode = mode, setupLoaded = result != null, isLoading = false, recoveryRequired = false) }
     }
 
     fun setMode(mode: TestMode) { setup.setMode(mode) }
@@ -469,32 +591,16 @@ class QuizViewModel(
 
     fun resumeSaved() {
         val saved = _state.value.resumable ?: return
+        val id = saved.progress.sessionId ?: return
         if (_state.value.isLoading || _state.value.recoveryRequired || _state.value.draftStorageFailed ||
             (_state.value.pendingDraft != null && _state.value.pendingDraft?.sessionId != saved.progress.sessionId)
         ) return
+        val target = QuizResumeTarget(userId, saved.mode, id)
+        requestedResume = target
+        resumeReadOnly = false
         setBusy()
-        viewModelScope.launch {
-            runCatching {
-                val progress = if (saved.progress.isActive) {
-                    saved.progress
-                } else {
-                    sessionService.resume(saved.mode, saved.progress.sessionId)
-                }
-                val session = progress.toSession(saved.mode)
-                val question = if (session.currentIndex < session.questionIds.size) {
-                    sessionService.question(saved.mode, session.sessionId)
-                } else {
-                    null
-                }
-                Triple(session, question, progress.answers)
-            }.onSuccess { (session, question, answers) ->
-                if (question == null) {
-                    prepareCompletedSession(saved.mode, session)
-                } else {
-                    showSession(saved.mode, session, question, restoredAnswers = answers)
-                }
-            }.onFailure(::handleSessionFailure)
-        }
+        _state.update { it.copy(setupLoaded = false) }
+        openExactSession(target, downloadedSession)
     }
 
     fun discardSaved() {
@@ -727,7 +833,8 @@ class QuizViewModel(
     fun finish(forced: Boolean = false) {
         val snapshot = _state.value
         val session = snapshot.session ?: return
-        if (snapshot.isLoading || snapshot.syncing || snapshot.recoveryRequired || snapshot.finishStorageFailed || snapshot.results != null || snapshot.draftStorageFailed || (!forced && snapshot.pendingDraft != null)) return
+        if (snapshot.isLoading || snapshot.syncing || snapshot.recoveryRequired || snapshot.pauseNeedsReview || snapshot.pauseConfirmed ||
+            snapshot.finishStorageFailed || snapshot.results != null || snapshot.draftStorageFailed || (!forced && snapshot.pendingDraft != null)) return
         if (downloadedSession?.answers?.isNotEmpty() == true) {
             _state.update { it.copy(syncRequired = true) }
             return
@@ -780,6 +887,7 @@ class QuizViewModel(
         if (_state.value.results != null && downloadedSession != null) {
             if (!retainDownloaded(null)) return
             if (!clearFinishRecord()) return
+            clearSessionCheck()
             _state.update { it.copy(finishStorageFailed = false, recoveryRequired = false, draftStorageFailed = false) }
             return
         }
@@ -883,6 +991,14 @@ class QuizViewModel(
             onComplete()
             return
         }
+        if (snapshot.pauseConfirmed) {
+            finishLeaving(onComplete)
+            return
+        }
+        if (snapshot.pauseNeedsReview) {
+            reviewPause(onComplete)
+            return
+        }
         if (snapshot.recoveryRequired || snapshot.draftStorageFailed || snapshot.pendingDraft != null ||
             snapshot.finishPending || snapshot.finishStorageFailed || snapshot.syncConflict != null) return
         if (snapshot.locallyFinished && snapshot.mode == TestMode.STUDY) { onComplete(); return }
@@ -892,7 +1008,7 @@ class QuizViewModel(
         }
         setBusy()
         viewModelScope.launch {
-            runCatching {
+            try {
                 if (downloadedSession != null) {
                     val progress = sessionService.status(snapshot.mode, session.sessionId)
                     check(progress.sessionId == session.sessionId && progress.isActive)
@@ -904,17 +1020,55 @@ class QuizViewModel(
                 if (downloadedSession == null && snapshot.mode.isLearningMode() && snapshot.isCorrect == false && snapshot.errorReason == null) {
                     submitCurrent(action = "same", useDefaultReflection = true)
                 }
+                setupState.rememberSessionCheck(QuizResumeTarget(userId, snapshot.mode, session.sessionId))
+                _state.update { it.copy(pauseNeedsReview = true) }
                 sessionService.pause(snapshot.mode, session.sessionId)
+                reconcilePause(snapshot.mode, session.sessionId, onComplete)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                if (_state.value.pauseNeedsReview) fail(failure) else handleSessionFailure(failure)
             }
-                .onSuccess {
-                    if (!retainDownloaded(null)) return@onSuccess
-                    timerJob?.cancel()
-                    // Re-enter through status discovery; never reuse a paused local timer.
-                    _state.update { it.copy(session = null, questionPage = null,
-                        setupLoaded = false, isLoading = false) }
-                    onComplete()
-                }.onFailure(::handleSessionFailure)
         }
+    }
+
+    private fun reviewPause(onComplete: () -> Unit) {
+        val snapshot = _state.value
+        val id = snapshot.session?.sessionId ?: return
+        setBusy()
+        viewModelScope.launch {
+            try {
+                reconcilePause(snapshot.mode, id, onComplete)
+            } catch (failure: Exception) {
+                fail(failure)
+            }
+        }
+    }
+
+    private suspend fun reconcilePause(mode: TestMode, id: String, onComplete: () -> Unit) {
+        val progress = sessionService.status(mode, id)
+        if (progress.sessionId == null) {
+            showMissingOrCompletedSession(mode, id)
+            return
+        }
+        check(progress.sessionId == id)
+        if (progress.isActive) {
+            clearSessionCheck()
+            _state.update { it.copy(pauseNeedsReview = false, isLoading = false) }
+            return
+        }
+        timerJob?.cancel()
+        _state.update { it.copy(pauseNeedsReview = false, pauseConfirmed = true) }
+        finishLeaving(onComplete)
+    }
+
+    private fun finishLeaving(onComplete: () -> Unit) {
+        if (_state.value.draftStorageFailed && draftStore.retryBinding(userId).isFailure) return
+        if (downloadedSession != null && !retainDownloaded(null)) return
+        clearSessionCheck()
+        _state.update { it.copy(session = null, questionPage = null, pauseConfirmed = false,
+            draftStorageFailed = false, setupLoaded = false, isLoading = false) }
+        onComplete()
     }
 
     fun refreshAvailableCount() {
@@ -1417,7 +1571,7 @@ class QuizViewModel(
                 )
                 if (
                     session.mode == TestMode.EXAM.path && remaining != null && remaining <= 0 &&
-                    !_state.value.isLoading
+                    !_state.value.isLoading && !_state.value.pauseNeedsReview && !_state.value.pauseConfirmed
                 ) {
                     finish(forced = true)
                     break
@@ -1604,6 +1758,7 @@ class QuizViewModel(
         private val draftStore: LearnerStorage,
         private val preferences: com.mukhtabir.android.core.AppPreferences,
         private val imageRepository: com.mukhtabir.android.data.remote.LearnerImages,
+        private val initialResume: QuizResumeTarget? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T = QuizViewModel(
@@ -1618,6 +1773,7 @@ class QuizViewModel(
             draftStore,
             preferences,
             imageRepository,
+            initialResume,
         ) as T
     }
 }

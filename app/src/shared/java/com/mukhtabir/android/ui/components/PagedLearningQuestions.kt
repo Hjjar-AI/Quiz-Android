@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -24,7 +26,8 @@ fun PagedLearningQuestions(title: String, emptyTitle: String, emptyMessage: Stri
     questions: List<QuestionDto>, page: Int, totalPages: Int, loading: Boolean,
     error: String?, hasUnknownError: Boolean, canPractice: Boolean,
     imageRepository: LearnerImages, onPractice: () -> Unit, onRetry: () -> Unit,
-    onPrevious: () -> Unit, onNext: () -> Unit, onOpenQuestion: (Long) -> Unit) {
+    onPrevious: () -> Unit, onNext: () -> Unit, onOpenQuestion: (Long) -> Unit,
+    onBrowseLibrary: (() -> Unit)? = null) {
     val visibleQuestions = remember(questions) { questions.distinctBy { it.id } }
     Column(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets),
         verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
@@ -36,7 +39,9 @@ fun PagedLearningQuestions(title: String, emptyTitle: String, emptyMessage: Stri
         if (loading) AppLoadingIndicator()
         if (error != null || hasUnknownError) ErrorState(message = error, onRetry = if (loading) null else onRetry)
         if (visibleQuestions.isEmpty() && !loading && error == null && !hasUnknownError) {
-            EmptyState(emptyTitle, message = emptyMessage)
+            EmptyState(emptyTitle, message = emptyMessage, icon = Icons.Outlined.ErrorOutline,
+                actionLabel = if (onBrowseLibrary != null) stringResource(R.string.bookmarks_browse_library) else null,
+                onAction = onBrowseLibrary, prominent = true)
         } else if (visibleQuestions.isNotEmpty()) LazyColumn(Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
             items(visibleQuestions, key = { it.id }) { question ->

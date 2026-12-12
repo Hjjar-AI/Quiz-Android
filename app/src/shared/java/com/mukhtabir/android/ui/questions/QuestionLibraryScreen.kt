@@ -5,6 +5,7 @@ package com.mukhtabir.android.ui.questions
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.Badge
@@ -253,7 +254,11 @@ fun QuestionLibraryRoute(
             }
             if (lastClearFailed) item { AppStatus(stringResource(R.string.library_clear_last_failed)) }
             if (state.items.isEmpty() && !state.isLoading && state.error == null) item {
-                EmptyState(stringResource(R.string.no_questions_found))
+                val filtered = state.query.isNotBlank() || state.categoryId != null || state.difficulty != null ||
+                    state.tag != null || state.verifiedOnly
+                EmptyState(stringResource(R.string.no_questions_found), icon = Icons.Outlined.Quiz, prominent = true,
+                    actionLabel = if (filtered) stringResource(R.string.ui_clear_all) else null,
+                    onAction = if (filtered) viewModel::resetFilters else null)
             }
             if (ratings.loading) item { AppLoadingRow(stringResource(R.string.library_ratings_loading)) }
             ratings.error?.let { failure -> item {
@@ -272,6 +277,7 @@ fun QuestionLibraryRoute(
                     rating = ratings.rows[question.id],
                     ratingLoading = ratings.loading,
                     showVerified = state.mode == LibraryMode.REVIEW,
+                    category = state.categories.firstOrNull { it.id == question.category },
                     onRating = ({ ratingQuestionId = question.id }).takeIf { !detailLocked })
                 }
             }

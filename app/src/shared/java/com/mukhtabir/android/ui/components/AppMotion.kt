@@ -6,6 +6,7 @@ import androidx.compose.ui.MotionDurationScale
 
 object AppMotion {
     const val revealMillis = 180
+    const val destinationFadeMillis = 200
     const val loadingCycleMillis = 1400
 }
 

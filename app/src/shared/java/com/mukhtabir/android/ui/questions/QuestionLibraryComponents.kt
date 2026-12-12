@@ -32,6 +32,7 @@ import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.data.remote.QuestionDto
 import com.mukhtabir.android.data.remote.QuestionRatingRowDto
 import com.mukhtabir.android.data.remote.localizedForDisplay
+import com.mukhtabir.android.ui.components.QuestionListMetadata
 import com.mukhtabir.android.ui.components.AppActionRow
 import com.mukhtabir.android.ui.components.AppBottomSheet
 import com.mukhtabir.android.ui.components.AppButton
@@ -48,9 +49,7 @@ import com.mukhtabir.android.ui.components.AppDivider
 import com.mukhtabir.android.ui.components.AppIconButton
 import com.mukhtabir.android.ui.components.AppMenu
 import com.mukhtabir.android.ui.components.AppMenuItem
-import com.mukhtabir.android.ui.components.AppMetadataRow
 import com.mukhtabir.android.ui.components.MarkdownText
-import com.mukhtabir.android.ui.components.difficultyLabel
 import com.mukhtabir.android.ui.profile.AuthorRank
 import com.mukhtabir.android.ui.profile.AuthorRankBadge
 
@@ -129,6 +128,7 @@ internal fun QuestionLibraryRow(
     ratingLoading: Boolean,
     showVerified: Boolean = false,
     onRating: (() -> Unit)?,
+    category: com.mukhtabir.android.data.remote.CategoryDto? = null,
 ) {
     val display = question.localizedForDisplay()
     val selectionLabel = stringResource(R.string.select_question_number,
@@ -153,13 +153,7 @@ internal fun QuestionLibraryRow(
                 Icon(Icons.Filled.ChevronRight, null, Modifier.directionalIcon(),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            AppMetadataRow(listOfNotNull(question.categoryName,
-                question.difficulty.takeIf(String::isNotBlank)?.let { difficultyLabel(it) },
-                when {
-                    !question.verified -> stringResource(R.string.unverified)
-                    showVerified -> stringResource(R.string.verified)
-                    else -> null
-                }), separated = true)
+            QuestionListMetadata(question, category, showVerified)
         }
         if (onSelect == null && (onRating != null || onVerify != null)) {
             var menuOpen by remember { mutableStateOf(false) }

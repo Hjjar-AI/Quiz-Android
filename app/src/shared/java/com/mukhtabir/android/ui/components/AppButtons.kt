@@ -1,27 +1,39 @@
 package com.mukhtabir.android.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mukhtabir.android.ui.theme.AppShapes
+import com.mukhtabir.android.ui.theme.AppBorders
 
 /** Visual minimums only: every size retains a 48dp target and grows for wrapping text. */
 enum class AppButtonSize(val visualHeight: Dp) { SMALL(32.dp), MEDIUM(36.dp), LARGE(48.dp) }
@@ -35,10 +47,11 @@ fun AppButton(onClick: () -> Unit, size: AppButtonSize, modifier: Modifier = Mod
     enabled: Boolean = true, style: AppButtonStyle = AppButtonStyle.FILLED,
     tone: AppButtonTone = AppButtonTone.DEFAULT, content: @Composable RowScope.() -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val secondary = style == AppButtonStyle.SECONDARY && tone == AppButtonTone.DEFAULT
     val filled = style == AppButtonStyle.FILLED || style == AppButtonStyle.SECONDARY
     val accent = when {
         tone == AppButtonTone.DANGER -> scheme.error
-        style == AppButtonStyle.SECONDARY -> scheme.secondary
+        secondary -> scheme.surface
         filled -> scheme.primary
         else -> scheme.onSurfaceVariant
     }
@@ -51,24 +64,28 @@ fun AppButton(onClick: () -> Unit, size: AppButtonSize, modifier: Modifier = Mod
         !enabled -> scheme.onSurface.copy(alpha = AppControlTokens.disabledContentAlpha)
         !filled -> accent
         tone == AppButtonTone.DANGER -> scheme.onError
-        style == AppButtonStyle.SECONDARY -> scheme.onSecondary
+        secondary -> scheme.onSurface
         else -> scheme.onPrimary
     }
-    val border = if (style == AppButtonStyle.OUTLINED) BorderStroke(AppLayoutTokens.cardBorderWidth,
+    val border = if (style == AppButtonStyle.OUTLINED || secondary) BorderStroke(AppLayoutTokens.cardBorderWidth,
         when {
             !enabled -> scheme.onSurface.copy(alpha = AppControlTokens.disabledBorderAlpha)
             tone == AppButtonTone.DANGER -> scheme.error
-            else -> scheme.outlineVariant
+            else -> AppBorders.strong
         }) else null
     val inset = (AppLayoutTokens.touchTarget - size.visualHeight) / 2
     val padding = if (size == AppButtonSize.LARGE) AppLayoutTokens.primaryContentPadding
         else AppLayoutTokens.secondaryContentPadding
+    var focused by remember { mutableStateOf(false) }
+    val shape = AppShapes.control
     Surface(onClick = onClick, enabled = enabled,
         modifier = modifier.heightIn(min = AppLayoutTokens.touchTarget)
-            .widthIn(min = AppLayoutTokens.touchTarget).semantics { role = Role.Button },
-        shape = AppShapes.control, color = Color.Transparent, contentColor = foreground) {
+            .widthIn(min = AppLayoutTokens.touchTarget).onFocusChanged { focused = it.isFocused }
+            .then(if (focused && enabled) Modifier.border(2.dp, AppBorders.focus, shape) else Modifier)
+            .semantics { role = Role.Button },
+        shape = shape, color = Color.Transparent, contentColor = foreground) {
         Box(Modifier.padding(vertical = inset), propagateMinConstraints = true) {
-            Surface(shape = AppShapes.control, color = container, contentColor = foreground, border = border) {
+            Surface(shape = shape, color = container, contentColor = foreground, border = border) {
                 Row(Modifier.heightIn(min = size.visualHeight).padding(padding),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     ProvideTextStyle(if (size == AppButtonSize.SMALL) MaterialTheme.typography.labelMedium
@@ -77,6 +94,12 @@ fun AppButton(onClick: () -> Unit, size: AppButtonSize, modifier: Modifier = Mod
             }
         }
     }
+}
+
+@Composable
+fun AppButtonIcon(icon: ImageVector) {
+    Icon(icon, contentDescription = null, modifier = Modifier.size(AppIconSize.small))
+    Spacer(Modifier.width(AppLayoutTokens.controlGap))
 }
 
 @Composable

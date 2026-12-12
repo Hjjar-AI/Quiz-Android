@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mukhtabir.android.R
-import com.mukhtabir.android.core.DisplayPreferences
 import com.mukhtabir.android.data.remote.CategoryDto
 import com.mukhtabir.android.ui.theme.MukhtabirTheme
 
@@ -37,8 +36,8 @@ import com.mukhtabir.android.ui.theme.MukhtabirTheme
 @Preview(name = "Large text", showBackground = true, widthDp = 360, fontScale = 2f)
 @Preview(name = "Narrow Arabic large text", showBackground = true, widthDp = 300, locale = "ar", fontScale = 2f)
 @Composable
-private fun SharedComponentPreviews(compact: Boolean = false) {
-    MukhtabirTheme(display = DisplayPreferences(compact = compact)) {
+private fun SharedComponentPreviews() {
+    MukhtabirTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(AppLayoutTokens.pageInsets),
                 verticalArrangement = Arrangement.spacedBy(com.mukhtabir.android.ui.theme.AppTheme.spacing.pageSection)) {
@@ -94,12 +93,6 @@ private fun SharedComponentPreviews(compact: Boolean = false) {
             }
         }
     }
-}
-
-@Preview(name = "Compact Arabic large text", showBackground = true, widthDp = 300, locale = "ar", fontScale = 2f)
-@Composable
-private fun CompactSharedComponentPreviews() {
-    SharedComponentPreviews(compact = true)
 }
 
 /** Open each mode in Interactive Preview; includes enough content to inspect scrolling/actions. */

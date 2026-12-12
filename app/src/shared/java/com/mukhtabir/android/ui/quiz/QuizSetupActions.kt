@@ -1,5 +1,7 @@
 package com.mukhtabir.android.ui.quiz
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -11,6 +13,7 @@ import com.mukhtabir.android.data.remote.TestMode
 import com.mukhtabir.android.ui.components.AppActionPanel
 import com.mukhtabir.android.ui.components.AppActionPanelStyle
 import com.mukhtabir.android.ui.components.AppButton
+import com.mukhtabir.android.ui.components.AppButtonIcon
 import com.mukhtabir.android.util.formatNumber
 
 internal data class SetupReadiness(val maximum: Int, val countValid: Boolean, val bookExists: Boolean,
@@ -74,6 +77,7 @@ internal fun QuizSetupActions(state: QuizUiState, canUseBlueprint: Boolean, view
         }
         hint?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         AppButton(viewModel::start, Modifier.fillMaxWidth(), enabled = ready.canStart && startEnabled) {
+            AppButtonIcon(Icons.Filled.PlayArrow)
             Text(stringResource(when (state.mode) {
                 TestMode.EXAM -> R.string.start_exam
                 TestMode.STUDY -> R.string.start_study

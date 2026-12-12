@@ -2,6 +2,7 @@ package com.mukhtabir.android.ui.quiz
 
 import android.os.Bundle
 import androidx.lifecycle.SavedStateHandle
+import com.mukhtabir.android.core.QuizResumeTarget
 import com.mukhtabir.android.data.remote.TestMode
 
 /** Only lightweight, account-checked navigation/setup metadata enters saved state. */
@@ -10,6 +11,24 @@ internal class QuizSetupStateStore(
     private val userId: Long,
     private val preferences: com.mukhtabir.android.core.AppPreferences,
 ) {
+    fun restoreSessionCheck(): QuizResumeTarget? {
+        val saved = savedStateHandle.get<Bundle>("quiz_session_check") ?: return null
+        if (saved.getLong("user_id", -1L) != userId) return null
+        val mode = TestMode.values().firstOrNull { it.name == saved.getString("mode") } ?: return null
+        val id = saved.getString("session_id")?.takeIf(String::isNotBlank) ?: return null
+        return QuizResumeTarget(userId, mode, id)
+    }
+
+    fun rememberSessionCheck(target: QuizResumeTarget) {
+        savedStateHandle["quiz_session_check"] = Bundle().apply {
+            putLong("user_id", target.userId)
+            putString("mode", target.mode.name)
+            putString("session_id", target.sessionId)
+        }
+    }
+
+    fun clearSessionCheck() { savedStateHandle.remove<Bundle>("quiz_session_check") }
+
     fun restore(canUseBlueprint: Boolean): QuizUiState {
         val saved = savedStateHandle.get<Bundle>("quiz_setup")
             ?.takeIf { it.getLong("user_id", -1L) == userId }

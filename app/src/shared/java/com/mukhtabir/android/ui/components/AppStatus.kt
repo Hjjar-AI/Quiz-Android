@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
@@ -62,14 +63,15 @@ private fun appStatusIcon(kind: AppStatusKind) = when (kind) {
 
 /** Persistent status with no action or live-region behavior. */
 @Composable
-fun AppStatusChip(text: String, kind: AppStatusKind? = null, modifier: Modifier = Modifier) {
+fun AppStatusChip(text: String, kind: AppStatusKind? = null, modifier: Modifier = Modifier,
+    icon: ImageVector? = null) {
     val scheme = MaterialTheme.colorScheme
     val ink = kind?.let { appStatusColor(it) } ?: scheme.onSurfaceVariant
     val fill = if (kind == null) scheme.surfaceVariant else lerp(scheme.surface, ink, AppControlTokens.bannerTint)
     Surface(modifier, shape = AppShapes.chip, color = fill, contentColor = contrastInk(ink, listOf(fill), 4.5)) {
         Row(Modifier.padding(AppLayoutTokens.denseCardInsets), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-            kind?.let { Icon(appStatusIcon(it), null, Modifier.size(AppIconSize.inline)) }
+            (icon ?: kind?.let(::appStatusIcon))?.let { Icon(it, null, Modifier.size(AppIconSize.inline)) }
             Text(text, style = MaterialTheme.typography.labelSmall)
         }
     }
@@ -89,7 +91,7 @@ fun AppBanner(text: String, modifier: Modifier = Modifier, kind: AppStatusKind =
     val ink = appStatusColor(kind)
     val container = lerp(MaterialTheme.colorScheme.surface, ink, AppControlTokens.bannerTint)
     val foreground = contrastInk(ink, listOf(container), 4.5)
-    Surface(modifier.fillMaxWidth(), color = container, contentColor = foreground) {
+    AppAccentCard(container, foreground, modifier) {
         AppStatusContent(text, Modifier.padding(AppLayoutTokens.pagePadding), kind,
             MaterialTheme.typography.bodyMedium, null, foreground)
     }

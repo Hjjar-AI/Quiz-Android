@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -21,8 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.core.userMessage
-import com.mukhtabir.android.ui.components.AppOutlinedButton
-import com.mukhtabir.android.ui.theme.AppTheme
+import com.mukhtabir.android.ui.theme.contrastInk
 
 /**
  * Error state with a message and an optional retry button.
@@ -46,35 +46,40 @@ fun ErrorState(
         else -> stringResource(R.string.error_unknown)
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .padding(vertical = AppLayoutTokens.feedbackVerticalPadding),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.error,
-        )
-        if (title != null) {
+    val scheme = MaterialTheme.colorScheme
+    val fill = lerp(scheme.surface, scheme.error, AppControlTokens.bannerTint)
+    val ink = contrastInk(scheme.error, listOf(fill), 4.5)
+    AppAccentCard(fill, ink, modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .padding(horizontal = AppLayoutTokens.pagePadding, vertical = AppLayoutTokens.feedbackVerticalPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = ink,
+            )
+            if (title != null) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                )
+            }
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
+                text = resolvedMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = contrastInk(scheme.onSurface, listOf(fill), 4.5),
                 textAlign = TextAlign.Center,
             )
-        }
-        Text(
-            text = resolvedMessage,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        if (onRetry != null) {
-            AppOutlinedButton(onClick = onRetry) {
-                Text(stringResource(R.string.retry))
+            if (onRetry != null) {
+                AppOutlinedButton(onClick = onRetry) {
+                    Text(stringResource(R.string.retry))
+                }
             }
         }
     }

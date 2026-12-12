@@ -9,9 +9,12 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.ripple.rememberRipple
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,10 +37,8 @@ import com.mukhtabir.android.ui.theme.AppTheme
 @Composable
 fun QuestionTextCard(text: String, modifier: Modifier = Modifier,
     textStyle: TextStyle = MaterialTheme.typography.bodyLarge) {
-    val colors = AppTheme.questionSurfaces
     Surface(modifier.fillMaxWidth(), shape = AppShapes.container,
-        color = AppSurfaces.question, contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(AppLayoutTokens.questionBorderWidth, colors.border)) {
+        color = AppSurfaces.question, contentColor = MaterialTheme.colorScheme.onSurface) {
         ProvideTextStyle(textStyle) {
             MarkdownText(text, Modifier.padding(horizontal = AppTheme.spacing.card,
                 vertical = AppTheme.spacing.cardVertical).fillMaxWidth())
@@ -49,14 +50,18 @@ fun QuestionTextCard(text: String, modifier: Modifier = Modifier,
 @Composable
 fun ExplanationCard(text: String, modifier: Modifier = Modifier, title: String? = null) {
     if (text.isBlank()) return
-    val colors = AppTheme.questionSurfaces
-    Surface(modifier.fillMaxWidth(), shape = AppShapes.container,
-        color = AppSurfaces.choice, contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(AppLayoutTokens.cardBorderWidth, colors.border.copy(alpha = AppControlTokens.explanationBorderAlpha))) {
+    val scheme = MaterialTheme.colorScheme
+    AppAccentCard(AppSurfaces.muted, com.mukhtabir.android.ui.theme.contrastInk(scheme.primary,
+        listOf(AppSurfaces.muted), 3.0), modifier) {
         Column(Modifier.padding(AppLayoutTokens.cardInsets),
             verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.content)) {
-            title?.let { Text(it, style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.semantics { heading() }) }
+            if (title != null) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+                    Icon(Icons.Outlined.Info, contentDescription = null)
+                    Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                }
+            }
             ProvideTextStyle(MaterialTheme.typography.bodyLarge) {
                 MarkdownText(text, Modifier.fillMaxWidth(), navigateHeadings = true, compactBlocks = true)
             }

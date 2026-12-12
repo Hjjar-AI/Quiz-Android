@@ -38,7 +38,7 @@ fun themeShapes(preference: ThemePreference): Shapes {
 object AppShapes {
     val control: Shape @Composable get() = MaterialTheme.shapes.medium
     val container: Shape @Composable get() = MaterialTheme.shapes.medium
-    val chip: Shape @Composable get() = MaterialTheme.shapes.medium
+    val chip: Shape get() = CircleShape
     val metadata: Shape @Composable get() = MaterialTheme.shapes.small
     val hero: Shape @Composable get() = MaterialTheme.shapes.large
     val dialog: Shape @Composable get() = MaterialTheme.shapes.large

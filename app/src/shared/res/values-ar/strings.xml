@@ -656,6 +656,12 @@
     <string name="more_admin">الإدارة</string>
     <string name="session_pause_title">إيقاف الجلسة مؤقتًا؟</string>
     <string name="session_pause_message">هل تريد حفظ التقدم والمغادرة؟ يمكنك استئناف هذه الجلسة لاحقًا.</string>
+    <string name="quiz_choose_saved">اختر جلسة محفوظة</string>
+    <string name="quiz_saved_read_failed">تعذّر التحقّق من الجلسات المحفوظة.</string>
+    <string name="quiz_saved_unavailable">هذه الجلسة المحفوظة لم تعد متاحة.</string>
+    <string name="quiz_pause_check_message">تحقّق من حفظ تقدّمك قبل المغادرة.</string>
+    <string name="quiz_pause_saved_cleanup">حُفظ تقدّمك. أعد محاولة مسح النسخة المؤقتة من الجلسة قبل المغادرة.</string>
+    <string name="quiz_stay">البقاء</string>
     <string name="pause_and_leave">إيقاف مؤقت ومغادرة</string>
     <string name="session_position">السؤال %1$s من %2$s</string>
     <string name="session_answered_progress">تمت الإجابة عن %1$s من %2$s</string>
@@ -860,7 +866,7 @@
     <string name="transfer_summary_csv">ملخص المشاركين بصيغة CSV</string>
     <string name="transfer_matrix_csv">مصفوفة الأسئلة والمشاركين بصيغة CSV</string>
     <string name="transfer_exam_scope">اختر امتحاناً ظاهراً أو أدخل معرّفه. تُتحقّق صلاحية عرض نتائج هذا الامتحان؛ وهي مستقلة عن صلاحية أدوات تصدير بنك الأسئلة.</string>
-    <string name="font_default">خط التطبيق الافتراضي (أميري)</string>
+    <string name="font_default">خط التطبيق الافتراضي (نوتو سانس عربي)</string>
     <string name="font_system">خط الجهاز</string>
     <string name="account_generate_password">إنشاء كلمة مرور مؤقتة</string>
     <string name="account_generate_confirm">إنشاء كلمة مرور مؤقتة جديدة للحساب @%1$s؟ سيُستبدل بها كلمة المرور الحالية، ويجب تغييرها عند تسجيل الدخول التالي. لن تُستخدم كلمة المرور المكتوبة في الحقول أعلاه.</string>
@@ -1916,4 +1922,9 @@
     <string name="theme_more_options">مزيد من السمات</string>
     <string name="server_replace_selected_file">استبدل الملف المحدد</string>
     <string name="library_clear_last_failed">تعذّر مسح اختصار آخر سؤال. حاول مجددًا.</string>
+    <string name="launch_practice_tagline">تدرّب على الأسئلة وتابع تقدّمك.</string>
+    <string name="quiz_score_great">نتيجة ممتازة</string>
+    <string name="quiz_score_ok">تقدّم جيد</string>
+    <string name="quiz_score_low">واصل التدرّب</string>
+    <string name="history_empty">لا توجد جلسات مكتملة بعد.</string>
 </resources>

@@ -1,5 +1,7 @@
 package com.mukhtabir.android.ui.home
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +10,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.Quiz
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,12 +39,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.core.LearnerStorage
+import com.mukhtabir.android.core.QuizResumeTarget
 import com.mukhtabir.android.data.remote.LearnerAnalytics
 import com.mukhtabir.android.data.remote.LearnerBookmarks
 import com.mukhtabir.android.data.remote.LearnerImages
 import com.mukhtabir.android.data.remote.LearnerNotices
 import com.mukhtabir.android.data.remote.LearnerPlanner
 import com.mukhtabir.android.data.remote.LearnerQuestions
+import com.mukhtabir.android.data.remote.LearnerSessions
 import com.mukhtabir.android.data.remote.StreakHistoryDto
 import com.mukhtabir.android.data.remote.TestMode
 import com.mukhtabir.android.data.remote.LearnerTips
@@ -39,6 +54,9 @@ import com.mukhtabir.android.data.remote.UserDto
 import com.mukhtabir.android.ui.components.AppActionRow
 import com.mukhtabir.android.ui.components.AppActivityHeatmap
 import com.mukhtabir.android.ui.components.AppButton
+import com.mukhtabir.android.ui.components.AppButtonIcon
+import com.mukhtabir.android.ui.components.AppStatusChip
+import com.mukhtabir.android.ui.components.AppBottomSheet
 import com.mukhtabir.android.ui.components.AppCard
 import com.mukhtabir.android.ui.components.AppCardBody
 import com.mukhtabir.android.ui.components.AppNavRow
@@ -65,9 +83,14 @@ import com.mukhtabir.android.ui.components.activityCalendarCells
 import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.theme.AppTheme
 import com.mukhtabir.android.ui.quiz.quizModeLabel
+import com.mukhtabir.android.ui.quiz.SavedSession
 import com.mukhtabir.android.util.formatNumber
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -98,6 +121,8 @@ fun HomeRoute(
     draftStore: LearnerStorage,
     onOpenAssignedExam: (Long?) -> Unit,
     onOpenOfflineStudy: () -> Unit,
+    sessionService: LearnerSessions,
+    onContinueQuiz: (QuizResumeTarget) -> Unit,
 ) {
     val viewModel: DashboardViewModel = viewModel(
         key = "dashboard-${user.id}",
@@ -113,6 +138,34 @@ fun HomeRoute(
     }
     var collectionsCount by remember(user.id, draftStore) { mutableStateOf(0) }
     var pendingStudy by remember(user.id, draftStore) { mutableStateOf(false) }
+    var pendingOrdinarySync by remember(user.id, draftStore) { mutableStateOf(false) }
+    var savedQuizzes by remember(user.id, sessionService) { mutableStateOf(emptyList<SavedSession>()) }
+    var quizReadBusy by remember(user.id, sessionService) { mutableStateOf(canStartTests) }
+    var quizReadError by remember(user.id, sessionService) { mutableStateOf<Throwable?>(null) }
+    var quizReadJob by remember(user.id, sessionService) { mutableStateOf<Job?>(null) }
+    var chooseQuiz by rememberSaveable(user.id) { mutableStateOf(false) }
+    val refreshQuizzes: () -> Unit = {
+        quizReadJob?.cancel()
+        if (canStartTests) {
+            quizReadBusy = true
+            quizReadJob = scope.launch {
+                try {
+                    savedQuizzes = coroutineScope {
+                        TestMode.values().map { mode ->
+                            async { SavedSession(mode, sessionService.status(mode)) }
+                        }.awaitAll()
+                    }.filter { it.progress.sessionId != null }.distinctBy { it.progress.sessionId }
+                    quizReadError = null
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
+                    quizReadError = error
+                } finally {
+                    if (kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]?.isActive == true) quizReadBusy = false
+                }
+            }
+        }
+    }
     var pendingPacks by remember(user.id, draftStore) { mutableStateOf(0) }
     var completionReadError by remember(user.id, draftStore) { mutableStateOf<Throwable?>(null) }
     var completionReadJob by remember(user.id, draftStore) { mutableStateOf<Job?>(null) }
@@ -128,6 +181,7 @@ fun HomeRoute(
             session.onSuccess { saved ->
                 localSession = saved?.session?.takeIf { it.isActive }
                 pendingStudy = saved != null && saved.locallyFinished && saved.session.mode == TestMode.STUDY.path
+                pendingOrdinarySync = saved?.answers?.isNotEmpty() == true
             }
             packs.onSuccess { rows ->
                 collectionsCount = rows.size
@@ -143,6 +197,7 @@ fun HomeRoute(
         finishRecovery=draftStore.readFinish(user.id)
         answerRecovery=draftStore.read(user.id)
         refreshCompletions()
+        refreshQuizzes()
     }
     androidx.compose.runtime.LaunchedEffect(viewModel) {
         viewModel.load(DashboardSection.TIPS)
@@ -151,8 +206,11 @@ fun HomeRoute(
     androidx.compose.runtime.LaunchedEffect(viewModel, canStartTests) {
         viewModel.initializeToday(canStartTests)
     }
-    androidx.compose.runtime.DisposableEffect(user.id, draftStore) {
-        onDispose { completionReadJob?.cancel() }
+    androidx.compose.runtime.DisposableEffect(user.id, draftStore, sessionService) {
+        onDispose {
+            completionReadJob?.cancel()
+            quizReadJob?.cancel()
+        }
     }
     RefreshOnResume(refreshHome)
 
@@ -160,11 +218,36 @@ fun HomeRoute(
         finishRecovery.isFailure || finishRecovery.getOrNull() != null
     val lastExam = masterRecovery.getOrNull()
     val examNeedsReview = masterRecovery.isFailure || lastExam?.draft != null || lastExam?.finishPending == true
+    val localQuiz = localSession?.let { session ->
+        TestMode.values().firstOrNull { it.path == session.mode }?.let { mode ->
+            SavedSession(mode, com.mukhtabir.android.data.remote.SessionProgressDto(
+                sessionId = session.sessionId, questionIds = session.questionIds,
+                currentIndex = session.currentIndex, isActive = true))
+        }
+    }
+    val readyQuizzes = if (quizReadError == null) savedQuizzes else listOfNotNull(localQuiz)
+    val openQuiz: (SavedSession) -> Unit = { saved ->
+        saved.progress.sessionId?.let { id ->
+            chooseQuiz = false
+            onContinueQuiz(QuizResumeTarget(user.id, saved.mode, id))
+        }
+    }
+    if (chooseQuiz && readyQuizzes.isNotEmpty() && canStartTests && !needsReview && !pendingStudy && !pendingOrdinarySync && !examNeedsReview) {
+        AppBottomSheet(stringResource(R.string.quiz_choose_saved), onDismiss = { chooseQuiz = false }) {
+            readyQuizzes.forEach { saved ->
+                AppButton({ openQuiz(saved) }, Modifier.fillMaxWidth(), enabled = !quizReadBusy) {
+                    SavedQuizPosition(saved)
+                }
+            }
+        }
+    }
     val ordinaryAction = when {
         !canStartTests -> null
         needsReview -> HomePrimaryAction(R.string.flow_resolve, onOpenQuizzes)
         pendingStudy -> HomePrimaryAction(R.string.home_review_saved_study, onOpenQuizzes)
-        localSession != null -> HomePrimaryAction(R.string.flow_resume, onOpenQuizzes)
+        pendingOrdinarySync -> HomePrimaryAction(R.string.flow_resolve, onOpenQuizzes)
+        readyQuizzes.size > 1 -> HomePrimaryAction(R.string.quiz_choose_saved) { chooseQuiz = true }
+        readyQuizzes.size == 1 -> HomePrimaryAction(R.string.quiz_continue_session) { openQuiz(readyQuizzes.single()) }
         else -> null
     }
     val offlineAction = HomePrimaryAction(R.string.home_review_offline_uploads, onOpenOfflineStudy)
@@ -202,7 +285,13 @@ fun HomeRoute(
                     horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.tightGap)) {
                         Text(stringResource(R.string.welcome, user.displayName),
-                            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+                        state.currentStreak?.let { streak ->
+                            AppStatusChip(stringResource(R.string.home_streak, formatNumber(streak)),
+                                AppStatusKind.WARNING, modifier = Modifier.heightIn(min = AppLayoutTokens.touchTarget)
+                                    .clickable(role = Role.Button, onClick = onOpenActivity),
+                                icon = Icons.Outlined.LocalFireDepartment)
+                        }
                         Text(stringResource(R.string.home_intro), style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -229,14 +318,8 @@ fun HomeRoute(
                                     R.string.master_recovery_storage else R.string.master_reopen_hint))
                                 needsReview && ordinaryAction != null -> Text(stringResource(if (finishRecovery.isFailure || answerRecovery.isFailure)
                                     R.string.quiz_finish_storage_error else R.string.quiz_finish_home_hint))
-                                ordinaryAction != null -> localSession?.let { session ->
-                                    val mode = TestMode.values().firstOrNull { it.path == session.mode }
-                                    if (mode != null) Text(quizModeLabel(mode), style = MaterialTheme.typography.titleSmall)
-                                    if (session.currentIndex in session.questionIds.indices) {
-                                        Text(stringResource(R.string.session_position, formatNumber(session.currentIndex + 1),
-                                            formatNumber(session.questionIds.size)))
-                                    }
-                                }
+                                ordinaryAction?.label == R.string.quiz_continue_session ->
+                                    readyQuizzes.singleOrNull()?.let { SavedQuizPosition(it) }
                                 pendingPacks > 0 -> Text(stringResource(R.string.flow_ready_count, formatNumber(pendingPacks)))
                                 ordinaryAction == null && completionReadError == null && canStartTests ->
                                     Text(stringResource(R.string.study_now_description))
@@ -261,8 +344,16 @@ fun HomeRoute(
                     if (readError != null && !examNeedsReview && ordinaryAction == null) {
                         AppRecoveryPanel(message = stringResource(R.string.home_pending_completion_read_error),
                             throwable = readError, onRetry = refreshCompletions)
+                    } else if (canStartTests && quizReadError != null && ordinaryAction == null && !examNeedsReview) {
+                        AppRecoveryPanel(stringResource(R.string.quiz_saved_read_failed), throwable = quizReadError,
+                            onRetry = refreshQuizzes, retryEnabled = !quizReadBusy)
+                        AppTextButton(onOpenQuizzes) { Text(stringResource(R.string.nav_practice)) }
                     } else {
-                        AppButton(primary.onClick, Modifier.fillMaxWidth(), enabled = !state.studyLoading) {
+                        AppButton(primary.onClick, Modifier.fillMaxWidth(), enabled = !state.studyLoading &&
+                            (!canStartTests || !quizReadBusy || examNeedsReview || needsReview || pendingStudy || pendingOrdinarySync)) {
+                            if (primary.label == R.string.study_now_start || primary.label == R.string.quiz_continue_session) {
+                                AppButtonIcon(Icons.Filled.PlayArrow)
+                            }
                             Text(stringResource(primary.label))
                         }
                     }
@@ -293,13 +384,10 @@ fun HomeRoute(
                     }
                     if (todayFresh) {
                         val metrics = buildList {
-                            state.currentStreak?.let {
-                                add(HomeMetricData(formatNumber(it), stringResource(R.string.home_streak_label), onOpenActivity))
-                            }
                             if (canStartTests) {
-                                add(HomeMetricData(formatNumber(state.srsDueCount), stringResource(R.string.home_due_reviews_label)))
-                                add(HomeMetricData(formatNumber(state.todayAttempts.wrongOpen), stringResource(R.string.nav_mistakes), onOpenMistakes))
-                                add(HomeMetricData(formatNumber(state.todayAttempts.fragileCorrect), stringResource(R.string.nav_fragile), onOpenFragile))
+                                add(HomeMetricData(formatNumber(state.srsDueCount), stringResource(R.string.home_due_reviews_label), Icons.Outlined.EventAvailable))
+                                add(HomeMetricData(formatNumber(state.todayAttempts.wrongOpen), stringResource(R.string.nav_mistakes), Icons.Outlined.ErrorOutline, onOpenMistakes))
+                                add(HomeMetricData(formatNumber(state.todayAttempts.fragileCorrect), stringResource(R.string.nav_fragile), Icons.Outlined.WarningAmber, onOpenFragile))
                             }
                         }
                         if (metrics.isNotEmpty()) {
@@ -321,8 +409,8 @@ fun HomeRoute(
                             ErrorState(throwable = it, onRetry = { viewModel.load(DashboardSection.OVERVIEW, force = true) })
                         }
                         if (DashboardSection.OVERVIEW in state.loaded) HomeMetrics(listOf(
-                            HomeMetricData(formatNumber(state.attempts.totalSeen), stringResource(R.string.home_questions_seen)),
-                            HomeMetricData(formatNumber(state.bookmarkCount), stringResource(R.string.bookmarks), onOpenBookmarks),
+                            HomeMetricData(formatNumber(state.attempts.totalSeen), stringResource(R.string.home_questions_seen), Icons.Outlined.Quiz),
+                            HomeMetricData(formatNumber(state.bookmarkCount), stringResource(R.string.bookmarks), Icons.Outlined.BookmarkBorder, onOpenBookmarks),
                         ))
                     }
                 }
@@ -407,7 +495,7 @@ private fun DashboardCard(
     }
 }
 
-private data class HomeMetricData(val value: String, val label: String, val onClick: (() -> Unit)? = null)
+private data class HomeMetricData(val value: String, val label: String, val icon: ImageVector, val onClick: (() -> Unit)? = null)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -415,7 +503,9 @@ private fun HomeMetrics(metrics: List<HomeMetricData>) {
     AppTileGrid(metrics.size) { index, tileModifier ->
         val metric=metrics[index]
         AppMetricTile(metric.value, metric.label, tileModifier, onClick = metric.onClick,
-            accent = if (metric.onClick == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary)
+            accent = if (metric.onClick == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+            valueStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+            icon = metric.icon)
     }
 }
 
@@ -426,3 +516,13 @@ private fun HomeActivity(activity: StreakHistoryDto) {
 }
 
 private data class HomePrimaryAction(val label: Int, val onClick: () -> Unit)
+
+@Composable
+private fun SavedQuizPosition(saved: SavedSession) {
+    Column {
+        Text(quizModeLabel(saved.mode))
+        val total = saved.progress.questionIds.size
+        if (total > 0) Text(stringResource(R.string.session_position,
+            formatNumber((saved.progress.currentIndex + 1).coerceIn(1, total)), formatNumber(total)))
+    }
+}

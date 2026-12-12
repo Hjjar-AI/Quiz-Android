@@ -38,7 +38,7 @@ fun AppBottomSheet(title: String, onDismiss: () -> Unit, size: AppSheetSize,
             // Respect the actual modal constraints (including IME/short windows), not just screen height.
             val viewport = minOf(requestedHeight, maxHeight)
             val header: @Composable () -> Unit = {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     AppIconButton(onDismiss) { Icon(Icons.Filled.Close, stringResource(R.string.close)) }
                 }

@@ -160,6 +160,7 @@ fun FragileRoute(
     userId: Long,
     onStartQuestions: (com.mukhtabir.android.data.remote.TestMode, List<Long>, String) -> Unit,
     onOpenQuestion: (Long) -> Unit,
+    onBrowseLibrary: (() -> Unit)? = null,
 ) {
     val viewModel: FragileViewModel = viewModel(
         key = "fragile-$userId",
@@ -185,5 +186,6 @@ fun FragileRoute(
         error = state.error, hasUnknownError = state.hasUnknownError, canPractice = canStartSessions,
         imageRepository = imageRepository, onPractice = { showPractice = true }, onRetry = viewModel::retry,
         onPrevious = viewModel::previousPage, onNext = viewModel::nextPage, onOpenQuestion = onOpenQuestion,
+        onBrowseLibrary = onBrowseLibrary,
     )
 }

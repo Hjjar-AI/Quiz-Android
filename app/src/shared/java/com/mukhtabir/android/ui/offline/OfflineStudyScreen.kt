@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -304,6 +305,7 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
                             confirmBank = true
                         }
                     }, modifier = Modifier.fillMaxWidth(), enabled = canDownload && (mode == OfflineDownloadMode.IDS || bankReady)) {
+                        AppButtonIcon(Icons.Filled.Download)
                         Text(stringResource(R.string.offline_download))
                     }
                 }
@@ -318,7 +320,9 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
                 if (s.bankDownloading) AppLoadingRow(stringResource(R.string.offline_bank_running))
             }
             if (s.materials.isEmpty() && !s.busy && !s.storageFailed && s.error == null) item {
-                EmptyState(stringResource(R.string.offline_empty))
+                EmptyState(stringResource(R.string.offline_empty), icon = Icons.Filled.Download,
+                    actionLabel = if (localOnly) null else stringResource(R.string.offline_manage_downloads),
+                    onAction = if (localOnly) null else ({ managingDownloads = true }), prominent = true)
             }
             s.materials.forEach {material -> item(key=material.pack.id) {
                 AppCard(Modifier.fillMaxWidth()) {Column(Modifier.padding(AppLayoutTokens.denseCardInsets),verticalArrangement=Arrangement.spacedBy(AppLayoutTokens.controlGap)) {

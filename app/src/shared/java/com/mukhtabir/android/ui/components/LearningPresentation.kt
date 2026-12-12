@@ -10,6 +10,9 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -21,10 +24,13 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.ui.theme.AppShapes
+import com.mukhtabir.android.ui.theme.AppTheme
+import com.mukhtabir.android.ui.theme.contrastInk
 import com.mukhtabir.android.util.bidi
 import com.mukhtabir.android.util.formatDecimal
 import com.mukhtabir.android.util.formatNumber
@@ -33,7 +39,8 @@ import com.mukhtabir.android.util.formatSessionDuration
 /** Presentation only: callers retain navigation, deadline, ownership and write guards. */
 @Composable
 fun LearningSessionHeader(index: Int, total: Int, answered: Int, seconds: Int? = null,
-    overtime: Boolean = false, critical: Boolean = false, compact: Boolean = false, tools: @Composable () -> Unit = {}) {
+    overtime: Boolean = false, critical: Boolean = false, compact: Boolean = false,
+    action: (@Composable () -> Unit)? = null, tools: @Composable () -> Unit = {}) {
     Surface(color = if (critical) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
         shape = AppShapes.container) {
         BoxWithConstraints {
@@ -57,7 +64,8 @@ fun LearningSessionHeader(index: Int, total: Int, answered: Int, seconds: Int? =
                         modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
                     StableLearningClock(seconds)
                 }
-                if (critical) AppStatus(stringResource(R.string.session_time_critical))
+                if (critical) AppStatus(stringResource(R.string.session_time_critical), kind = AppStatusKind.WARNING)
+                action?.invoke()
                 if (!compact) {
                     val completed = answered.coerceIn(0, total.coerceAtLeast(0))
                     AppProgressBar(
@@ -135,17 +143,29 @@ fun LearningResultsHeadline(
     details: @Composable ColumnScope.() -> Unit = {},
 ) {
     val percent = accuracy?.takeIf(Double::isFinite) ?: if (total > 0) correct * 100.0 / total else 0.0
+    val scheme = MaterialTheme.colorScheme
+    val band = when {
+        percent >= 80 -> Triple(R.string.quiz_score_great, Icons.Outlined.CheckCircle, AppTheme.feedback.success)
+        percent >= 50 -> Triple(R.string.quiz_score_ok, Icons.Outlined.Info, AppTheme.feedback.info)
+        else -> Triple(R.string.quiz_score_low, Icons.Outlined.WarningAmber, AppTheme.feedback.warning)
+    }
+    val ink = contrastInk(band.third, listOf(scheme.primaryContainer, scheme.surface), 4.5)
     AppHero {
-        AppHeroRow(decoration = {
-            AppProgressRing((percent / 100).toFloat(), bidi("${formatDecimal(percent)}%"),
-                stringResource(R.string.quiz_metric_accuracy))
-        }) {
-            Column(verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-                Text(bidi("${formatNumber(correct)} / ${formatNumber(total)}"), style = MaterialTheme.typography.headlineLarge)
-                Text(stringResource(R.string.results_answer_counts, formatNumber(answered),
-                    formatNumber((total - answered).coerceAtLeast(0))))
-                details()
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+            Text(bidi("${formatDecimal(percent)}%"), color = ink,
+                style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+                textAlign = TextAlign.Center)
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+                Icon(band.second, null, tint = ink)
+                Text(stringResource(band.first), color = ink, style = MaterialTheme.typography.titleSmall)
             }
+            Text(bidi("${formatNumber(correct)} / ${formatNumber(total)}"), style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center)
+            Text(stringResource(R.string.results_answer_counts, formatNumber(answered),
+                formatNumber((total - answered).coerceAtLeast(0))), textAlign = TextAlign.Center)
+            details()
         }
     }
 }

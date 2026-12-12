@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
@@ -22,6 +23,8 @@ import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.ui.theme.AppShapes
 import com.mukhtabir.android.ui.theme.AppSurfaces
 import com.mukhtabir.android.ui.theme.AppTheme
+import com.mukhtabir.android.ui.theme.AppBorders
+import com.mukhtabir.android.ui.theme.contrastInk
 import com.mukhtabir.android.util.formatNumber
 
 /** Caller supplies reveal-safe feedback; this renderer never derives correctness. */
@@ -37,9 +40,15 @@ fun AnswerChoice(number: Int, text: String, modifier: Modifier = Modifier,
         accessibilityLabel?.let { contentDescription = it }
     },
         visual, enabled, onClick) {
-        Text("\u2066${formatNumber(number)}.\u2069",
-            Modifier.width(AppPresentationGeometry.choiceNumberWidth * LocalDensity.current.fontScale),
-            style = MaterialTheme.typography.bodyLarge)
+        val scheme = MaterialTheme.colorScheme
+        val badgeSize = 30.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        Surface(shape = AppShapes.indicator,
+            color = if (selected) scheme.primary else scheme.surfaceVariant,
+            contentColor = if (selected) scheme.onPrimary else scheme.onSurfaceVariant) {
+            Box(Modifier.size(badgeSize), contentAlignment = Alignment.Center) {
+                Text("\u2066${formatNumber(number)}\u2069", style = MaterialTheme.typography.labelLarge)
+            }
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.tightGap)) {
             ProvideTextStyle(MaterialTheme.typography.bodyLarge) {
                 if (markdown) MarkdownText(text, interactive = interactiveText)
@@ -251,8 +260,8 @@ fun AppMetricTile(value: String, label: String, modifier: Modifier = Modifier,
         Column(Modifier.fillMaxWidth().padding(AppLayoutTokens.denseCardInsets),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.tightGap)) {
-            icon?.let { Icon(it, contentDescription = null, tint = accent) }
-            Text(value, style = valueStyle, color = accent, textAlign = TextAlign.Center)
+            icon?.let { AppIconTile(it, accent) }
+            Text(value, style = valueStyle, color = contrastInk(accent, listOf(container), 4.5), textAlign = TextAlign.Center)
             Text(label, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             if (onClick != null) Icon(Icons.Filled.ChevronRight, contentDescription = null,
@@ -260,15 +269,24 @@ fun AppMetricTile(value: String, label: String, modifier: Modifier = Modifier,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    val border = BorderStroke(AppLayoutTokens.cardBorderWidth, AppTheme.questionSurfaces.border)
+    val border = BorderStroke(AppLayoutTokens.cardBorderWidth, AppBorders.subtle)
     if (onClick == null) Surface(modifier, shape = AppShapes.container, color = container,
         border = border, content = body)
     else Surface(onClick, modifier.heightIn(min = AppLayoutTokens.touchTarget),
         shape = AppShapes.container, color = container, border = border, content = body)
 }
 
+@Composable
+fun AppIconTile(icon: androidx.compose.ui.graphics.vector.ImageVector, accent: Color = MaterialTheme.colorScheme.primary) {
+    val fill = lerp(MaterialTheme.colorScheme.surface, accent, .12f)
+    Surface(shape = AppShapes.metadata, color = fill, contentColor = contrastInk(accent, listOf(fill), 3.0)) {
+        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(AppIconSize.small))
+        }
+    }
+}
+
 private object AppPresentationGeometry {
-    val choiceNumberWidth = 24.dp
     const val tileMaxColumns = 3
     val tileMinWidth = 112.dp
     val tileWidthAllowance = .5.dp

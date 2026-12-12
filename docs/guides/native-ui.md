@@ -20,9 +20,9 @@ Trace route → controller → service/DTO → Django/Vue before contract change
 
 - Case precedes question. Preserve frozen/withheld results and exam/recall reveal rules in every reader/translation. Revealed choices use 1dp feedback borders plus wrapping text/icons; unrevealed selection stays subdued. No correctness animation. Save overlays avoid layout shifts; navigation owns scroll reset.
 - Preserve Arabic/English/RTL, 48dp targets, headings/selection groups, keyboard focus, 200% text and reduced motion. Announce outcomes, never clock ticks. Localize display numbers/dates; keep protocol values unchanged and missing translations/dates explicit.
-- Default/Compact spacing stays tight. Amiri defaults in both locales and uses its bundled Bold face for titles and headlines. Retain saved fonts, real weights, the API 23–25 regular Amiri fallback for variable fonts and a 13sp metadata floor. Reading size/spacing/width/reset also apply to Help/Privacy. Coordinate shared palettes/keys with web/PDF.
+- Main and Demo use the original fresh-install spacing. Noto Sans Arabic is the Arabic default and Inter is the English default. The API 23–25 regular, medium, semibold and bold faces are static instances of the existing OFL-licensed variable fonts. Other supported variable fonts use Amiri on API 23–25. Preserve explicit font selections, Arabic line-height floors and the 13sp metadata floor. Reading size, spacing, width and reset also apply to Help/Privacy. Coordinate shared palette seeds and keys with Vue and PDF exports.
 - Fields preserve cursor/composition, Next/Done and memory-only password visibility. Collapsed sections retain forms. Editors protect dirty targets/exits, reveal/focus invalid fields and preserve drafts through failure; Categories flushes encrypted drafts before exit. See [recovery policy](offline-and-recovery.md).
-- Home prioritizes recovery/continuation; only fresh planner progress gets a ring. Heatmap includes session-only days; charts retain localized summaries and detailed values. Bookmarks filters apply to the loaded page; library labels explain combined/any-tag restrictions. Import cards retain status/reports/explicit uncertain-outcome review.
+- Home prioritizes saved-work recovery, then shows mode and question position for one ready ordinary quiz or offers a chooser for several. Continue checks and opens the exact session. The quiz header and system Back share the Pause and leave confirmation, and the dialog offers sync, retry or review when leaving is blocked. Exact-session status checks reconcile uncertain pause and resume without replaying writes. Only fresh planner progress gets a ring. Heatmap includes session-only days; charts retain localized summaries and detailed values. Bookmarks filters apply to the loaded page; library labels explain combined/any-tag restrictions. Import cards retain status/reports/explicit uncertain-outcome review.
 - Welcome/login use a scrollable keyboard-aware 520dp cap; server → language, with downloads/retry/help/privacy reachable. Demo learning stays separate from private progress. Personal History is user-scoped; all-user History and authoring/admin actions require their capabilities.
 
 ## Adaptive layouts
@@ -46,13 +46,15 @@ The [exam snapshot](../../app/src/demo/assets/reviewed_questions.json) uses the 
 
 The [Behavioral Psychology and 2026 Syrian Board snapshot](../../app/src/demo/assets/behavioral_and_syrian_board_2026.json) keeps the reviewed Arabic wording, answer keys, explanations, source labels, pages and tags. It uses the study exports for [Behavioral Psychology](../../../backend/import_data/extracted_and_reviewed/behavioral_psychology/import/questions.json), [April 2026](../../../backend/import_data/extracted_and_reviewed/syrian_board_april_2026/import/questions.json) and [January 2026](../../../backend/import_data/extracted_and_reviewed/syrian_board_january_2026/import/questions.json).
 
+From the Android root, run `python3 -B app/src/demo/check_demo_assets.py` with the reviewed exports present in the sibling backend checkout. The read-only check compares the files named in `DemoFixtures.kt` with the reviewed exports, verifies question order and metadata, and checks for duplicate IDs across the four files.
+
 Study and exam send queued answers at explicit sync. Recall submits directly. A lost response commits the sample write before reporting failure, so the ordinary recovery controls reconcile saved state. Downloaded practice remains available while disconnected. An explicit upload retry uses the frozen completion ID and data. The standalone demo sources reference no production app, HTTP transport, sign-in, account storage or server configuration.
 
 ## Shared design APIs
 
 - `AppButton`: Small/Medium/Large visual heights 32/36/48dp; Filled/Secondary/Outlined/Text; Default/Danger. All retain 48dp targets and wrapping. Primary/secondary aliases use Large, compact/outlined/text Medium. Destructive labels stay explicit.
 - `AppScreenBar` shares title/insets/navigation/actions; tabs/rail share the icon pill. `AppSheetSize`: Half/Standard/Full = 50/85/100%, bounded by available height; default Standard, question map Full; constrained sheets scroll actions.
-- `AppShapes`/`AppSurfaces` own semantic geometry/fills; keep component-only dimensions local. Titles 22/19/17sp, labels 15/14/13sp, headlines 34/30/26sp; preserve Arabic line-height floors. `SharedComponentPreviews.kt` covers modes/narrow Arabic/large text/Compact; source is not rendered evidence.
+- `AppShapes`/`AppSurfaces` own semantic geometry/fills; keep component-only dimensions local. Titles 22/19/17sp, labels 15/14/13sp, headlines 34/30/26sp; preserve Arabic line-height floors. `SharedComponentPreviews.kt` covers modes, narrow Arabic and large text; source is not rendered evidence.
 
 - `AppDrawerHeader`, `AppDrawerItem`, `AppTopBar`, and the primary navigation bar/rail are composed by the shared shell. Both apps use the shared grouped drawer and Settings shortcut. The demo supplies its branded title, local learner and connection simulation; the main app supplies the account and server controls. `AppDivider` separates Library and moderation rows as well as drawer, Profile and Login content.
 - `AppCheckboxRow` accepts a plain label or custom label and supporting content. Keep the checkbox passive inside the 48dp-minimum toggle row. Admin Users and Permissions keep their own selection and enablement rules.
@@ -77,9 +79,7 @@ Study and exam send queued answers at explicit sync. Recall submits directly. A 
 
 ### Optional UI priorities
 
-- Compare the Home page spacing and Light border preview on device before wider use.
 - Evaluate pinning Save and Discard in long editors.
-- Compare Comfortable spacing on narrow/large-text screens before adding it.
 
 ### Future consolidation shortlist
 
@@ -89,6 +89,6 @@ Only with real callers: labelled multi-series chart colors/markers, motion-gated
 
 Both apps use the shared transparent `@mipmap/ic_launcher` PNGs generated from [the square **مُختبِر** calligraphy master](../../artwork/app_icon.png). Run `python3 artwork/generate_launcher_icons.py` with FFmpeg to export all densities with the master’s framing. Verify readability and launcher normalization on a device.
 
-Both system splash screens use the launcher PNG in its original colors, with space around it inside Android's icon mask and a dark background for contrast. The in-app splash reveals that same PNG from right to left in both languages and honors reduced motion. The sign-in wordmark has its own generator, `python3 artwork/generate_startup_wordmark.py` (Fontconfig/Pango/Cairo).
+Both system splashes use the original launcher PNG at a larger size on the dark startup background. The shared in-app splash fits the emblem up to 224dp and sweeps right to left with an eased 650 ms reveal and gentle scale-up. Reduced motion shows the full emblem immediately. The sign-in wordmark has its own generator, `python3 artwork/generate_startup_wordmark.py` (Fontconfig/Pango/Cairo).
 
 Device diagnostics when authorized: `adb devices -l`, `adb shell pidof com.mukhtabir.android`, `adb logcat --pid=PID -v threadtime`. Signing stays external; verify minified serialization/navigation before distribution.

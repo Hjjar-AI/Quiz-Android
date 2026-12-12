@@ -78,6 +78,7 @@ fun QuizRoute(
     onOpenHistory: (() -> Unit)? = null,
     onSessionActiveChanged: (Boolean) -> Unit,
 ) {
+    val pendingResume by quizPresetHolder.resumeTarget.collectAsLifecycleState()
     val viewModel: QuizViewModel = viewModel(
         key = "quiz-$userId",
         factory = QuizViewModel.Factory(
@@ -91,6 +92,7 @@ fun QuizRoute(
             draftStore,
             preferences,
             imageRepository,
+            pendingResume,
         ),
     )
     val state by viewModel.state.collectAsLifecycleState()
@@ -136,7 +138,14 @@ fun QuizRoute(
     }
     LaunchedEffect(canUseBlueprint) {viewModel.configureBlueprintPermission(canUseBlueprint)}
     RefreshOnResume {viewModel.refreshMetadata()}
-    LaunchedEffect(Unit) { if (!state.setupLoaded && !state.isLoading) viewModel.initialize() }
+    LaunchedEffect(Unit) {
+        if (pendingResume == null && !state.setupLoaded && !state.isLoading) viewModel.initialize()
+    }
+    LaunchedEffect(pendingResume, state.isLoading, state.syncing) {
+        if (pendingResume != null && !state.isLoading && !state.syncing) {
+            quizPresetHolder.consumeResumeTarget()?.let(viewModel::requestResume)
+        }
+    }
     val sessionActive = state.session != null && state.results == null
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -149,8 +158,10 @@ fun QuizRoute(
     val sessionUi = state.toSessionPresentation()
     ConfirmedAnswerHaptics(state.confirmedSaveToken, display.haptics, foreground)
     var confirmPause by rememberSaveable(state.session?.sessionId) { mutableStateOf(false) }
-    DisposableEffect(sessionActive) {
-        onSessionActiveChanged(sessionActive)
+    var discardPauseDraft by rememberSaveable(state.session?.sessionId) { mutableStateOf(false) }
+    val sessionOwnsNavigation = sessionActive || state.openingSaved || pendingResume != null
+    DisposableEffect(sessionOwnsNavigation) {
+        onSessionActiveChanged(sessionOwnsNavigation)
         onDispose { onSessionActiveChanged(false) }
     }
     KeepSessionScreenOn(sessionActive)
@@ -159,25 +170,75 @@ fun QuizRoute(
     BackHandler {
         if (sessionActive) confirmPause = true else viewModel.pauseAndExit(onBack)
     }
-    if (confirmPause && sessionActive) AppConfirmationDialog(
+    if (confirmPause && sessionActive && !discardPauseDraft) AppConfirmationDialog(
         onDismissRequest = { if (!state.isLoading && !state.syncing) confirmPause = false },
         title = { Text(stringResource(R.string.session_pause_title)) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-            Text(stringResource(if (state.locallyFinished) R.string.offline_finish_leave
-                else if (state.queuedAnswers > 0) R.string.session_pause_sync_first else R.string.session_pause_message))
+        text = { Column(Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+            Text(stringResource(when {
+                state.pauseConfirmed -> R.string.quiz_pause_saved_cleanup
+                state.pauseNeedsReview -> R.string.quiz_pause_check_message
+                state.locallyFinished -> R.string.offline_finish_leave
+                state.queuedAnswers > 0 -> R.string.session_pause_sync_first
+                else -> R.string.session_pause_message
+            }))
             if (state.syncing) AppSaveStatus(stringResource(R.string.quiz_syncing))
+            else if (state.isLoading) AppLoadingIndicator(compact = true)
             if (state.syncError != null || state.error != null) ErrorState(throwable=state.syncError,message=state.error)
-            if (!sessionUi.canRequestPause && !state.isLoading && !state.syncing) {
-                Text(stringResource(R.string.session_pause_recovery_required))
+            if (!sessionUi.canRequestPause && !state.isLoading && !state.syncing && !state.pauseConfirmed) {
+                val conflict = state.syncConflict
+                val draft = state.pendingDraft
+                when {
+                    conflict != null -> {
+                        Text(stringResource(R.string.session_sync_conflict,
+                            com.mukhtabir.android.util.formatNumber(conflict.index + 1),
+                            com.mukhtabir.android.util.formatNumber(state.syncConflictAnswer ?: 0),
+                            com.mukhtabir.android.util.formatNumber(state.syncConflict.savedAnswer ?: 0)))
+                        AppOutlinedButton({ viewModel.resolveDownloadedConflict(true) }) {
+                            Text(stringResource(R.string.session_keep_device))
+                        }
+                        AppOutlinedButton({ viewModel.resolveDownloadedConflict(false) }) {
+                            Text(stringResource(R.string.session_keep_server))
+                        }
+                    }
+                    state.draftStorageFailed -> AppRecoveryPanel(stringResource(R.string.session_draft_storage_error),
+                        onRetry = if (state.pendingDraft == null && state.downloaded) viewModel::retryDownloadedStorage else viewModel::retryDraftStorage)
+                    state.finishStorageFailed -> AppRecoveryPanel(stringResource(R.string.quiz_finish_storage_error),
+                        onRetry = viewModel::retryFinishStorage)
+                    state.recoveryRequired || state.finishPending -> AppRecoveryPanel(
+                        stringResource(R.string.session_pause_recovery_required), onRetry = viewModel::initialize)
+                    draft != null -> {
+                        Text(stringResource(R.string.session_pause_recovery_required))
+                        draft.answer?.let { Text(stringResource(R.string.your_answer, it.toString())) }
+                        if (draft.preAnswer.isNotBlank()) Text(draft.preAnswer)
+                        if (state.draftCanRetry) AppOutlinedButton(viewModel::retryPendingDraft) { Text(stringResource(R.string.retry)) }
+                        else AppOutlinedButton(viewModel::initialize) { Text(stringResource(R.string.refresh)) }
+                        AppDangerTextButton({ discardPauseDraft = true }) { Text(stringResource(R.string.ux_discard_answer_draft)) }
+                    }
+                }
             }
         } },
         confirmButton = {
-            AppTextButton({ viewModel.pauseAndExit { confirmPause = false; onBack() } }, enabled = sessionUi.canRequestPause) {
-                Text(stringResource(if(state.queuedAnswers>0 && !state.locallyFinished)
-                    R.string.session_sync_pause_leave else R.string.pause_and_leave))
+            AppTextButton({ viewModel.pauseAndExit { confirmPause = false; onBack() } },
+                enabled = sessionUi.canRequestPause || state.pauseConfirmed && !state.isLoading) {
+                Text(stringResource(when {
+                    state.pauseConfirmed -> R.string.retry
+                    state.pauseNeedsReview -> R.string.refresh
+                    state.queuedAnswers > 0 && !state.locallyFinished -> R.string.session_sync_pause_leave
+                    else -> R.string.pause_and_leave
+                }))
             }
         },
-        dismissButton = { AppTextButton({ confirmPause = false },enabled=!state.isLoading && !state.syncing) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { AppTextButton({ confirmPause = false },enabled=!state.isLoading && !state.syncing) { Text(stringResource(R.string.quiz_stay)) } },
+    )
+    if (discardPauseDraft && sessionActive) AppConfirmationDialog(
+        onDismissRequest = { discardPauseDraft = false },
+        title = { Text(stringResource(R.string.session_draft_discard_title)) },
+        text = { Text(stringResource(R.string.session_draft_discard_message)) },
+        confirmButton = { AppDangerTextButton({ discardPauseDraft = false; viewModel.discardLocalDraft() }) {
+            Text(stringResource(R.string.ux_discard_answer_draft))
+        } },
+        dismissButton = { AppTextButton({ discardPauseDraft = false }) { Text(stringResource(R.string.cancel)) } },
     )
 
     // Consume any preset dropped by the Home / Mistakes / Fragile
@@ -237,7 +298,7 @@ fun QuizRoute(
             .padding(AppLayoutTokens.pageInsets),
         verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap),
     ) {
-        if (sessionActive) SessionHeader(sessionUi, viewModel.clock) {
+        if (sessionActive) SessionHeader(sessionUi, viewModel.clock, onPause = { confirmPause = true }) {
             SessionToolsMenu(state, sessionUi, viewModel, preferences, onPause = { confirmPause = true })
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -271,6 +332,14 @@ fun QuizRoute(
                 }
             }
             if (state.isLoading && state.questionPage == null) AppLoadingIndicator()
+            if (state.resumeUnavailable) {
+                AppStatus(stringResource(R.string.quiz_saved_unavailable), kind = AppStatusKind.WARNING)
+                AppOutlinedButton(viewModel::initialize) { Text(stringResource(R.string.nav_practice)) }
+            }
+            if (sessionActive && !confirmPause && (state.pauseNeedsReview || state.pauseConfirmed)) {
+                AppRecoveryPanel(stringResource(if (state.pauseConfirmed) R.string.quiz_pause_saved_cleanup
+                    else R.string.quiz_pause_check_message), onRetry = { confirmPause = true }, retryEnabled = !state.isLoading)
+            }
             if (state.locallyFinished) Text(stringResource(R.string.offline_finished_session),
                 style = MaterialTheme.typography.bodySmall)
             if (state.error != null || state.hasUnknownError) {
@@ -377,7 +446,7 @@ fun QuizRoute(
                     onPractice = { mode, ids, label -> viewModel.practiceResults(com.mukhtabir.android.core.QuizPreset(mode, ids, label)) },
                     onCategory = viewModel::studyResultCategory,
                 )
-                state.questionPage != null -> QuizQuestionContent(state.copy(isLoading = state.isLoading || state.locallyFinished || state.recoveryRequired || state.pendingDraft != null || state.draftStorageFailed ||
+                state.questionPage != null -> QuizQuestionContent(state.copy(isLoading = state.isLoading || state.locallyFinished || state.recoveryRequired || state.pauseNeedsReview || state.pauseConfirmed || state.pendingDraft != null || state.draftStorageFailed ||
                     (state.mode != TestMode.RECALL && !state.downloaded) ||
                     (state.syncConflict != null && state.syncConflict?.index == state.questionPage?.index)), imageRepository, viewModel)
                 state.setupLoaded -> {

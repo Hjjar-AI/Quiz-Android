@@ -257,8 +257,7 @@ fun CategoriesRoute(service: CategoryService, canManage: Boolean, store: Session
         }
         items(s.items,key={it.id}) { item ->
             AppCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(AppLayoutTokens.denseCardInsets)) {Row {
-                val known=categoryIconOptions.firstOrNull {it.value==item.icon}
-                Icon(iconFor(known?.nativeIcon ?: MaterialIcons.CATEGORIES),contentDescription=null)
+                CategoryIconTile(item.icon, item.color)
                 Text(item.name,Modifier.weight(1f))
             };item.description?.let {Text(it)}
                 if(canManage) Column {AppOutlinedButton({if(dirty) {nextEditor=item;discardEditor=true} else vm.edit(item)},enabled=editable) {Text(stringResource(R.string.edit))}
@@ -287,7 +286,7 @@ fun CategoriesRoute(service: CategoryService, canManage: Boolean, store: Session
         LazyColumn(Modifier.selectableGroup()) { items(categoryIconOptions,key={it.value}) { option ->
             AppRadioRow(stringResource(option.label), selected=s.draft.icon==option.value,
                 enabled=editable, onClick={vm.field(icon=option.value);iconPicker=false},
-                leadingIcon={Icon(iconFor(option.nativeIcon),contentDescription=null)})
+                leadingIcon={Icon(option.nativeIcon, contentDescription = null)})
         }
         if(categoryIconOptions.none {it.value==s.draft.icon}) item {Text(stringResource(R.string.category_icon_selected,s.draft.icon))} }
     },confirmButton={AppTextButton({iconPicker=false}) {Text(stringResource(R.string.close))}})

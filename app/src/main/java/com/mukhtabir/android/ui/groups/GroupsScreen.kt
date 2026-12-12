@@ -2,6 +2,9 @@
 
 package com.mukhtabir.android.ui.groups
 
+import androidx.compose.material.icons.outlined.MilitaryTech
+import androidx.compose.ui.graphics.Color
+import com.mukhtabir.android.ui.theme.contrastInk
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -257,7 +260,21 @@ fun GroupsRoute(service: GroupService, userId: Long) {
                     Column(Modifier.fillMaxWidth().padding(AppLayoutTokens.denseCardInsets),verticalArrangement=Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
                         Text(row.fullName.ifBlank { row.username },style=MaterialTheme.typography.titleMedium)
                         if(row.userId==userId) Text(stringResource(R.string.group_self))
-                        if(row.rank>0) Text(stringResource(R.string.group_rank,formatNumber(row.rank)))
+                        if (row.rank > 0) {
+                            val medal = when (row.rank) {
+                                1 -> Color(0xFF996800)
+                                2 -> Color(0xFF646F7F)
+                                3 -> Color(0xFF99582C)
+                                else -> null
+                            }
+                            val colors = MaterialTheme.colorScheme
+                            val ink = medal?.let { contrastInk(it, listOf(colors.surface), 4.5) } ?: colors.onSurface
+                            Row(verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+                                if (medal != null) Icon(Icons.Outlined.MilitaryTech, contentDescription = null, tint = ink)
+                                Text(stringResource(R.string.group_rank, formatNumber(row.rank)), color = ink)
+                            }
+                        }
                         Text(stringResource(R.string.leaderboard_score, com.mukhtabir.android.util.formatNumber(row.questionsAnswered), row.accuracy))
                         AppMetadataRow(listOf(stringResource(R.string.group_streak,formatNumber(row.currentStreak))))
                     }

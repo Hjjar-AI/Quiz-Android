@@ -48,7 +48,7 @@ fun AppHero(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
     Surface(modifier.fillMaxWidth(), shape = AppShapes.hero,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        tonalElevation = AppLayoutTokens.heroElevation) {
+        shadowElevation = AppLayoutTokens.heroElevation) {
         Column(Modifier.padding(AppLayoutTokens.cardInsets),
             verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap), content = content)
     }

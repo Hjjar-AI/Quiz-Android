@@ -100,6 +100,11 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
                 navController.navigateTopLevel(AppRoutes.QUIZZES)
             },
             onOpenQuizzes = { navController.navigateTopLevel(AppRoutes.QUIZZES) },
+            sessionService = container.testSessionService,
+            onContinueQuiz = { target ->
+                container.quizPresetHolder.resume(target)
+                navController.navigateTopLevel(AppRoutes.QUIZZES)
+            },
             onOpenBookmarks = { navController.navigateTopLevel(AppRoutes.BOOKMARKS) },
             onOpenMistakes = { navController.navigateTopLevel(AppRoutes.MORE_MISTAKES) },
             onOpenFragile = { navController.navigateTopLevel(AppRoutes.MORE_FRAGILE) },
@@ -156,6 +161,7 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
                 service = container.historyService,
                 imageRepository = container.imageRepository,
                 onBack = { navController.popBackStack() },
+                onOpenQuizzes = if (user.has("tests.start")) ({ navController.navigateTopLevel(AppRoutes.QUIZZES) }) else null,
             )
         }
     }
@@ -410,6 +416,7 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
                         pageSize = displayPreferences.perPage.takeIf { it > 0 } ?: publicConfig.itemsPerPage,
                         onStartQuestions = startQuestions,
                         onOpenQuestion = { id -> navController.navigateContent("more/questions/$id") },
+                        onBrowseLibrary = { navController.navigateTopLevel(AppRoutes.MORE_QUESTIONS) },
                     )
                 } else {
                     MistakesRoute(
@@ -421,6 +428,7 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
                         pageSize = displayPreferences.perPage.takeIf { it > 0 } ?: publicConfig.itemsPerPage,
                         onStartQuestions = startQuestions,
                         onOpenQuestion = { id -> navController.navigateContent("more/questions/$id") },
+                        onBrowseLibrary = { navController.navigateTopLevel(AppRoutes.MORE_QUESTIONS) },
                     )
                 }
             }

@@ -28,14 +28,12 @@ object AppControlTokens {
     const val disabledContentAlpha = .62f
     const val disabledContainerAlpha = .08f
     const val disabledBorderAlpha = .25f
-    const val cardBorderAlpha = .35f
-    const val explanationBorderAlpha = .55f
     const val scrollTrackAlpha = .22f
     const val scrollThumbAlpha = .72f
     const val correctChoiceTint = .075f
     const val incorrectChoiceTint = .06f
     const val selectedChoiceTint = .08f
-    const val bannerTint = .08f
+    const val bannerTint = .05f
 }
 
 /** Icon sizes are visual only; interactive controls retain the shared 48dp target. */
@@ -92,7 +90,7 @@ object AppLayoutTokens {
     val denseCardInsets: PaddingValues @Composable get() = PaddingValues(horizontal = denseCardPadding, vertical = denseCardVerticalPadding)
     val tightGap: androidx.compose.ui.unit.Dp @Composable get() = AppTheme.spacing.content
     val shellVerticalPadding = 0.dp
-    val bottomNavigationHeight = 48.dp
+    val bottomNavigationHeight = 56.dp
     val bottomNavigationHorizontalPadding = 4.dp
     val navigationItemInsets = PaddingValues(horizontal = 4.dp, vertical = 1.dp)
     val libraryPadding = 12.dp

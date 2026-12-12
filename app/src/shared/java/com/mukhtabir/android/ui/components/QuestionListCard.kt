@@ -3,14 +3,18 @@ package com.mukhtabir.android.ui.components
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.data.remote.LearnerImages
+import com.mukhtabir.android.data.remote.CategoryDto
 import com.mukhtabir.android.data.remote.QuestionDto
 import com.mukhtabir.android.data.remote.localizedForDisplay
 
@@ -34,11 +38,28 @@ fun QuestionListCard(question: QuestionDto, imageRepository: LearnerImages, onOp
                     tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             QuestionImage(question.imageUrl, imageRepository, maxHeight = QuestionListCardGeometry.listImageMaxHeight)
-            AppMetadataRow(listOfNotNull(question.categoryName, question.difficulty.takeIf(String::isNotBlank)?.let { difficultyLabel(it) },
-                if (question.verified) null else stringResource(R.string.unverified)), separated = true)
+            QuestionListMetadata(question)
             QuestionContext(question)
             actions()
         }
+    }
+}
+
+@Composable
+fun QuestionListMetadata(question: QuestionDto, category: CategoryDto? = null, showVerified: Boolean = false) {
+    AppActionRow {
+        (category?.name ?: question.categoryName)?.takeIf(String::isNotBlank)?.let { name ->
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+                CategoryIconTile(category?.icon, category?.color ?: question.categoryColor)
+                Text(name, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        question.difficulty.takeIf(String::isNotBlank)?.let {
+            AppStatusChip(difficultyLabel(it), icon = Icons.Outlined.Speed)
+        }
+        if (!question.verified) AppStatusChip(stringResource(R.string.unverified), AppStatusKind.WARNING)
+        else if (showVerified) AppStatusChip(stringResource(R.string.verified), AppStatusKind.SUCCESS)
     }
 }
 

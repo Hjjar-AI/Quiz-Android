@@ -7,6 +7,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -58,7 +59,32 @@ private val DarkColors = darkColorScheme(
 internal fun previewThemeColors(preference: com.mukhtabir.android.core.ThemePreference, systemDark: Boolean): androidx.compose.material3.ColorScheme {
     val dark = if(preference == com.mukhtabir.android.core.ThemePreference.SYSTEM) systemDark
         else preference in com.mukhtabir.android.core.AppPreferences.DARK_THEMES
-    return themedColors(if(dark) DarkColors else LightColors,preference)
+    return componentColors(themedColors(if(dark) DarkColors else LightColors,preference))
+}
+
+private fun componentColors(colors: androidx.compose.material3.ColorScheme): androidx.compose.material3.ColorScheme {
+    val selected = lerp(colors.surface, colors.primary, .14f)
+    val mutedSelection = lerp(colors.surface, colors.primary, .09f)
+    val info = lerp(colors.surface, colors.tertiary, .12f)
+    return colors.copy(primaryContainer = selected,
+        onPrimaryContainer = contrastInk(colors.onSurface, listOf(selected), 4.5),
+        secondaryContainer = mutedSelection,
+        onSecondaryContainer = contrastInk(colors.onSurface, listOf(mutedSelection), 4.5),
+        tertiaryContainer = info,
+        onTertiaryContainer = contrastInk(colors.onSurface, listOf(info), 4.5),
+        outlineVariant = lerp(colors.surface, colors.outline, .30f))
+}
+
+object AppBorders {
+    val subtle: Color @Composable get() = MaterialTheme.colorScheme.outlineVariant
+    val strong: Color @Composable get() {
+        val colors = MaterialTheme.colorScheme
+        return remember(colors) { colors.run { contrastInk(lerp(surface, outline, .72f), listOf(surface, background), 3.0) } }
+    }
+    val focus: Color @Composable get() {
+        val colors = MaterialTheme.colorScheme
+        return remember(colors) { colors.run { contrastInk(primary, listOf(surface, background), 3.0) } }
+    }
 }
 
 data class FeedbackColors(val success: Color, val warning: Color, val info: Color)
@@ -92,10 +118,8 @@ data class AppSpacing(
     val denseCardVertical: androidx.compose.ui.unit.Dp = 2.dp,
     val pageSection: androidx.compose.ui.unit.Dp = 8.dp,
 )
-private val LocalSpacing = staticCompositionLocalOf { AppSpacing() }
-
 object AppTheme {
-    val spacing: AppSpacing @Composable get() = LocalSpacing.current
+    val spacing = AppSpacing()
     val feedback: FeedbackColors @Composable get() = LocalFeedback.current
     val questionSurfaces: QuestionSurfaces @Composable get() {
         val colors = MaterialTheme.colorScheme
@@ -131,7 +155,9 @@ private fun TextStyle.readableHeading(arabic: Boolean): TextStyle = copy(
 fun MukhtabirTheme(darkTheme: Boolean = isSystemInDarkTheme(), preference: com.mukhtabir.android.core.ThemePreference = com.mukhtabir.android.core.ThemePreference.SYSTEM,
     display: com.mukhtabir.android.core.DisplayPreferences = com.mukhtabir.android.core.DisplayPreferences(), content: @Composable () -> Unit) {
     val arabic = ConfigurationCompat.getLocales(LocalConfiguration.current)[0]?.language == "ar"
-    val resolvedFont = if (display.font == "default") "amiri" else display.font
+    val resolvedFont = if (display.font == "default") {
+        if (arabic) "noto-arabic" else "inter"
+    } else display.font
     val fontRes = when (resolvedFont) {
         "noto-arabic" -> com.mukhtabir.android.shared.R.font.noto_arabic
         "inter" -> com.mukhtabir.android.shared.R.font.inter
@@ -176,7 +202,7 @@ fun MukhtabirTheme(darkTheme: Boolean = isSystemInDarkTheme(), preference: com.m
     val feedbackSeed = if (preference == com.mukhtabir.android.core.ThemePreference.WEATHER)
         FeedbackColors(Color(0xFFB6F2CD), Color(0xFFFFE0A3), Color(0xFFC7EDFF))
     else if (darkTheme) FeedbackColors(Color(0xFF6BB98D), Color(0xFFE6CF45), Color(0xFF67B2D5)) else LocalFeedback.current
-    val palette = themedColors(if (darkTheme) DarkColors else LightColors, preference)
+    val palette = previewThemeColors(preference, darkTheme)
     val textSurfaces = androidx.compose.runtime.remember(palette, background) {
         val reader = readingSurfaces(palette)
         listOf(palette.background, palette.surface, palette.surfaceVariant,
@@ -192,8 +218,7 @@ fun MukhtabirTheme(darkTheme: Boolean = isSystemInDarkTheme(), preference: com.m
     val accessiblePalette = androidx.compose.runtime.remember(palette, textSurfaces) {
         palette.copy(error = contrastInk(palette.error, textSurfaces + palette.errorContainer, 4.5))
     }
-    val spacing = if (display.compact) AppSpacing(section = 3.dp, card = 4.dp, denseCard = 3.dp, content = 2.dp, cardVertical = 2.dp, denseCardVertical = 1.dp, pageSection = 6.dp) else AppSpacing()
-    CompositionLocalProvider(LocalSpacing provides spacing, LocalAppBackground provides background, LocalFeedback provides feedback, LocalNativeTypeface provides nativeTypeface, LocalReadingComfort provides display) {
+    CompositionLocalProvider(LocalAppBackground provides background, LocalFeedback provides feedback, LocalNativeTypeface provides nativeTypeface, LocalReadingComfort provides display) {
         MaterialTheme(colorScheme = accessiblePalette, typography = typography,
             shapes = shapes,
             content = content)

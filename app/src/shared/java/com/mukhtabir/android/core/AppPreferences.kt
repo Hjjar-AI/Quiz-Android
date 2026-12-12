@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class ThemePreference { SYSTEM, LIGHT, DARK, IRIS, BLOSSOM, LAGOON, SLATE, INK, AMBER, RUBY, MIDNIGHT, ONYX, CONTRAST, FOOD_DELIVERY, FITNESS_TRACKER, WEATHER, MATERIAL_YOU_LIGHT, MATERIAL_YOU_DARK }
 
-data class DisplayPreferences(val perPage: Int = 0, val difficulty: String = "", val compact: Boolean = false,
+data class DisplayPreferences(val perPage: Int = 0, val difficulty: String = "",
     val font: String = "default", val autoAdvance: Boolean = false, val sound: Boolean = true,
     val haptics: Boolean = false, val activityHeatmap: Boolean = false,
     val readingSize: Int = 100, val readingLeading: Int = 100,
@@ -29,7 +29,7 @@ class AppPreferences(context: Context) {
     private val _display = MutableStateFlow(DisplayPreferences(
         perPage = preferences.getInt("per_page", 0).takeIf { it in setOf(10, 20, 50, 100) } ?: 0,
         difficulty = preferences.getString("difficulty", "").orEmpty().takeIf { it in setOf("easy", "medium", "hard") }.orEmpty(),
-        compact = preferences.getBoolean("compact", false), font = preferences.getString("font", "default").takeIf { it in SUPPORTED_FONTS } ?: "default",
+        font = preferences.getString("font", "default").takeIf { it in SUPPORTED_FONTS } ?: "default",
         autoAdvance = preferences.getBoolean("auto_advance", false), sound = preferences.getBoolean("sound", true),
         haptics = preferences.getBoolean("haptics", false),
         activityHeatmap = preferences.getBoolean("activity_heatmap", false),
@@ -43,14 +43,14 @@ class AppPreferences(context: Context) {
         require(value.readingSize in 90..160 && value.readingLeading in 100..160 &&
             value.readingParagraphs in setOf(100, 150, 200) && value.readingWidth in setOf("full", "comfortable", "focused"))
         preferences.edit().putInt("per_page", value.perPage).putString("difficulty", value.difficulty)
-            .putBoolean("compact", value.compact).putString("font", value.font)
+            .remove("compact").putString("font", value.font)
             .putBoolean("auto_advance", value.autoAdvance).putBoolean("sound", value.sound)
             .putBoolean("haptics", value.haptics).putBoolean("activity_heatmap", value.activityHeatmap)
             .putInt("reading_size", value.readingSize).putInt("reading_leading", value.readingLeading)
             .putInt("reading_paragraphs", value.readingParagraphs).putString("reading_width", value.readingWidth).apply()
         _display.value = value
     }
-    fun resetDisplay() = setDisplay(_display.value.copy(perPage = 0, difficulty = "", compact = false))
+    fun resetDisplay() = setDisplay(_display.value.copy(perPage = 0, difficulty = ""))
     fun resetReading() = setDisplay(_display.value.copy(font = "default", readingSize = 100,
         readingLeading = 100, readingParagraphs = 100, readingWidth = "full"))
 

@@ -2,6 +2,12 @@
 
 Current evidence and pending verification only. Reusable implementation guidance stays in the [native UI](../guides/native-ui.md) and [offline/recovery](../guides/offline-and-recovery.md) guides.
 
+## 2026-12-13 Ordinary quiz continuation and Android polish
+
+Main and Demo share the visible pause confirmation, exact-session recovery and Home continuation. The shared UI now uses the fresh-install spacing, locale defaults and derived control colours. Results, category icons, the drawer and startup were updated. The app splash fits the larger emblem and eases its right-to-left reveal and scale. The bundled static Inter and Noto Sans Arabic faces were instantiated from the existing OFL-licensed assets using HarfBuzz 12.3.2, with each non-weight axis pinned to its default.
+
+Kotlin PSI parsed 50 changed production files. Source checks covered 438 string references in both languages and their indexed placeholders, 92 cached Compose icon imports, eight static font weights, seven byte-identical launcher PNGs, splash mask geometry and diff whitespace. APK compilation, JVM tests, rendered comparisons, TalkBack and live API behavior remain pending. ADB could not open its local listener for the quick baseline. [Remaining checks](../workPlan.md#december-android-polish-and-ordinary-quiz-verification)
+
 ## 2026-12-12 Learner UI consolidation
 
 Implemented shared spacing, semantic shapes, Amiri Bold headings, selection and status treatments, and common navigation, picker, reader and result components. Updated the main and demo learner shell and the Home, Practice, Library, Bookmarks, History, Analytics, Planner, Downloads, Profile and Settings flows. Main server setup, sign-in and assigned exams use the same controls. The Light tile previews a warm native border, and reading surfaces use the shared light/dark contrast derivation.

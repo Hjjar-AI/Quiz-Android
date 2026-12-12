@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +33,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -41,13 +46,31 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.ui.theme.AppShapes
+import com.mukhtabir.android.ui.theme.AppBorders
 import com.mukhtabir.android.ui.theme.AppSurfaces
 import com.mukhtabir.android.ui.theme.AppTheme
+import com.mukhtabir.android.ui.theme.contrastInk
 
 @Composable
-private fun appCardBorder() = BorderStroke(AppLayoutTokens.cardBorderWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = AppControlTokens.cardBorderAlpha))
+private fun appCardBorder() = BorderStroke(AppLayoutTokens.cardBorderWidth, AppBorders.subtle)
+
+@Composable
+internal fun AppAccentCard(color: Color, accent: Color, modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier.fillMaxWidth(), shape = AppShapes.container, color = color,
+        contentColor = contrastInk(MaterialTheme.colorScheme.onSurface, listOf(color), 4.5)) {
+        Box(Modifier.drawBehind {
+            val stripe = 3.dp.toPx()
+            val start = if (layoutDirection == LayoutDirection.Rtl) size.width - stripe else 0f
+            drawRect(accent, Offset(start, 0f), Size(stripe, size.height))
+        }) {
+            Column(Modifier.fillMaxWidth().padding(start = 3.dp), content = content)
+        }
+    }
+}
 
 @Composable
 fun AppCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -63,7 +86,7 @@ fun AppCard(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean
     Card(onClick = onClick, modifier = modifier, enabled = enabled, shape = AppShapes.container,
         colors = CardDefaults.cardColors(containerColor = AppSurfaces.container),
         border = if (quietBorder) appCardBorder()
-            else BorderStroke(AppLayoutTokens.cardBorderWidth, MaterialTheme.colorScheme.outline),
+            else BorderStroke(AppLayoutTokens.cardBorderWidth, AppBorders.strong),
         content = content)
 }
 

@@ -37,7 +37,7 @@ internal data class SessionPresentation(
 
 internal fun QuizUiState.toSessionPresentation(): SessionPresentation {
     val total = questionPage?.total ?: session?.questionIds?.size ?: 0
-    val busy = isLoading || recoveryRequired || draftStorageFailed || (mode != TestMode.RECALL && !downloaded)
+    val busy = isLoading || recoveryRequired || pauseNeedsReview || pauseConfirmed || draftStorageFailed || (mode != TestMode.RECALL && !downloaded)
     val pauseBlocked = isLoading || recoveryRequired || draftStorageFailed || pendingDraft != null ||
         finishPending || finishStorageFailed || syncConflict != null
     val needsConfidence = mode.isLearningMode() && selectedAnswer != null && confidence == null
@@ -71,11 +71,13 @@ fun KeepSessionScreenOn(active: Boolean) {
 internal data class QuizClock(val seconds: Int = 0, val overtime: Boolean = false)
 
 @Composable
-internal fun SessionHeader(ui: SessionPresentation, clock: kotlinx.coroutines.flow.StateFlow<QuizClock>, tools: @Composable () -> Unit) {
+internal fun SessionHeader(ui: SessionPresentation, clock: kotlinx.coroutines.flow.StateFlow<QuizClock>,
+    onPause: () -> Unit, tools: @Composable () -> Unit) {
     val time by clock.collectAsLifecycleState()
     LearningSessionHeader(ui.index, ui.total, ui.answered.size,
         time.seconds, time.overtime,
-        ui.examDurationSeconds?.let { time.seconds.toLong() * 10 <= it } == true, tools = tools)
+        ui.examDurationSeconds?.let { time.seconds.toLong() * 10 <= it } == true,
+        action = { AppTextButton(onPause) { Text(stringResource(R.string.pause_and_leave)) } }, tools = tools)
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

@@ -51,6 +51,7 @@ fun AppDrawerContent(
     currentRoute: String?,
     enabled: Boolean,
     preferences: AppPreferences? = null,
+    role: String? = null,
     onNavigate: (String) -> Unit,
 ) {
     val selectedRoute = destinations.firstOrNull { it.route == currentRoute }?.route
@@ -62,7 +63,7 @@ fun AppDrawerContent(
             .then(if (pinSettings) Modifier else Modifier.verticalScroll(rememberScrollState()))
             .padding(horizontal = AppLayoutTokens.drawerHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.tightGap)) {
-            AppDrawerHeader(title, subtitle = subtitle, action = {
+            AppDrawerHeader(title, subtitle = subtitle, role = role, action = {
                 preferences?.let { AppThemePicker(it, enabled, iconOnly = true) }
             })
             // On short/large-text screens the whole drawer scrolls so no links are clipped.
@@ -108,7 +109,7 @@ private fun DrawerDestination(destination: MoreDestination,
         selected = selectedRoute == destination.route,
         onClick = { onNavigate(destination.route) },
         enabled = enabled,
-        icon = { Icon(iconFor(destination.iconName), null) },
+        icon = { Icon(iconFor(destination.iconName, selectedRoute == destination.route), null) },
     )
 }
 

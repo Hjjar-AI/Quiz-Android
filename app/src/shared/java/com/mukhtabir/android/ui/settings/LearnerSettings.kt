@@ -69,10 +69,7 @@ fun LearnerSettings(
             Text(stringResource(R.string.preferences_haptics_hint), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        AppSection(stringResource(R.string.settings_appearance), subtitle = listOf(
-            com.mukhtabir.android.ui.theme.themeLabel(theme),
-            stringResource(if (display.compact) R.string.preferences_compact else R.string.ui_spacing_standard)).joinToString(" · ")) {
-            AppSwitchRow(stringResource(R.string.preferences_compact), display.compact, onCheckedChange = { preferences.setDisplay(display.copy(compact = it)) } )
+        AppSection(stringResource(R.string.settings_appearance), subtitle = com.mukhtabir.android.ui.theme.themeLabel(theme)) {
             AppSectionHeading(stringResource(R.string.theme))
             AppThemePicker(preferences)
             ReadingComfortSettings(preferences, display)

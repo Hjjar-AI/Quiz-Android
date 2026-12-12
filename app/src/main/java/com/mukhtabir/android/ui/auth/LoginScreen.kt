@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +33,7 @@ import com.mukhtabir.android.ui.components.AppActionRow
 import com.mukhtabir.android.ui.components.AppButton
 import com.mukhtabir.android.ui.components.AppDivider
 import com.mukhtabir.android.ui.components.AppLaunchLayout
+import com.mukhtabir.android.ui.components.AppCard
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
 import com.mukhtabir.android.ui.components.AppPasswordField
@@ -60,7 +62,11 @@ fun LoginScreen(
             Image(painterResource(R.drawable.startup_wordmark), stringResource(R.string.app_name),
                 Modifier.height(LoginScreenGeometry.brandHeight), colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary))
         }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+        Text(stringResource(R.string.launch_practice_tagline), modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        AppCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
                 Text(stringResource(R.string.login_title), style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.semantics { heading() })
                 AppTextField(
@@ -101,6 +107,7 @@ fun LoginScreen(
                         Text(stringResource(R.string.sign_in))
                     }
                 }
+            }
         }
         if (onOffline != null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,

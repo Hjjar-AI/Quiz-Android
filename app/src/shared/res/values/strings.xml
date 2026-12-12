@@ -657,6 +657,12 @@
     <string name="more_admin">Administration</string>
     <string name="session_pause_title">Pause this session?</string>
     <string name="session_pause_message">Save progress and leave? You can resume this session later.</string>
+    <string name="quiz_choose_saved">Choose a saved quiz</string>
+    <string name="quiz_saved_read_failed">Could not check for saved quizzes.</string>
+    <string name="quiz_saved_unavailable">This saved quiz is no longer available.</string>
+    <string name="quiz_pause_check_message">Check whether your progress was saved before you leave.</string>
+    <string name="quiz_pause_saved_cleanup">Progress was saved. Retry clearing the temporary session copy before leaving.</string>
+    <string name="quiz_stay">Stay</string>
     <string name="pause_and_leave">Pause and leave</string>
     <string name="session_position">Question %1$s of %2$s</string>
     <string name="session_answered_progress">%1$s of %2$s answered</string>
@@ -861,7 +867,7 @@
     <string name="transfer_summary_csv">Participant summary CSV</string>
     <string name="transfer_matrix_csv">Question-by-participant matrix CSV</string>
     <string name="transfer_exam_scope">Select a visible exam or enter its ID. Result-view permissions are checked for this exam; access to the question-bank export tools is separate.</string>
-    <string name="font_default">App default (Amiri)</string>
+    <string name="font_default">App default (Inter)</string>
     <string name="font_system">Device font</string>
     <string name="account_generate_password">Generate temporary password</string>
     <string name="account_generate_confirm">Generate a new temporary password for @%1$s? This replaces the current password and requires a change at the next login. Any password typed in the fields above is ignored.</string>
@@ -1917,4 +1923,9 @@
     <string name="theme_more_options">More themes</string>
     <string name="server_replace_selected_file">Replace selected file</string>
     <string name="library_clear_last_failed">Could not clear the last-question shortcut. Try again.</string>
+    <string name="launch_practice_tagline">Practice questions and track your progress.</string>
+    <string name="quiz_score_great">Great result</string>
+    <string name="quiz_score_ok">Good progress</string>
+    <string name="quiz_score_low">Keep practicing</string>
+    <string name="history_empty">No completed sessions yet.</string>
 </resources>

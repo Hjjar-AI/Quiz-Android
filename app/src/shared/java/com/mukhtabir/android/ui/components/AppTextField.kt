@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import com.mukhtabir.android.shared.R
+import com.mukhtabir.android.ui.theme.AppBorders
 import com.mukhtabir.android.ui.theme.AppShapes
 import com.mukhtabir.android.util.ltrInputStyle
 
@@ -70,7 +72,7 @@ fun AppTextField(
             onNext = { focus.moveFocus(FocusDirection.Next) },
             onDone = { focus.clearFocus(); keyboard?.hide() }),
         singleLine = singleLine, maxLines = maxLines, minLines = minLines,
-        shape = AppShapes.control)
+        shape = AppShapes.control, colors = appFieldColors())
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -108,7 +110,7 @@ fun AppTextField(
             onNext = { focus.moveFocus(FocusDirection.Next) },
             onDone = { focus.clearFocus(); keyboard?.hide() }),
         singleLine = singleLine, maxLines = maxLines, minLines = minLines,
-        shape = AppShapes.control)
+        shape = AppShapes.control, colors = appFieldColors())
 }
 
 /** Visibility is memory-only and reset when the form leaves composition. */
@@ -149,4 +151,16 @@ private fun supportingFieldText(isError: Boolean, content: (@Composable () -> Un
             Box(Modifier.weight(1f)) { content() }
         }
     }
+}
+
+@Composable
+private fun appFieldColors() = MaterialTheme.colorScheme.run {
+    OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = surface,
+        unfocusedContainerColor = surface,
+        errorContainerColor = surface,
+        focusedBorderColor = AppBorders.focus,
+        unfocusedBorderColor = AppBorders.strong,
+        unfocusedLabelColor = onSurfaceVariant,
+    )
 }

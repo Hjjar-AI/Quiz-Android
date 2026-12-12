@@ -1,5 +1,7 @@
 package com.mukhtabir.android.ui.quiz
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +23,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.data.remote.TestMode
 import com.mukhtabir.android.ui.components.AppButton
+import com.mukhtabir.android.ui.components.AppButtonIcon
 import com.mukhtabir.android.ui.components.AppCard
 import com.mukhtabir.android.ui.components.AppConfirmationDialog
 import com.mukhtabir.android.ui.components.AppDangerTextButton
@@ -84,6 +87,7 @@ internal fun QuizSetupContent(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 QuizSelectionRow {
                     AppButton(onClick = viewModel::resumeSaved, enabled = !state.isLoading) {
+                        AppButtonIcon(Icons.Filled.PlayArrow)
                         Text(stringResource(R.string.quiz_continue_session))
                     }
                     AppDangerTextButton(onClick = { confirmDiscard = true }, enabled = !state.isLoading) {

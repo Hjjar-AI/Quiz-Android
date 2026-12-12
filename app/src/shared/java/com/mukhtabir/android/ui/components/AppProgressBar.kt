@@ -11,7 +11,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-enum class AppProgressBarSize(val thickness: Dp) { THIN(2.dp), STANDARD(4.dp), THICK(8.dp) }
+enum class AppProgressBarSize(val thickness: Dp) { THIN(2.dp), STANDARD(6.dp), THICK(8.dp) }
 
 /** Material supplies range semantics. Callers can associate a domain label with the range. */
 @Composable

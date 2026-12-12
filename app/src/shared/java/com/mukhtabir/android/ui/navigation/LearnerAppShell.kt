@@ -25,9 +25,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -90,6 +95,16 @@ fun LearnerAppShell(
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val showPrimaryNavigation = !sessionActive && !ShellNavigation.isFocused(currentRoute)
     val canOpenDrawer = !busy && showPrimaryNavigation
+    var scrolled by remember(currentRoute) { mutableStateOf(false) }
+    val scrollObserver = remember(currentRoute) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0) scrolled = false
+                else if (consumed.y < 0) scrolled = true
+                return Offset.Zero
+            }
+        }
+    }
     LaunchedEffect(canOpenDrawer) { if (!canOpenDrawer) drawer.close() }
     val navigatePrimary: (AppPrimaryDestination) -> Unit = { if (!busy) onNavigate(primaryRoutes.getValue(it)) }
 
@@ -99,7 +114,8 @@ fun LearnerAppShell(
         drawerContent = {
             ModalDrawerSheet {
                 AppDrawerContent(title, user.id, user.displayName, secondaryDestinations, currentRoute,
-                    enabled = canOpenDrawer, preferences = preferences) { route ->
+                    enabled = canOpenDrawer, preferences = preferences,
+                    role = com.mukhtabir.android.util.roleLabel(user.role)) { route ->
                     if (canOpenDrawer) {
                         if (currentRoute != route) onNavigate(route)
                         scope.launch { drawer.close() }
@@ -123,7 +139,7 @@ fun LearnerAppShell(
                         currentRoute != null && currentRoute !in primaryRoutes.values -> {
                             val titleRes = drawerDestinations.firstOrNull { it.route == currentRoute }?.labelRes
                                 ?: ShellNavigation.title(currentRoute)
-                            AppBackBar(stringResource(titleRes), enabled = !busy) { backDispatcher?.onBackPressed() }
+                            AppBackBar(stringResource(titleRes), enabled = !busy, scrolled = scrolled) { backDispatcher?.onBackPressed() }
                         }
                         !sessionActive -> AppTopBar(
                             when (currentRoute) {
@@ -131,7 +147,7 @@ fun LearnerAppShell(
                                 "quizzes" -> stringResource(R.string.nav_practice)
                                 "bookmarks" -> stringResource(R.string.bookmarks)
                                 else -> title
-                            }, enabled = canOpenDrawer, menuLabel = menuLabel,
+                            }, enabled = canOpenDrawer, menuLabel = menuLabel, scrolled = scrolled,
                             onMenu = { if (canOpenDrawer) scope.launch { drawer.open() } },
                             onSettings = { if (canOpenDrawer) onNavigate(settingsRoute) })
                     }
@@ -143,7 +159,7 @@ fun LearnerAppShell(
             ) { padding ->
                 Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                     if (useRail) AppPrimaryNavRail(primaryItems, selected, !busy, scale, navigatePrimary)
-                    Column(Modifier.weight(1f).fillMaxHeight(), content = content)
+                    Column(Modifier.weight(1f).fillMaxHeight().nestedScroll(scrollObserver), content = content)
                 }
             }
         }

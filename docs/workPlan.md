@@ -4,9 +4,16 @@ Debug and release compilation, all 381 JVM tests, and six-API captures for both 
 
 The [previous coverage run](verification/checklist.md#android-device-and-contract-test-implementation) passed all 377 cases on `3f8bb69`, including the corrected blueprint revocation regression, and generated JaCoCo reports for all three modules. The [hosted release follow-up](verification/checklist.md#lint-cache-and-api-35-radio-preparation) passed production lint, release APK inspection and minified startup on APIs 23 and 35.
 
+## December Android polish and ordinary quiz verification
+
+- Capture the quick pre-change Android and Vue baseline of Home, Library and Question at standard text size and roughly 390 width, starting with Iris, the fresh-install default on both clients. Review all Android themes in the same round and pair Vue equivalents where available. The local ADB daemon could not open its listener.
+- Verify exact-session pause and resume in Main and Demo. Include Study, Exam and Recall, single and multiple saved sessions, Back, blocked exit, failed or lost responses, explicit recovery, account switches, process recreation and deadline behavior. Verify both starts and the larger splash on API 23 and API 31+, with motion enabled and disabled.
+- Verify the updated components in Arabic RTL and English, 360dp width, tablets, 130% and 200% text, keyboard/TalkBack and theme contrast. Use the existing verification record for actual evidence.
+- Deferred from the UI review: compare medical Markdown tables, blockquotes and question image presentation and pinch-zoom against the existing Vue and Android readers. Evaluate a Home hero gradient in a later pass.
+
 ## Learner UI consolidation verification
 
-- Verify the implemented shared controls and learner screens in both main and demo. Check bilingual and RTL navigation, Default and Compact layouts, API 23–25 font fallback, keyboard and TalkBack traversal, and 200% text on a narrow phone and a tablet. Compare the Home spacing pilot and the warm Light border preview before wider adoption.
+- Verify the implemented shared controls and learner screens in both main and demo. Check bilingual and RTL navigation, API 23–25 static font rendering, keyboard and TalkBack traversal, and 200% text on a narrow phone and a tablet.
 - Exercise Practice, Offline and Master exam reader overlays, timed and withheld results, History and Planner navigation and restoration, and guarded bookmark, download, and Planner changes. Seek scoped approval for compilation and focused tests after the source checks. [Current evidence](verification/checklist.md#2026-12-12-learner-ui-consolidation).
 
 ## Git, API and Android test follow-up

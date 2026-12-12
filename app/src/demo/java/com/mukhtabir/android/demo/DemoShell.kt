@@ -2,6 +2,13 @@
 
 package com.mukhtabir.android.demo
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import com.mukhtabir.android.ui.components.AppMotion
+import com.mukhtabir.android.ui.components.rememberMotionEnabled
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -109,7 +116,10 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
     ) {
         val connection by runtime.store.connection.collectAsLifecycleState()
         if (!connection.connected) AppBanner(stringResource(R.string.demo_disconnected), kind = AppStatusKind.WARNING)
-        NavHost(nav, startDestination = Destination.HOME.route, modifier = Modifier.fillMaxWidth().weight(1f)) {
+        val motionEnabled = rememberMotionEnabled()
+        NavHost(nav, startDestination = Destination.HOME.route, modifier = Modifier.fillMaxWidth().weight(1f),
+            enterTransition = { if (motionEnabled) fadeIn(tween(AppMotion.destinationFadeMillis)) else EnterTransition.None },
+            exitTransition = { if (motionEnabled) fadeOut(tween(AppMotion.destinationFadeMillis)) else ExitTransition.None }) {
             composable(Destination.LIBRARY.route) {
                 QuestionLibraryRoute(runtime.questions, display.difficulty, runtime.categories, runtime.images,
                     canReview = false, canCreate = false, canStartSessions = true, pageSize = pageSize,
@@ -142,18 +152,23 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
                     onOpenExam = {}, canStartTests = true,
                     maxQuizQuestions = SAMPLE_LIMIT, onStartStudyNow = { openPractice(TestMode.STUDY, it, label) },
                     onOpenQuizzes = { go(Destination.QUIZZES) }, onOpenBookmarks = { go(Destination.BOOKMARKS) },
+                    sessionService = runtime.sessions,
+                    onContinueQuiz = { target -> runtime.presets.resume(target); go(Destination.QUIZZES) },
                     onOpenMistakes = { go(Destination.MISTAKES) }, onOpenFragile = { go(Destination.FRAGILE) },
                     draftStore = runtime.store, onOpenAssignedExam = {}, onOpenOfflineStudy = { go(Destination.OFFLINE) })
             }
             composable(Destination.HISTORY.route) {
-                HistoryRoute(user.id, pageSize = pageSize, service = runtime.history, imageRepository = runtime.images, onBack = back)
+                HistoryRoute(user.id, pageSize = pageSize, service = runtime.history, imageRepository = runtime.images,
+                    onBack = back, onOpenQuizzes = { go(Destination.QUIZZES) })
             }
             listOf(Destination.MISTAKES, Destination.FRAGILE).forEach { route ->
                 composable(route.route) {
                     LearnerSectionSwitcher(SharedR.string.nav_mistakes, SharedR.string.nav_fragile,
                         initiallySecond = route == Destination.FRAGILE) { fragile ->
-                        if (fragile) FragileRoute(runtime.questions, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id, openPractice, openQuestion)
-                        else MistakesRoute(runtime.questions, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id, openPractice, openQuestion)
+                        if (fragile) FragileRoute(runtime.questions, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id, openPractice, openQuestion,
+                            onBrowseLibrary = { go(Destination.LIBRARY) })
+                        else MistakesRoute(runtime.questions, runtime.images, true, SAMPLE_LIMIT, pageSize, user.id, openPractice, openQuestion,
+                            onBrowseLibrary = { go(Destination.LIBRARY) })
                     }
                 }
             }
