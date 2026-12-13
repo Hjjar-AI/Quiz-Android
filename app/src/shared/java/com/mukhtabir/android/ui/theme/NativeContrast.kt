@@ -4,8 +4,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 
-/** Native derived surfaces can need stronger ink than the shared palette seeds. */
-internal fun contrastInk(seed: Color, surfaces: List<Color>, minimum: Double): Color {
+/** Adjust a palette seed for contrast against the supplied opaque surfaces. */
+fun contrastInk(seed: Color, surfaces: List<Color>, minimum: Double): Color {
     val backgrounds = surfaces.map { it.toArgb() }
     fun passes(argb: Int) = backgrounds.all { ColorUtils.calculateContrast(argb, it) >= minimum }
     val original = seed.copy(alpha = 1f).toArgb()
