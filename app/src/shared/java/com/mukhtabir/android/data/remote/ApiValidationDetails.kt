@@ -41,7 +41,6 @@ internal fun validationMessages(details: JsonObject?): List<Pair<String,String>>
         is JsonPrimitive -> listOfNotNull(value.contentOrNull)
         is JsonArray -> value.flatMap {messages(it)}
         is JsonObject -> value.values.flatMap {messages(it)}
-        else -> emptyList()
     }
     return details?.filterKeys {it!="reason"}?.flatMap { (field,value) -> messages(value).map {field to it} }?.distinct().orEmpty().take(30)
 }

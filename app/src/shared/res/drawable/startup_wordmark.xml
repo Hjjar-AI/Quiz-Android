@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Shaped مُختبِر; regenerate with /usr/bin/python3 artwork/generate_startup_wordmark.py. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="288dp" android:height="288dp"
+    android:width="192dp" android:height="192dp"
     android:viewportWidth="288" android:viewportHeight="288">
     <group>
         <clip-path android:name="reveal" android:pathData="M48,48 L240,48 L240,240 L48,240 Z" />

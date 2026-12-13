@@ -5,6 +5,7 @@ package com.mukhtabir.android.core
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
+import androidx.core.content.edit
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,12 +43,20 @@ class AppPreferences(context: Context) {
         require(value.perPage in setOf(0, 10, 20, 50, 100) && value.difficulty in setOf("", "easy", "medium", "hard") && value.font in SUPPORTED_FONTS)
         require(value.readingSize in 90..160 && value.readingLeading in 100..160 &&
             value.readingParagraphs in setOf(100, 150, 200) && value.readingWidth in setOf("full", "comfortable", "focused"))
-        preferences.edit().putInt("per_page", value.perPage).putString("difficulty", value.difficulty)
-            .remove("compact").putString("font", value.font)
-            .putBoolean("auto_advance", value.autoAdvance).putBoolean("sound", value.sound)
-            .putBoolean("haptics", value.haptics).putBoolean("activity_heatmap", value.activityHeatmap)
-            .putInt("reading_size", value.readingSize).putInt("reading_leading", value.readingLeading)
-            .putInt("reading_paragraphs", value.readingParagraphs).putString("reading_width", value.readingWidth).apply()
+        preferences.edit {
+            putInt("per_page", value.perPage)
+            putString("difficulty", value.difficulty)
+            remove("compact")
+            putString("font", value.font)
+            putBoolean("auto_advance", value.autoAdvance)
+            putBoolean("sound", value.sound)
+            putBoolean("haptics", value.haptics)
+            putBoolean("activity_heatmap", value.activityHeatmap)
+            putInt("reading_size", value.readingSize)
+            putInt("reading_leading", value.readingLeading)
+            putInt("reading_paragraphs", value.readingParagraphs)
+            putString("reading_width", value.readingWidth)
+        }
         _display.value = value
     }
     fun resetDisplay() = setDisplay(_display.value.copy(perPage = 0, difficulty = ""))
@@ -55,13 +64,13 @@ class AppPreferences(context: Context) {
         readingLeading = 100, readingParagraphs = 100, readingWidth = "full"))
 
     fun setTheme(value: ThemePreference) {
-        preferences.edit().putString(KEY_THEME, value.name).apply()
+        preferences.edit { putString(KEY_THEME, value.name) }
         _theme.value = value
     }
 
     fun setLanguage(value: String) {
         val normalized = value.takeIf { it in SUPPORTED_LANGUAGES } ?: LANGUAGE_SYSTEM
-        preferences.edit().putString(KEY_LANGUAGE, normalized).apply()
+        preferences.edit { putString(KEY_LANGUAGE, normalized) }
         _language.value = normalized
     }
 

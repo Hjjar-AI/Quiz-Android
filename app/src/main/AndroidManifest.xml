@@ -32,7 +32,6 @@
         </receiver>
         <activity
             android:name=".MainActivity"
-            android:label="@string/launcher_name"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTop"
             android:exported="true"
@@ -45,8 +44,9 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="mukhtabir" android:host="questions" />
-                <data android:scheme="mukhtabir" android:host="exams" />
+                <data android:scheme="mukhtabir" />
+                <data android:host="questions" />
+                <data android:host="exams" />
             </intent-filter>
         </activity>
 

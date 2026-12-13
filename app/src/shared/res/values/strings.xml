@@ -976,7 +976,7 @@
     <string name="about_build">Build %1$d · %2$s</string>
     <string name="link_title">Open shared link</string>
     <string name="link_open_confirm">Open item #%1$d on the configured server? Sign-in and server access rules still apply.</string>
-    <string name="link_wrong_server">Item #%1$d belongs to a different server. Configure that server from sign-in before opening this link.</string>
+    <string name="link_wrong_server">This link belongs to a different server. Configure that server from sign-in before opening item #%1$d.</string>
     <string name="notice_open_link">Open link</string>
     <string name="link_pending">A shared link is waiting. Return to Home or More to open it after finishing your current work.</string>
     <string name="link_share_question">Share question link</string>

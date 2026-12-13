@@ -140,10 +140,11 @@ class AdminUsersViewModel(private val service: AdminService,private val pageSize
                     } catch(cancel: CancellationException) {throw cancel}
                     catch(failure: Exception) {
                         coroutineContext.ensureActive()
-                        val rejected=failure is ApiException && failure.statusCode in setOf(400,401,403,404,405,409,422,429)
+                        val statusCode = (failure as? ApiException)?.statusCode
+                        val rejected = statusCode in setOf(400,401,403,404,405,409,422,429)
                         _state.update {it.copy(error=failure,batchFailed=it.batchFailed+if(rejected) 1 else 0,
                             batchUnknown=if(rejected) it.batchUnknown else it.batchUnknown+id)}
-                        if(!rejected || failure is ApiException && failure.statusCode in setOf(401,403,429)) break
+                        if (!rejected || statusCode in setOf(401,403,429)) break
                     }
                 }
             } finally {_state.update {it.copy(loading=false)}}

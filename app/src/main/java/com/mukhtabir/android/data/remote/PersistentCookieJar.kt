@@ -1,8 +1,10 @@
 package com.mukhtabir.android.data.remote
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
+import com.mukhtabir.android.core.commitChecked
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -68,14 +70,14 @@ class PersistentCookieJar(context: Context) : CookieJar {
     fun clear() {
         generation++
         cookies.clear()
-        preferences.edit().remove(COOKIES_KEY).apply()
+        preferences.edit { remove(COOKIES_KEY) }
     }
 
     @Synchronized
     fun clearForServerChange(): Result<Unit> = runCatching {
         generation++
         cookies.clear()
-        check(preferences.edit().remove(COOKIES_KEY).commit())
+        preferences.commitChecked { remove(COOKIES_KEY) }
     }
 
     private fun loadCookies(): List<Cookie> {
@@ -89,12 +91,12 @@ class PersistentCookieJar(context: Context) : CookieJar {
 
     private fun persist() {
         val stored = cookies.map { StoredCookie.fromCookie(it) }
-        preferences.edit()
-            .putString(
+        preferences.edit {
+            putString(
                 COOKIES_KEY,
                 json.encodeToString(ListSerializer(StoredCookie.serializer()), stored),
             )
-            .apply()
+        }
     }
 
     private fun Cookie.sameIdentityAs(other: Cookie): Boolean =

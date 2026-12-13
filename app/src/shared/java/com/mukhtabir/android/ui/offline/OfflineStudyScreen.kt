@@ -165,7 +165,7 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
             showDownloadManager -> stringResource(R.string.offline_manage_downloads)
             else -> stringResource(R.string.offline_title)
         }, enabled = !s.busy, onBack = back)
-        if (showQuestion && q != null && row != null) LearningSessionHeader(shownIndex, row.pack.questions.size, row.answers.size,
+        if (showQuestion && q != null) LearningSessionHeader(shownIndex, row.pack.questions.size, row.answers.size,
             tools = {
                 if (row.frozenTime == null) AppIconButton({ vm.toggleFlag(shownIndex) }, enabled = !s.busy && !s.storageFailed && !s.pendingStorage) {
                     Icon(Icons.Filled.Flag, stringResource(if (shownIndex in row.flaggedIndices) R.string.flow_unflag else R.string.flow_flag))
@@ -174,7 +174,7 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
                 enabled = !s.busy && !s.storageFailed) { Text(stringResource(R.string.finish)) } })
         }
     }, bottomBar = {
-        if (showQuestion && q != null && row != null) {
+        if (showQuestion && q != null) {
             val i = shownIndex
             val position = visibleReview.indexOf(i)
             val last = if (row.frozenTime != null) position == visibleReview.lastIndex else i == row.pack.questions.lastIndex
@@ -196,7 +196,7 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
         val message = s.message.takeUnless { it == R.string.offline_synced && row?.result != null }
         if (s.error != null || message != null || s.validation != null || showSaveStatus) item(key = "feedback") {
             Column(verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.tightGap)) {
-                if (showSaveStatus && row != null) {
+                if (showSaveStatus) {
                     LearningSaveStatus(when {
                         row.pack.id in s.syncingIds -> LearningSaveState.SYNCING
                         s.syncErrors[row.pack.id] != null -> LearningSaveState.REVIEW
@@ -329,7 +329,7 @@ fun OfflineStudyRoute(service: LearnerOffline,store: LearnerStorage,userId: Long
                     val summary = material.summary ?: material.summaryOnly().summary
                     Text(summary?.title?.takeIf(String::isNotBlank) ?: stringResource(R.string.flow_collection), style = MaterialTheme.typography.titleMedium)
                     if (summary?.sources.isNullOrEmpty()) Text(stringResource(R.string.flow_source_unknown), style = MaterialTheme.typography.bodySmall)
-                    else AppMetadataRow(summary?.sources.orEmpty(), separated = true)
+                    else AppMetadataRow(summary.sources, separated = true)
                     Text(summary?.lastStudiedAt?.let { stringResource(R.string.flow_last_studied,
                         com.mukhtabir.android.util.formatLocalDateTime(it)) } ?: stringResource(if ((summary?.answeredCount ?: material.answers.size) > 0 || material.completionId != null)
                         R.string.flow_studied_date_unknown else R.string.flow_not_studied), style = MaterialTheme.typography.bodySmall)

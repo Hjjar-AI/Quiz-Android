@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.core.graphics.toColorInt
 import com.mukhtabir.android.shared.R
 
 data class CategoryIconOption(val value: String, val label: Int, val nativeIcon: ImageVector)
@@ -43,7 +44,7 @@ val categoryIconOptions = listOf(
 fun CategoryIconTile(iconKey: String?, savedColor: String?) {
     val icon = categoryIconOptions.firstOrNull { it.value == iconKey }?.nativeIcon ?: Icons.Outlined.Folder
     val color = savedColor?.let { value ->
-        runCatching { Color(android.graphics.Color.parseColor(value)).copy(alpha = 1f) }.getOrNull()
+        runCatching { Color(value.toColorInt()).copy(alpha = 1f) }.getOrNull()
     }
     if (color == null) AppIconTile(icon) else AppIconTile(icon, color)
 }

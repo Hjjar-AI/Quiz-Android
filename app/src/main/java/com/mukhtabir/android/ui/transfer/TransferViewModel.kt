@@ -1,6 +1,6 @@
 package com.mukhtabir.android.ui.transfer
 
-import com.mukhtabir.android.core.has
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.mukhtabir.android.R
+import com.mukhtabir.android.core.has
 import com.mukhtabir.android.data.remote.ApiException
 import com.mukhtabir.android.data.remote.DownloadInfo
 import com.mukhtabir.android.data.remote.TransferService
@@ -50,6 +51,7 @@ internal data class TransferState(
 internal class TransferViewModel(private val service: TransferService, private val questions: com.mukhtabir.android.data.remote.QuestionService, private val user: UserDto,
     context: Context) : ViewModel() {
     val inputs = TransferInputs()
+    @SuppressLint("StaticFieldLeak") // Only the process-wide application context is retained.
     private val app = context.applicationContext
     private val owned = mutableListOf<File>()
     private var limitGeneration = 0L

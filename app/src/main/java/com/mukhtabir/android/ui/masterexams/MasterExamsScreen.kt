@@ -126,12 +126,12 @@ fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepo
     val pageId = s.page?.question?.id
     val draft = s.draft
     val currentDraft = active && !s.draftConflict && draft != null &&
-        draft.questionId == pageId && s.draftSessionId == status?.sessionId
+        draft.questionId == pageId && s.draftSessionId == status.sessionId
     val canSaveAnswer = active && draft != null && !s.busy && !s.storageFailed &&
-        !s.finishPending && !s.needsSync && !s.draftConflict && s.draftSessionId == status?.sessionId &&
+        !s.finishPending && !s.needsSync && !s.draftConflict && s.draftSessionId == status.sessionId &&
         (s.graceRemainingSeconds ?: 0) > 0 && draft.questionId in ids
     val canFinish = active && !s.busy && !s.storageFailed && !s.needsSync &&
-        (!s.finishPending || s.finishSessionId == status?.sessionId) &&
+        (!s.finishPending || s.finishSessionId == status.sessionId) &&
         (s.draft == null || s.graceRemainingSeconds == 0L)
     val canReport = pageId != null && !s.busy && !s.storageFailed && !s.needsSync &&
         !s.finishPending && pageId !in s.reported

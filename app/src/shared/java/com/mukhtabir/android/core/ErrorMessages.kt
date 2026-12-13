@@ -40,9 +40,7 @@ fun Throwable.userMessage(): String {
         (listOfNotNull(heading)+fields).filter {it.isNotBlank()}.distinct().joinToString("\n")
     }?.takeIf {it.isNotBlank()}
 
-    if (apiMessage != null && this !is IOException) {
-        return apiMessage
-    }
+    if (apiMessage != null) return apiMessage
 
     @StringRes val resId: Int = when (this) {
         is ApiException -> apiStatusResource(statusCode)
@@ -52,10 +50,7 @@ fun Throwable.userMessage(): String {
         else -> R.string.error_unknown
     }
 
-    // If the API also carried a message, prefer it even for network
-    // failures where the backend envelope exists — that message is
-    // the more specific description.
-    return apiMessage ?: stringResource(resId)
+    return stringResource(resId)
 }
 
 /**

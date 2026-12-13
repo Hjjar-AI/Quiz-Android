@@ -1,5 +1,6 @@
 package com.mukhtabir.android.ui.masterexams
 
+import android.annotation.SuppressLint
 import android.content.Context
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -58,6 +59,7 @@ internal data class ExamReviewState(val busy: Boolean = false, val error: Throwa
 
 internal class ExamReviewViewModel(private val id: Long, private val user: UserDto, private val service: MasterExamService,
     private val transfer: TransferService, private val previewMode: Boolean, context: Context) : ViewModel() {
+    @SuppressLint("StaticFieldLeak") // Only the process-wide application context is retained.
     private val app = context.applicationContext
     private val mutable = MutableStateFlow(ExamReviewState())
     val state = mutable.asStateFlow()

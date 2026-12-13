@@ -76,8 +76,17 @@ def adb_transport_interrupted(error):
     diagnostic = (error.stderr or b'').lower()
     return any(message in diagnostic for message in (
         b'device offline', f"device '{SERIAL}' not found".encode(), b'no devices/emulators found',
-        b'transport is closing', b'connection reset by peer',
+        b'transport is closing', b'connection reset by peer', b'error: closed',
     ))
+
+
+def recheck_owned_device():
+    try:
+        owned_device()
+    except subprocess.CalledProcessError as error:
+        if os.environ['CI_EXPECTED_API'] != '35' or not adb_transport_interrupted(error):
+            raise
+        wait_for_api35_transport()
 
 
 def identity(package):
@@ -418,11 +427,18 @@ def verify_installed_bytes(package, digest, installed):
             installed_path = adb('shell', 'pm', 'path', package).stdout.decode().strip()
             if not installed_path.startswith('package:/data/app/') or '\n' in installed_path:
                 raise RuntimeError('Unexpected installed APK path')
-            with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as directory:
-                copy = Path(directory) / 'installed.apk'
-                adb('pull', installed_path.removeprefix('package:'), str(copy))
-                if sha256(copy) != digest:
-                    raise RuntimeError('Installed APK differs from verified artifact')
+            path = installed_path.removeprefix('package:')
+            if os.environ['CI_EXPECTED_API'] == '35':
+                # Hash the installed bytes without transferring the full APK over a fragile ADB session.
+                fields = adb('shell', f'sha256sum {shlex.quote(path)}').stdout.decode().split(maxsplit=1)
+                matches = len(fields) == 2 and fields[0] == digest and fields[1].strip() == path
+            else:
+                with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as directory:
+                    copy = Path(directory) / 'installed.apk'
+                    adb('pull', path, str(copy))
+                    matches = sha256(copy) == digest
+            if not matches:
+                raise RuntimeError('Installed APK differs from verified artifact')
             return
         except subprocess.CalledProcessError as error:
             if attempt or os.environ['CI_EXPECTED_API'] != '35' or not adb_transport_interrupted(error):
@@ -716,7 +732,7 @@ def relaunch_demo_home(package, api, home_labels, evidence):
 
 
 def verify_coinstallation(demo, demo_identity, output, report):
-    owned_device()
+    recheck_owned_device()
     main = PACKAGES['main']
     require_package_absent(main)
     apk = BUNDLE / 'main.apk'
@@ -725,6 +741,7 @@ def verify_coinstallation(demo, demo_identity, output, report):
         raise RuntimeError('Main APK does not match the current receipt')
     install_apk(apk, report['api'])
     main_identity = identity(main)
+    completed = False
     try:
         verify_installed_bytes(main, digest, main_identity)
         if identity(demo) != demo_identity or main_identity['userId'] == demo_identity['userId']:
@@ -736,12 +753,18 @@ def verify_coinstallation(demo, demo_identity, output, report):
         relaunch_demo_home(demo, report['api'], {localized_label('home_intro', 'en')},
                            output / 'coinstalled-demo-launch.txt')
         demo_menu(demo, 'en', output / 'coinstalled-demo.xml')
+        completed = True
     finally:
-        owned_device()
-        if identity(main) != main_identity:
-            raise RuntimeError('Co-installed package identity changed; refusing cleanup')
-        adb('uninstall', main)
-        require_package_absent(main)
+        try:
+            recheck_owned_device()
+            if identity(main) != main_identity:
+                raise RuntimeError('Co-installed package identity changed; refusing cleanup')
+            adb('uninstall', main)
+            require_package_absent(main)
+        except Exception as cleanup_error:
+            report['cleanupErrors'].append(f'Co-installed Main cleanup unconfirmed: {cleanup_error}')
+            if completed:
+                raise
     report['deviceChecks'].append('co-installation')
 
 
@@ -917,9 +940,11 @@ def capture(kind, demo=False, device_checks=False):
         report['phase'] = 'capture completed'
     except Exception as error:
         report['failure'] = type(error).__name__ + ': ' + str(error)
+        if isinstance(error, subprocess.CalledProcessError) and error.stderr:
+            report['failureStderr'] = error.stderr.decode(errors='replace').strip()[:1000]
         if ownership_verified:
             try:
-                owned_device()
+                recheck_owned_device()
                 screenshot(output, 'failure')
                 log = adb('logcat', '-d', '-t', '1500', check=False)
                 (output / 'failure-logcat.txt').write_bytes(log.stdout + log.stderr)
@@ -937,7 +962,7 @@ def capture(kind, demo=False, device_checks=False):
                 report['cleanupErrors'].append(f'Console recording incomplete: {error}')
         if recorder is not None:
             try:
-                owned_device()
+                recheck_owned_device()
                 for pid in process_ids('screenrecord', report['api']):
                     command = process_command(pid)
                     if command and command[0].rsplit(b'/', 1)[-1] == b'screenrecord' and remote.encode() in command:
@@ -962,7 +987,7 @@ def capture(kind, demo=False, device_checks=False):
             recorder_log.close()
         if installed is not None:
             try:
-                owned_device()
+                recheck_owned_device()
                 if identity(package) != installed:
                     raise RuntimeError('Installation identity changed; refusing cleanup')
                 adb('shell', 'am', 'force-stop', package)

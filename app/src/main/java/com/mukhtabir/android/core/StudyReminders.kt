@@ -13,6 +13,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.mukhtabir.android.MainActivity
 import com.mukhtabir.android.R
 import java.time.ZonedDateTime
@@ -30,7 +31,7 @@ class StudyReminders(context: Context) {
         require(userId > 0)
         if (owner != userId) {
             clear()
-            check(prefs.edit().putLong("owner", userId).commit())
+            prefs.commitChecked { putLong("owner", userId) }
         }
         if (enabled) schedule()
     }
@@ -39,9 +40,13 @@ class StudyReminders(context: Context) {
         require(userId > 0 && userId == owner && hour in 0..23 && minute in 0..59)
         if (enabled) check(notificationsAllowed())
         cancelAlarm()
-        check(prefs.edit().putBoolean("enabled", enabled).putInt("hour", hour).putInt("minute", minute).commit())
+        prefs.commitChecked {
+            putBoolean("enabled", enabled)
+            putInt("hour", hour)
+            putInt("minute", minute)
+        }
         try { if (enabled) schedule() } catch (error: Exception) {
-            prefs.edit().putBoolean("enabled", false).commit()
+            prefs.edit(commit = true) { putBoolean("enabled", false) }
             throw error
         }
     }
@@ -50,7 +55,7 @@ class StudyReminders(context: Context) {
         // Cancellation happens even if storage is temporarily unavailable.
         cancelAlarm()
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
-        check(prefs.edit().clear().commit())
+        prefs.commitChecked { clear() }
     }
 
     fun notificationsAllowed(): Boolean {

@@ -3,6 +3,7 @@
 
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/demo_data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/demo_launcher_name"
         android:supportsRtl="true"

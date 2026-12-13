@@ -32,6 +32,10 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 
+    bundle {
+        language { enableSplit = false }
+    }
+
     buildTypes {
         getByName("debug") {
             isPseudoLocalesEnabled = true

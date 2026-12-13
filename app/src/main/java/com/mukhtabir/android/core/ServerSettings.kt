@@ -40,13 +40,14 @@ class ServerSettings(context: Context) {
         val url = requireNotNull(normalize(address))
         val retained = importedFiles().associate { it.slot to it.address }.toMutableMap()
         retained[slot] = url
-        val editor = preferences.edit().putBoolean("imported_registry_initialized", true)
-        for (position in 1..3) {
-            retained[position]?.let { editor.putString("imported_api_$position", it) }
-                ?: editor.remove("imported_api_$position")
-        }
         // Storing/replacing a public slot never changes the active server or private profile.
-        check(editor.commit())
+        preferences.commitChecked {
+            putBoolean("imported_registry_initialized", true)
+            for (position in 1..3) {
+                retained[position]?.let { putString("imported_api_$position", it) }
+                    ?: remove("imported_api_$position")
+            }
+        }
     }
 
     /** Stable local storage namespace; imported metadata never grants private-data access. */
@@ -56,12 +57,12 @@ class ServerSettings(context: Context) {
 
     fun markProfileAuthenticated(expectedProfile: String, expectedAddress: String?): Result<Unit> = runCatching {
         check(profile() == expectedProfile && read() == expectedAddress)
-        check(preferences.edit().putBoolean("profile_requires_auth", false).commit())
+        preferences.commitChecked { putBoolean("profile_requires_auth", false) }
     }
 
     fun revokeProfileAuthentication(expectedProfile: String, expectedAddress: String?): Result<Unit> = runCatching {
         check(profile() == expectedProfile && read() == expectedAddress)
-        check(preferences.edit().putBoolean("profile_requires_auth", true).commit())
+        preferences.commitChecked { putBoolean("profile_requires_auth", true) }
     }
 
     private fun addressKey(url: String): String = "address:" + java.security.MessageDigest.getInstance("SHA-256")
@@ -87,14 +88,16 @@ class ServerSettings(context: Context) {
             PersistentCookieJar(context).clearForServerChange().getOrThrow()
             SessionDraftStore(context).revokeForServerChange()
         }
-        val editor = preferences.edit().putString("api_url", url)
-            .putString("profile", nextProfile).putString(addressKey(url), nextProfile)
-            .putBoolean("configured_from_file", fromFile)
-        if (fromFile && importedSlot != null) editor.putInt("active_imported_slot", importedSlot)
-        else editor.remove("active_imported_slot")
-        if (previous != url) editor.putBoolean("profile_requires_auth", true)
-        if (previous != null) editor.putString(addressKey(previous), oldProfile)
-        check(editor.commit())
+        preferences.commitChecked {
+            putString("api_url", url)
+            putString("profile", nextProfile)
+            putString(addressKey(url), nextProfile)
+            putBoolean("configured_from_file", fromFile)
+            if (fromFile && importedSlot != null) putInt("active_imported_slot", importedSlot)
+            else remove("active_imported_slot")
+            if (previous != url) putBoolean("profile_requires_auth", true)
+            if (previous != null) putString(addressKey(previous), oldProfile)
+        }
     }
 
     companion object {

@@ -1,5 +1,6 @@
 package com.mukhtabir.android.ui.questions
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -33,7 +34,7 @@ internal data class QuestionImageState(
 )
 
 internal class QuestionImageViewModel(
-    private val context: Context,
+    context: Context,
     private val id: Long,
     private val questions: QuestionService,
     private val userId: Long,
@@ -41,6 +42,8 @@ internal class QuestionImageViewModel(
     private val canUploadOwn: Boolean,
     private val store: com.mukhtabir.android.core.SessionDraftStore,
 ) : ViewModel() {
+    @SuppressLint("StaticFieldLeak") // Only the process-wide application context is retained.
+    private val app = context.applicationContext
     private val _state=MutableStateFlow(QuestionImageState())
     val state=_state.asStateFlow()
     private fun permitted(q: QuestionDto) = canEditAny || (canUploadOwn && q.ownedBy==userId)
@@ -110,13 +113,13 @@ internal class QuestionImageViewModel(
         _state.update { it.copy(busy=true,error=null,success=false) }
         viewModelScope.launch {
             try {
-                val image=readQuestionImage(context,uri)
+                val image=readQuestionImage(app,uri)
                 coroutineContext.ensureActive()
                 val stored = persist(image, s.needsReview)
                 _state.update { it.copy(selected=image,busy=false, error = if (stored) null else it.error) }
             } catch(failure: CancellationException) { throw failure }
             catch(failure: Exception) { coroutineContext.ensureActive(); _state.update { it.copy(busy=false,error=if(failure is java.io.IOException || failure is SecurityException)
-                    ApiException(null,context.getString(R.string.question_image_unreadable),failure) else failure) } }
+                    ApiException(null,app.getString(R.string.question_image_unreadable),failure) else failure) } }
             finally { onRead() }
         }
     }
@@ -156,7 +159,7 @@ internal class QuestionImageViewModel(
                 coroutineContext.ensureActive()
                 if(!permitted(current) || current.imageUrl!=q.imageUrl) {
                     _state.update { it.copy(question=current,denied=!permitted(current),busy=false,changed=true,imageRevision=it.imageRevision+1,
-                        error=ApiException(null,context.getString(R.string.question_image_changed))) }
+                        error=ApiException(null,app.getString(R.string.question_image_changed))) }
                     return@launch
                 }
                 if (!persist(s.selected, true)) { _state.update { it.copy(busy = false) }; return@launch }
@@ -182,7 +185,7 @@ internal class QuestionImageViewModel(
         private val userId: Long,private val canEditAny: Boolean,private val canUploadOwn: Boolean, private val store: com.mukhtabir.android.core.SessionDraftStore) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T: ViewModel> create(modelClass: Class<T>): T =
-            QuestionImageViewModel(context.applicationContext,id,questions,userId,canEditAny,canUploadOwn,store) as T
+            QuestionImageViewModel(context,id,questions,userId,canEditAny,canUploadOwn,store) as T
     }
 }
 

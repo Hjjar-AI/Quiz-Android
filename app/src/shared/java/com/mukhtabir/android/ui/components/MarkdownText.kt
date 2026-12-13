@@ -203,6 +203,9 @@ private class ReadingTextView(context: Context) : TextView(context) {
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
+
+    override fun performClick(): Boolean = interactive && super.performClick()
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!interactive) return false
         if (event.actionMasked == MotionEvent.ACTION_DOWN) { downX = event.x; downY = event.y }

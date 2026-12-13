@@ -51,10 +51,13 @@ class SessionDraftStore(context: Context) : LearnerStorage {
             if (preferences.getLong("owner", -1L) != userId || (userUuid != null && preferences.getString("owner_uuid", null)?.let {it != userUuid} == true)) {
                 clearCameraFiles()
                 downloadedImages = null
-                check(preferences.edit().clear().putLong("owner", userId).commit())
+                preferences.commitChecked {
+                    clear()
+                    putLong("owner", userId)
+                }
                 offlineFiles.clearFiles()
             }
-            if (userUuid != null) check(preferences.edit().putString("owner_uuid", userUuid).commit())
+            if (userUuid != null) preferences.commitChecked { putString("owner_uuid", userUuid) }
             serverSettings.markProfileAuthenticated(serverProfile, serverAddress).getOrThrow()
             activeUserId = userId
             offlineAccessAllowed = true
@@ -78,13 +81,13 @@ class SessionDraftStore(context: Context) : LearnerStorage {
         val previous=authorNavigation(userId).getOrThrow()
         val value=previous.copy(categories=(listOfNotNull(category)+previous.categories).distinct().take(5),
             tags=(tags+previous.tags).distinct().take(5))
-        check(preferences.edit().putString("author_navigation",json.encodeToString(AuthorNavigation.serializer(),value)).commit())
+        preferences.commitChecked { putString("author_navigation", json.encodeToString(AuthorNavigation.serializer(), value)) }
     }
     @Synchronized
     override fun recordLastQuestion(userId: Long, id: Long?): Result<Unit> = runCatching {
         require(id==null || id>0)
         val value=authorNavigation(userId).getOrThrow().copy(lastQuestionId=id)
-        check(preferences.edit().putString("author_navigation",json.encodeToString(AuthorNavigation.serializer(),value)).commit())
+        preferences.commitChecked { putString("author_navigation", json.encodeToString(AuthorNavigation.serializer(), value)) }
     }
 
     /** Authoring uses the same authenticated account binding and encrypted cleanup policy. */
@@ -102,13 +105,13 @@ class SessionDraftStore(context: Context) : LearnerStorage {
         check(value.length <= if (key.startsWith("image-")) 8 * 1024 * 1024 else 512 * 1024)
         val other = preferences.all.filterKeys { it.startsWith("editor:") && it != "editor:$key" }
         check(other.size < 40 && other.values.sumOf { (it as? String)?.length ?: 0 } + value.length <= 24 * 1024 * 1024)
-        check(preferences.edit().putString("editor:$key", value).commit())
+        preferences.commitChecked { putString("editor:$key", value) }
     }
 
     @Synchronized
     override fun clearEditor(userId: Long, key: String): Result<Unit> = runCatching {
         check(activeUserId == userId && preferences.getLong("owner", -1L) == userId)
-        check(preferences.edit().remove("editor:$key").commit())
+        preferences.commitChecked { remove("editor:$key") }
     }
 
     @Synchronized
@@ -128,13 +131,13 @@ class SessionDraftStore(context: Context) : LearnerStorage {
         check(activeUserId == userId && preferences.getLong("owner", -1L) == userId)
         check(draft.preAnswer.length <= 1_000 && draft.index >= 0 && draft.questionId > 0)
         // A synchronous commit must succeed before any answer/reveal write starts.
-        check(preferences.edit().putString("draft", json.encodeToString(SessionDraft.serializer(), draft)).commit())
+        preferences.commitChecked { putString("draft", json.encodeToString(SessionDraft.serializer(), draft)) }
     }
 
     @Synchronized
     override fun clearDraft(userId: Long): Result<Unit> = runCatching {
         check(activeUserId == userId && preferences.getLong("owner", -1L) == userId)
-        check(preferences.edit().remove("draft").commit())
+        preferences.commitChecked { remove("draft") }
     }
 
     @Synchronized
@@ -155,18 +158,19 @@ class SessionDraftStore(context: Context) : LearnerStorage {
     override fun writeDownloadedSession(userId: Long, session: DownloadedSession?): Result<Unit> = runCatching {
         check(activeUserId == userId && preferences.getLong("owner", -1L) == userId)
         check(serverSettings.profile() == serverProfile && serverSettings.read() == serverAddress)
-        val editor = preferences.edit()
-        if (session == null) {
-            editor.remove("downloaded_session").remove("downloaded_images")
-        } else {
-            // Immutable image data is written once, rather than re-encrypted for every answer.
-            val encoded = json.encodeToString(DownloadedSession.serializer(), session.copy(images = emptyMap()))
-            check(encoded.length + session.images.values.sumOf { it.length } <= 16 * 1024 * 1024)
-            editor.putString("downloaded_session", encoded)
-            if (downloadedImages != session.images) editor.putString("downloaded_images",
-                JsonObject(session.images.mapValues { JsonPrimitive(it.value) }).toString())
+        preferences.commitChecked {
+            if (session == null) {
+                remove("downloaded_session")
+                remove("downloaded_images")
+            } else {
+                // Immutable image data is written once, rather than re-encrypted for every answer.
+                val encoded = json.encodeToString(DownloadedSession.serializer(), session.copy(images = emptyMap()))
+                check(encoded.length + session.images.values.sumOf { it.length } <= 16 * 1024 * 1024)
+                putString("downloaded_session", encoded)
+                if (downloadedImages != session.images) putString("downloaded_images",
+                    JsonObject(session.images.mapValues { JsonPrimitive(it.value) }).toString())
+            }
         }
-        check(editor.commit())
         downloadedImages = session?.images
     }
 
@@ -183,8 +187,9 @@ class SessionDraftStore(context: Context) : LearnerStorage {
         check(activeUserId == userId && preferences.getLong("owner", -1L) == userId)
         check(serverSettings.profile() == serverProfile && serverSettings.read() == serverAddress)
         check(sessionId.isNotBlank() && indices.all { it >= 0 })
-        check(preferences.edit().putString("session_flags_$sessionId", json.encodeToString(SessionFlags.serializer(),
-            SessionFlags(sessionId, indices))).commit())
+        preferences.commitChecked {
+            putString("session_flags_$sessionId", json.encodeToString(SessionFlags.serializer(), SessionFlags(sessionId, indices)))
+        }
     }
 
     @Synchronized
@@ -199,14 +204,13 @@ class SessionDraftStore(context: Context) : LearnerStorage {
     override fun writeFinish(userId: Long, recovery: PendingSessionFinish): Result<Unit> = runCatching {
         check(activeUserId == userId && preferences.getLong("owner", -1L) == userId)
         validateFinish(recovery)
-        check(preferences.edit().putString("finish_recovery",
-            json.encodeToString(PendingSessionFinish.serializer(), recovery)).commit())
+        preferences.commitChecked { putString("finish_recovery", json.encodeToString(PendingSessionFinish.serializer(), recovery)) }
     }
 
     @Synchronized
     override fun clearFinish(userId: Long): Result<Unit> = runCatching {
         check(activeUserId == userId && preferences.getLong("owner", -1L) == userId)
-        check(preferences.edit().remove("finish_recovery").commit())
+        preferences.commitChecked { remove("finish_recovery") }
     }
 
     private fun validateFinish(recovery: PendingSessionFinish) {
@@ -226,14 +230,13 @@ class SessionDraftStore(context: Context) : LearnerStorage {
     fun writeMaster(userId: Long, recovery: MasterExamRecovery): Result<Unit> = runCatching {
         check(activeUserId == userId && preferences.getLong("owner", -1L) == userId)
         validateMaster(recovery)
-        check(preferences.edit().putString("master_recovery",
-            json.encodeToString(MasterExamRecovery.serializer(), recovery)).commit())
+        preferences.commitChecked { putString("master_recovery", json.encodeToString(MasterExamRecovery.serializer(), recovery)) }
     }
 
     @Synchronized
     fun clearMaster(userId: Long): Result<Unit> = runCatching {
         check(activeUserId == userId && preferences.getLong("owner", -1L) == userId)
-        check(preferences.edit().remove("master_recovery").commit())
+        preferences.commitChecked { remove("master_recovery") }
     }
 
     private fun validateMaster(recovery: MasterExamRecovery) {
@@ -331,7 +334,10 @@ class SessionDraftStore(context: Context) : LearnerStorage {
         // encrypted-file cleanup fails. A later matching login clears this gate.
         serverSettings.revokeProfileAuthentication(serverProfile, serverAddress)
         // Account binding still checks persisted ownership if cleanup is unavailable.
-        runCatching { check(preferences.edit().clear().commit()); offlineFiles.clearFiles() }
+        runCatching {
+            preferences.commitChecked { clear() }
+            offlineFiles.clearFiles()
+        }
         clearCameraFiles()
     }
 }

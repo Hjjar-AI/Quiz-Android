@@ -118,13 +118,14 @@ internal class OfflinePackStorage(context: Context, profile: String, private val
                     }
                 }
             }
-            val editor = preferences.edit().remove("offline_material")
-            if (next.isEmpty()) editor.remove("offline_index")
-            else editor.putString("offline_index", json.encodeToString(indexSerializer, next))
-            if (progress == null) editor.remove("offline_bank_progress")
-            else editor.putString("offline_bank_progress", json.encodeToString(OfflineBankProgress.serializer(), progress))
-            commitAttempted = true
-            check(editor.commit())
+            preferences.commitChecked {
+                remove("offline_material")
+                if (next.isEmpty()) remove("offline_index")
+                else putString("offline_index", json.encodeToString(indexSerializer, next))
+                if (progress == null) remove("offline_bank_progress")
+                else putString("offline_bank_progress", json.encodeToString(OfflineBankProgress.serializer(), progress))
+                commitAttempted = true
+            }
             references.clear()
             rows.zip(next).filter { it.first.summary == null }.forEach { (row, entry) -> references[row.pack.id] = row to entry }
             val kept = next.map { it.filename }.toSet()
