@@ -12,6 +12,8 @@ Updated the Main, Shared and Demo JVM regressions for the retired Compact prefer
 
 Quiz haptics now use touch-classified vibration in Main and Demo when opted in, and enabling the preference previews a pulse. Kotlin PSI parsed the three changed Kotlin files. Source manifest and bilingual resource checks passed. APK compilation and physical-device vibration are pending.
 
+On `d7d15e4a84634e04691bafeb3a8aadda2d01baae`, attempt 1 on `main`, all three runs stopped at `:shared:compileDebugKotlin` on a nullable `syncConflict` access in the pause dialog. The JVM run (`operation=jvm`) and production lint started at 01:38:25 and 01:38:27 Damascus time. The emulator run (`api=all`, `checks=device`) started at 01:38:29. Each used `confirm=true`. The APK producer failed, so all emulator jobs were skipped. The local source now uses the checked conflict snapshot. Compilation on the corrected revision is pending. [JVM](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/49035472873) · [Lint](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/49035476271) · [Emulator](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/49035479446)
+
 ## 2026-12-12 Learner UI consolidation
 
 Implemented shared spacing, semantic shapes, Amiri Bold headings, selection and status treatments, and common navigation, picker, reader and result components. Updated the main and demo learner shell and the Home, Practice, Library, Bookmarks, History, Analytics, Planner, Downloads, Profile and Settings flows. Main server setup, sign-in and assigned exams use the same controls. The Light tile previews a warm native border, and reading surfaces use the shared light/dark contrast derivation.

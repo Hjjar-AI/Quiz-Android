@@ -193,7 +193,7 @@ fun QuizRoute(
                         Text(stringResource(R.string.session_sync_conflict,
                             com.mukhtabir.android.util.formatNumber(conflict.index + 1),
                             com.mukhtabir.android.util.formatNumber(state.syncConflictAnswer ?: 0),
-                            com.mukhtabir.android.util.formatNumber(state.syncConflict.savedAnswer ?: 0)))
+                            com.mukhtabir.android.util.formatNumber(conflict.savedAnswer ?: 0)))
                         AppOutlinedButton({ viewModel.resolveDownloadedConflict(true) }) {
                             Text(stringResource(R.string.session_keep_device))
                         }
