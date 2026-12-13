@@ -30,7 +30,17 @@ The API 35 capture helper now hashes the installed APK on the device and compare
 
 On `f8574a89cc056865eb95d38ed98e594b34baa760`, all three runs used attempt 1 on `main` and `confirm=true`. Each reported the same Main Kotlin compiler error in question-image draft restoration, which still referenced the old context name. The JVM run (`operation=jvm`) started at 11:03:08 Damascus time. Shared passed 77 tests and Demo passed 16. Main produced no test report. Production lint started at 11:03:10 and produced partial reports with zero errors and 36 warnings across Shared and Demo. The emulator run (`api=35`, `checks=device`) started at 11:03:12. The APK producer failed before the device job. [JVM](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/49084984983) · [Lint](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/49084988352) · [Emulator](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/49084991853)
 
-Draft restoration now passes the retained application context to the image decoder. The lint follow-up declares the Demo backup policy for older Android versions and documents why the Shared locale switch and Markdown touch delegation satisfy the app-level requirements. Verify debug compilation before rerunning the blocked JVM, lint and API 35 checks.
+Draft restoration now passes the retained application context to the image decoder. The lint follow-up declares the Demo backup policy for older Android versions and documents why the Shared locale switch and Markdown touch delegation satisfy the app-level requirements.
+
+On `1e988cbcebb0bb00e4af70d4e638fad2d81a860d`, attempt 1 on `main`, [debug compilation](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/49086355745) passed before the blocked checks were dispatched. All runs used `confirm=true`. Times below are Damascus local time.
+
+| Workflow | Start | Inputs | Retained result |
+| --- | --- | --- | --- |
+| [03 JVM](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/49087001615) | 11:25:47 | `operation=jvm` | 399 of 400 tests passed. The Main manifest test expected each host to share a data element with the scheme. |
+| [04 Production lint](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/49087005153) | 11:25:49 | `confirm=true` | Zero errors and 64 warnings. Main reported 31, Shared 19 and Demo 14. |
+| [07 Emulator](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/49087008349) | 11:25:51 | `api=35`, `checks=device` | Both APKs built. The final verdict confirmed both apps passed, including Demo co-installation. |
+
+The manifest test now reads the scheme and host declarations within each intent filter, matching Android's routing behavior. It still requires exactly the questions and exams hosts and rejects a filter for the scheme that has no host. The JVM rerun is pending.
 
 ## 2026-12-12 Learner UI consolidation
 

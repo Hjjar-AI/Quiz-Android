@@ -68,9 +68,18 @@ class AndroidResourcesContractTest {
 
     @Test fun `main manifest exposes the two app link hosts and keeps reminder receiver internal`() {
         val manifest = xml("main/AndroidManifest.xml")
-        val links = manifest.elements("data").filter { it.androidAttribute("scheme") == "mukhtabir" }
-        assertEquals(setOf("questions", "exams"), links.map { it.androidAttribute("host") }.toSet())
-        assertEquals(2, links.size)
+        // Android combines the scheme and host attributes of all data elements within a filter.
+        val hosts = manifest.elements("intent-filter").flatMap { filter ->
+            val data = filter.elements("data")
+            val schemes = data.map { it.androidAttribute("scheme") }.filter(String::isNotEmpty).toSet()
+            if ("mukhtabir" !in schemes) return@flatMap emptyList()
+
+            assertEquals(setOf("mukhtabir"), schemes)
+            data.map { it.androidAttribute("host") }.filter(String::isNotEmpty).also {
+                assertTrue("A mukhtabir filter must name its hosts", it.isNotEmpty())
+            }
+        }
+        assertEquals(listOf("exams", "questions"), hosts.sorted())
         val receiver = manifest.elements("receiver").single { it.androidAttribute("name").endsWith("StudyReminderReceiver") }
         assertEquals("false", receiver.androidAttribute("exported"))
         assertEquals(setOf("android.intent.action.BOOT_COMPLETED", "android.intent.action.TIME_SET",
