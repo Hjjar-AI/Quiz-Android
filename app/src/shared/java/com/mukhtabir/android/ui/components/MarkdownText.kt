@@ -1,5 +1,6 @@
 package com.mukhtabir.android.ui.components
 
+import android.annotation.SuppressLint
 import android.widget.TextView
 import android.view.MotionEvent
 import android.view.ViewConfiguration
@@ -206,6 +207,7 @@ private class ReadingTextView(context: Context) : TextView(context) {
 
     override fun performClick(): Boolean = interactive && super.performClick()
 
+    @SuppressLint("ClickableViewAccessibility") // TextView dispatches taps to performClick through super.onTouchEvent.
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!interactive) return false
         if (event.actionMasked == MotionEvent.ACTION_DOWN) { downX = event.x; downY = event.y }

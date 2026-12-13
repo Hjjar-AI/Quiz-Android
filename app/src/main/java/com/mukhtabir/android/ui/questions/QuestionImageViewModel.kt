@@ -81,7 +81,7 @@ internal class QuestionImageViewModel(
         viewModelScope.launch {
             try {
                 val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mukhtabir.android.data.remote.decodeQuestionImageData(saved.data) }
-                val image = decodeQuestionImage(context, bytes)
+                val image = decodeQuestionImage(app, bytes)
                 coroutineContext.ensureActive()
                 pendingRecovery.value = null
                 _state.update { it.copy(selected = image, busy = false, needsReview = saved.needsReview || s.question.imageUrl != saved.baseImageUrl) }

@@ -2,6 +2,7 @@
 
 package com.mukhtabir.android.core
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
@@ -87,6 +88,7 @@ class AppPreferences(context: Context) {
         private const val KEY_THEME = "theme"
         private const val KEY_LANGUAGE = "language"
 
+        @SuppressLint("AppBundleLocaleChanges") // Main and Demo both package all locales in their app bundles.
         fun wrapContext(context: Context): Context {
             val preferences = context.getSharedPreferences("mukhtabir_preferences", Context.MODE_PRIVATE)
             val code = preferences.getString(KEY_LANGUAGE, LANGUAGE_ARABIC) ?: LANGUAGE_ARABIC
