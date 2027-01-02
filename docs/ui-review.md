@@ -622,12 +622,33 @@ C3 introduces `AppPanel` and an elevation ramp. This appendix is the sign-off ar
 | Settings | none — flat rows only | every row |
 | About | none — prose only | section headers |
 
-### H.4 Theme composition (R4)
+### H.4 Theme composition (R4) — and a contradiction to settle
 
-Composition only covers the six curated themes, not all 18: `LIGHT`, `DARK`, `CONTRAST`, `MIDNIGHT`, `ONYX`, `AMBER`. The other twelve keep today's palette and receive the new panel/elevation tokens for free — they are *not* re-composed, and must not be assumed to have been checked visually.
+R4 says compose "the 6 curated themes; the other 12 inherit the background treatment only". Reading `AppThemePicker.kt:49` shows the curated set is not six palettes:
+
+```kotlin
+val core = listOf(SYSTEM, LIGHT, DARK, CONTRAST, theme).distinct()   // 4 fixed + current + 6th slot
+```
+
+`SYSTEM` is not a palette — it resolves to `LIGHT` or `DARK`, both already in the list. So "compose the 6 curated themes" describes **5 palettes at most**, and the picker's sixth slot is *whatever the user has selected*, i.e. not a fixed list at all. Composition therefore cannot key off the picker's curation.
+
+**Recommendation:** compose the palettes that are guaranteed to be selectable and that stress the ramp hardest, and let everything else inherit:
+
+| Compose | Why |
+|---|---|
+| `LIGHT`, `DARK` | defaults; every user sees one of them |
+| `CONTRAST` | raised surfaces must still separate 3:1 — the case most likely to break |
+| `AMBER` | warm mid-tone light, least contrast headroom of the light palettes |
+| `MIDNIGHT` | dark palette whose primary is a light lavender; worst case for a raised surface |
+
+Five palettes, not six, and `SYSTEM` is excluded because it has no colours of its own. The remaining 13 palettes inherit the new panel/elevation tokens unchanged and **must not be assumed to have been checked visually**.
 
 ### H.5 What still needs a screenshot
 
-Elevation on a tinted background reads differently from elevation on white, and 12 of the palettes are mid-tone. Once C0's baselines exist, check in this order: `AMBER` and `RUBRIC`-style warm backgrounds (lowest contrast headroom), then `CONTRAST` (where a raised surface must still be distinguishable 3:1 from the page), then the two dark themes. If the ramp fails anywhere it will fail there first.
+Elevation reads differently on a tinted background than on white, and most of the 18 palettes are mid-tone. Once C0's baselines exist, check in this order: `AMBER` and `MATERIAL_YOU_LIGHT` (warm/mid light, least headroom), then `CONTRAST` (a raised surface must stay 3:1 from the page), then `MIDNIGHT` and `ONYX`. If the ramp fails anywhere it will fail there first.
 
-**Open question for sign-off:** the table above assigns a panel to Profile and Groups on structural grounds only. Both currently use plain `AppCard`s, and promoting them adds a raised surface where there is no clear "answer" — the alternative is to leave them with no panel at all, which reads calmer but leaves the panel pattern inconsistent across sections. My recommendation is no panel for either.
+### H.6 Open questions for sign-off
+
+1. **Panel for Profile and Groups?** H.3 proposes a panel for both on structural grounds, but neither has a clear "answer" — the alternative is no panel, which reads calmer but leaves the pattern inconsistent. **Recommendation: no panel for either.**
+2. **The 5-vs-6 palette count in H.4** — confirms or corrects R4's wording.
+3. **`AppSection` inside a panel.** The rule forbids nesting a panel in a section, but permits a section inside a panel. Three screens (`QuestionEditorScreen`, `ContentManagementScreen`, `OperatorTools`) currently build entirely out of sections, so under the rule they get no panel at all. That is probably right for operator screens and probably wrong for the editor — worth a decision before C3 starts.
