@@ -432,7 +432,28 @@ def main(verbose: bool) -> int:
            f"bespoke {bespoke} against baseline {baseline}"
            + (f"; GREW {grown}" if grown else "") + (f"; NEW {unknown}" if unknown else ""))
 
-    # 11. helpers this work added, referenced from other files
+    # 11. every public button primitive in the kit must have at least one call site. This is
+    #     what would have caught AppCompactButton: a wrapper identical to the base overload,
+    #     shipped, never called, and therefore never noticed by eye or by compiler.
+    kit_sources = [ROOT / "app/src/shared/java/com/mukhtabir/android/ui/components/AppButtons.kt",
+                   ROOT / "app/src/shared/java/com/mukhtabir/android/ui/components/AppUiPrimitives.kt"]
+    primitives = sorted({m for f in kit_sources for m in
+                         re.findall(r"^fun (App\w*Button\w*)\s*\(", f.read_text(encoding="utf-8"), re.M)})
+    dead = []
+    for name in primitives:
+        uses = 0
+        for root in ("app/src/main/java", "app/src/shared/java", "app/src/demo/java", "app/src/test/java"):
+            for f in (ROOT / root).rglob("*.kt"):
+                t = f.read_text(encoding="utf-8", errors="replace")
+                for m in re.finditer(r"(?<![\w.])" + name + r"\s*\(", t):
+                    if not declaration_or_import(t, m.start()):
+                        uses += 1
+        if uses == 0:
+            dead.append(name)
+    record("buttons.no-dead-primitive", not dead,
+           f"{len(primitives)} kit primitives, all called" + (f"; DEAD {dead}" if dead else ""))
+
+    # 12. helpers this work added, referenced from other files
     for helper in ("feedbackSeeds", "readingTextSurfaces", "resolvedFeedback", "resolvedPalette",
                    "saturatedBorderInk", "DefaultLightFeedback", "WeatherGradientEnd",
                    "previewThemeColors", "readingSurfaces", "contrastInk"):

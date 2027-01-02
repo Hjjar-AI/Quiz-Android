@@ -108,16 +108,6 @@ fun AppButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boole
     AppButton(onClick, AppButtonSize.LARGE, modifier, enabled, content = content)
 
 @Composable
-fun AppSecondaryButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
-    content: @Composable RowScope.() -> Unit) =
-    AppButton(onClick, AppButtonSize.LARGE, modifier, enabled, AppButtonStyle.SECONDARY, content = content)
-
-@Composable
-fun AppCompactButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
-    content: @Composable RowScope.() -> Unit) =
-    AppButton(onClick, AppButtonSize.MEDIUM, modifier, enabled, content = content)
-
-@Composable
 fun AppOutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit) =
     AppButton(onClick, AppButtonSize.MEDIUM, modifier, enabled, AppButtonStyle.OUTLINED, content = content)

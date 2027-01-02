@@ -57,7 +57,7 @@ fun OfflineLaunchActions(onDownloaded: (() -> Unit)?) {
                     modifier = Modifier.fillMaxWidth().semantics { heading() }, textAlign = TextAlign.Center)
                 Text(stringResource(R.string.launch_downloaded_hint), Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-                AppSecondaryButton(open, Modifier.fillMaxWidth()) {
+                AppButton(open, AppButtonSize.LARGE, Modifier.fillMaxWidth(), style = AppButtonStyle.SECONDARY) {
                     Text(stringResource(R.string.offline_open_cached), textAlign = TextAlign.Center)
                 }
             }

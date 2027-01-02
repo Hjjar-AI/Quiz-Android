@@ -469,7 +469,7 @@ Each row is one reviewable commit on this branch. Test policy: `:shared` + `:app
 | **C1 — Foundations** | Spacing (page 12 / pageSection 12 / section 10 / card 10 / denseCard 8 / **cardVertical 8 / denseCardVertical 6** / content 6), type promotion **scoped to learner surfaces**, bodySmall 13→14 sp, radius clamp, raw-dp sweep | B01, B02, B14, B32 | Medium — every screen re-lays out |
 | **C2 — Learn-loop signals** | Feedback tints .16/.14/.12, ✓/✗ glyph, answer border 2 dp, targeted expansion of short sections, **choice-vs-container adjacency assertion in NativeContrastTest** | B03, B10, R9 | Low |
 | **C3 — Surfaces** | `AppPanel` + elevation ramp, one panel per screen, theme composition **for the 6 curated themes only** | B09, B35, R4 | Medium |
-| **C4a — Semantic buttons** | Add `AppPrimaryButton` / `AppSecondaryButton` / `AppDismissButton` / `AppDestructiveButton` / `AppInlineLink` / `AppFooterActions`; style enums become internal. **Rename the existing `AppSecondaryButton` (2 sites) first — the name is already taken** (N.2) | B24, N.2 | Low |
+| **C4a — Semantic buttons** | Add `AppPrimaryButton` / `AppSecondaryButton` / `AppDismissButton` / `AppDestructiveButton` / `AppInlineLink` / `AppFooterActions`; style enums become internal. **the name is now free** — the old 2-site wrapper was deleted (N.2) | B24, N.2 | Low |
 | **C4b — Button migration** | Migrate **616 measured call sites** (Appendix N.1); **theme enum rename + preference-migration step 2 driven by `ThemeConsolidation` + delete `MoreDestination.implemented`** | B24, R13, M.2, N.1 | Medium — wide sweep, screenshot-diff each screen |
 | **C4c — Legacy removal** | Delete legacy wrappers (`AppOutlinedButton`, `AppTextButton`, `AppDangerTextButton`, …) and the old style enums | B24, R7 | Low once C4b is green |
 | **C5 — State & loading** | Three-role messaging (status / banner / panel with `ErrorState` as a panel preset), plain EN+AR recovery copy, Snackbar channel, skeletons (Home/Library/History), offline banner + row glyph | B11, B12, B22, R6 | Medium — bilingual copy |
@@ -1051,19 +1051,17 @@ Measured across `app/src` (main, shared, demo, test):
 | `AppIconButton` | 24 | unchanged — icon-only, no semantic split |
 | `AppDangerOutlinedButton` | 20 | `AppDestructiveButton` (outlined variant) |
 | `AppConfirmationButton` | 3 | `AppFooterActions` |
-| `AppSecondaryButton` | 2 | **name collision — see N.2** |
-| `AppCompactButton` | 1 | `AppInlineLink` |
-| **total** | **616** | |
+| **total** | **613** | |
 
 Raw Material button call sites outside the kit: **0**. Material3 button imports outside the kit: **0**. So the migration surface is entirely inside the kit's own vocabulary, which is the good news for a big-bang: 616 mechanical edits, no behavioural discovery.
 
 ### N.2 A name C4a proposes already exists with a different meaning
+`AppSecondaryButton` **used to exist** as a current primitive with 2 apparent call sites, while C4a proposes that name for the target of 262 `AppOutlinedButton` sites. Measurement resolved it in C4a's favour rather than by renaming:
 
-`AppSecondaryButton` is a **current primitive with 2 call sites**, and C4a proposes introducing `AppSecondaryButton` as the new name for what `AppOutlinedButton` does (262 sites). Those cannot both be true. Either the existing one is renamed first (its 2 sites are the whole cost, so this is cheap) or C4a's name set changes. **Recommendation: rename the existing one in C4a before adding the semantic layer** — two call sites now versus a silent shadow later, when 262 sites arrive on the same name.
+- `AppSecondaryButton` was `AppButton(size = LARGE, style = SECONDARY)` — one real call site, the offline open action in `AppLaunchLayout`, and the second "site" was its own definition. It has been **deleted** and that call site now uses the base overload with named arguments, so the name is free for C4a.
+- `AppCompactButton` was `AppButton(size = MEDIUM)` with the default style — the same geometry as `AppOutlinedButton` minus the border. It had **zero** call sites, definition included. Deleted.
 
-`AppCompactButton` (1 site) has the same shape of problem with `AppInlineLink` but is smaller and can simply be folded in.
-
-`AppIconButton` and `AppConfirmationButton` need no semantic split; C4a's list should name them as explicitly unchanged so C4c does not delete them by accident.
+Both were legacy-geometry wrappers duplicating the base overload, which is precisely what C4c exists to remove; deleting the two now costs one edited line and shrinks C4b's surface from 616 to **613**. `AppIconButton` and `AppConfirmationButton` need no semantic split, and C4a's list should say so explicitly so C4c does not delete them by accident.
 
 ### N.3 The real inconsistency is selectable controls, not buttons
 
@@ -1085,5 +1083,6 @@ Because "no raw Material buttons" already holds, it is locked for free:
 
 - **`buttons.no-raw-material`** — zero raw Material button call sites outside `AppButtons.kt` / `AppUiPrimitives.kt`, imports and fully-qualified calls included.
 - **`buttons.ratchet`** — bespoke `*Button` composables are a baseline that may shrink and never grow: `SourceButton` 4, `DifficultyButton` 4, `ModeButton` 3, `SetupLanguageButton` 2, `SelectableButton` 1.
+- **`buttons.no-dead-primitive`** — all 8 kit primitives must have at least one call site. This is the check that would have caught `AppCompactButton`: shipped, never called, and invisible to both eye and compiler.
 
 The first attempt at the leak check **failed its own test**: a raw `TextButton` on the same line as a `fun` declaration slipped through, because the scan skipped any line containing `fun `. It is positional now — a token is skipped only when the token itself is the declared name or an import — and the fault is caught at `QuizSetupContent.kt:249`. That is the second gate this session found vacuous by fault injection rather than review, which is why the injection step is not optional.
