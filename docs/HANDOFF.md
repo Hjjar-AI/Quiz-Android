@@ -37,8 +37,8 @@ Run `symbol-check.py` first: it is the only gate that catches cross-file referen
 
 | Item | State | Where |
 |---|---|---|
-| C0 Roborazzi harness | written, **never run** | `app/src/test/.../screenshot/`, Roborazzi 1.85.0 pinned |
-| C1 foundations | **done** minus the raw-`.dp` sweep | spacing/type/radius tokens in `Theme.kt`, `AppLayoutTokens.kt` |
+| C0 Roborazzi harness | written, **never run** | `app/src/test/java/com/mukhtabir/android/ui/ScreenshotMatrixTest.kt`; Roborazzi 1.85.0 pinned in `app/build.gradle.kts:172-173` |
+| C1 foundations | **done** minus the raw-`.dp` sweep | spacing/type/radius in `Theme.kt`; layout tokens are `object AppLayoutTokens` inside `ui/components/AppUiPrimitives.kt` (there is no `AppLayoutTokens.kt`) |
 | C2 learn-loop signals | **done** minus a first test run | `Theme.kt` feedback extraction, tints `.16/.14/.12`, 2 dp answer border |
 | C3 surfaces | `AppPanel` + `panelElevation` landed; **0 of 15 screens adopted** | `AppLayout.kt`, Appendix H |
 | C4a semantic buttons | 5 wrappers landed; enum internalisation deferred | `AppButtons.kt`, Appendix N.7/N.8 |
