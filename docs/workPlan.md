@@ -4,6 +4,11 @@ Debug and release compilation, all 381 JVM tests, and six-API captures for both 
 
 The [previous coverage run](verification/checklist.md#android-device-and-contract-test-implementation) passed all 377 cases on `3f8bb69`, including the corrected blueprint revocation regression, and generated JaCoCo reports for all three modules. The [hosted release follow-up](verification/checklist.md#lint-cache-and-api-35-radio-preparation) passed production lint, release APK inspection and minified startup on APIs 23 and 35.
 
+## 2027-01-02 Arena UI follow-up
+
+- Compare Home, Library, Question and Results in Main and Demo after the shared spacing, type, corner and answer-feedback changes. Check narrow phones, tablets, Arabic RTL, English, large text, focus and dark themes. Verify that exam/recall selection still withholds correctness.
+- The [Arena handoff](https://github.com/Hjjar-AI/Quiz-Android/blob/23e2ea9bdb6a0a70c0cb8d05bd66d009c5c5d142/docs/HANDOFF.md) records the remaining proposals. Demo parity still needs the shared-module move, fake repositories and a complete local master-exam lifecycle. The handoff's expiry remains January 19. Review palette and first-launch default changes alongside the existing Vue and PDF contracts, and adopt panel and semantic button APIs with reachable callers.
+
 ## December Android polish and ordinary quiz verification
 
 - Verify the API 35 co-installation capture fix and the Android lint fixes on the next authorized checks. [Latest hosted results](verification/checklist.md#2026-12-13-ordinary-quiz-continuation-and-android-polish)

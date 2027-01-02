@@ -2,6 +2,12 @@
 
 Current evidence and pending verification only. Reusable implementation guidance stays in the [native UI](../guides/native-ui.md) and [offline/recovery](../guides/offline-and-recovery.md) guides.
 
+## 2027-01-02 Arena UI review
+
+Applied the shared spacing and corner scale, larger body text, stronger choice feedback, three default-open read-only sections, and removal of the unused compact button wrapper. Compact labels retain their existing sizes. Reference accordions remain collapsed because they can render full Markdown objectives in library cards. Neutral exam and recall selection retains its existing tint.
+
+The branch's source gates passed, including the symbol gate that missed the illegal Kotlin override declaring default arguments. The reviewed tint simulation included the Weather gradient stop and the selected-choice border. Minimum modeled Oklab fill separation rose from 0.0060 to 0.0256, with a minimum 6.22:1 text ratio and 3.94:1 border ratio for the proposed values. This is source-level modeling. [Device and visual verification](../workPlan.md#2027-01-02-arena-ui-follow-up) remains pending.
+
 ## 2026-12-13 Ordinary quiz continuation and Android polish
 
 Main and Demo share the visible pause confirmation, exact-session recovery and Home continuation. The shared UI now uses the fresh-install spacing, locale defaults and derived control colours. Results, category icons, the drawer and startup were updated. The app splash fits the larger emblem and eases its right-to-left reveal and scale. The bundled static Inter and Noto Sans Arabic faces were instantiated from the existing OFL-licensed assets using HarfBuzz 12.3.2, with each non-weight axis pinned to its default.

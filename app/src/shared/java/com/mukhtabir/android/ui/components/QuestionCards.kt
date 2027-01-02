@@ -87,7 +87,11 @@ fun QuestionChoiceCard(modifier: Modifier = Modifier, visualState: ChoiceVisualS
         color = when (answerCorrect) {
             true -> lerp(colors.choice, AppTheme.feedback.success, AppControlTokens.correctChoiceTint)
             false -> lerp(colors.choice, scheme.error, AppControlTokens.incorrectChoiceTint)
-            null -> if (selected) lerp(colors.choice, if (neutralSelection) scheme.onSurface else scheme.primary, AppControlTokens.selectedChoiceTint) else colors.choice
+            null -> when {
+                neutralSelection -> lerp(colors.choice, scheme.onSurface, AppControlTokens.neutralSelectedChoiceTint)
+                selected -> lerp(colors.choice, scheme.primary, AppControlTokens.selectedChoiceTint)
+                else -> colors.choice
+            }
         },
         contentColor = scheme.onSurface,
         border = BorderStroke(when {

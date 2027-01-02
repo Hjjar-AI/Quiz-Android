@@ -30,9 +30,10 @@ object AppControlTokens {
     const val disabledBorderAlpha = .25f
     const val scrollTrackAlpha = .22f
     const val scrollThumbAlpha = .72f
-    const val correctChoiceTint = .075f
-    const val incorrectChoiceTint = .06f
-    const val selectedChoiceTint = .08f
+    const val correctChoiceTint = .16f
+    const val incorrectChoiceTint = .14f
+    const val selectedChoiceTint = .12f
+    const val neutralSelectedChoiceTint = .08f
     const val bannerTint = .05f
 }
 
@@ -55,8 +56,8 @@ object AppAdaptiveTokens {
 
 /** Page gutters and control spacing stay independent of density and minimum hit targets. */
 object AppLayoutTokens {
-    val pagePadding = 8.dp
-    val pageInsets = PaddingValues(horizontal = pagePadding, vertical = 6.dp)
+    val pagePadding = 12.dp
+    val pageInsets = PaddingValues(horizontal = pagePadding, vertical = 8.dp)
     val feedbackVerticalPadding = 10.dp
     val controlGap: androidx.compose.ui.unit.Dp @Composable get() = AppTheme.spacing.content
     val authMaxWidth = 520.dp
@@ -103,7 +104,7 @@ object AppLayoutTokens {
     val dividerThickness = 1.dp
     val actionPanelElevation = 2.dp
     val selectedBorderWidth = 2.dp
-    val answerFeedbackBorderWidth = 1.dp
+    val answerFeedbackBorderWidth = 2.dp
     val questionBorderWidth = 1.5.dp
     val secondaryVisualHeight = 36.dp
     val secondaryFrameInset = 6.dp
