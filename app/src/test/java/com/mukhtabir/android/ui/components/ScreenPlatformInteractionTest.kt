@@ -36,6 +36,7 @@ import com.mukhtabir.android.R
 import com.mukhtabir.android.core.AppPreferences
 import com.mukhtabir.android.core.DisplayPreferences
 import com.mukhtabir.android.core.NavigationCatalog
+import com.mukhtabir.android.core.ThemePreference
 import com.mukhtabir.android.data.remote.ActiveUsersPointDto
 import com.mukhtabir.android.data.remote.AnalyticsSummaryDto
 import com.mukhtabir.android.data.remote.CategoryMasteryDto
@@ -115,6 +116,34 @@ class ScreenPlatformInteractionTest {
             loading = true
         }
         practice(1).assertIsNotEnabled()
+    }
+
+    @Config(qualifiers = "en-rUS-w440dp-h900dp")
+    @Test fun `theme picker keeps five featured choices and restores selected additional theme`() {
+        val preferences = AppPreferences(compose.activity)
+        preferences.setTheme(ThemePreference.MIDNIGHT)
+
+        fun label(resource: Int) = compose.activity.getString(resource)
+        val selectedTile = SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
+        val midnight = label(SharedR.string.theme_midnight)
+        val moreThemes = label(SharedR.string.theme_more_options)
+        compose.setContent { ContractTestTheme { AppThemePicker(preferences) } }
+
+        compose.onNodeWithText(midnight).performClick()
+        compose.onNode(selectedTile and hasContentDescription(midnight)).assertIsSelected()
+        compose.onNode(hasText(moreThemes) and hasClickAction()).performScrollTo().performClick()
+
+        val tiles = compose.onAllNodes(selectedTile)
+        val featured = listOf(SharedR.string.theme_iris, SharedR.string.system_default,
+            SharedR.string.theme_light, SharedR.string.theme_dark, SharedR.string.theme_contrast)
+        tiles.assertCountEquals(featured.size)
+        featured.forEachIndexed { index, resource ->
+            tiles[index].assertContentDescriptionEquals(label(resource))
+        }
+
+        compose.onNode(hasText(moreThemes) and hasClickAction()).performScrollTo().performClick()
+        compose.onAllNodes(selectedTile).assertCountEquals(ThemePreference.entries.size)
+        compose.onNode(selectedTile and hasContentDescription(midnight)).assertIsSelected()
     }
 
     @Config(qualifiers = "en-rUS-w440dp-h900dp")

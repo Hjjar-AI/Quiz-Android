@@ -23,6 +23,15 @@ import com.mukhtabir.android.ui.theme.warmLightOutlinePreview
 import com.mukhtabir.android.ui.theme.readingSurfaces
 import com.mukhtabir.android.ui.theme.themeLabel
 
+private val featuredThemes = listOf(
+    ThemePreference.IRIS,
+    ThemePreference.SYSTEM,
+    ThemePreference.LIGHT,
+    ThemePreference.DARK,
+    ThemePreference.CONTRAST,
+)
+private val additionalThemes = ThemePreference.entries.filterNot { it in featuredThemes }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppThemePicker(preferences: AppPreferences, enabled: Boolean = true, iconOnly: Boolean = false) {
@@ -42,11 +51,13 @@ fun AppThemePicker(preferences: AppPreferences, enabled: Boolean = true, iconOnl
         AppButton({ open = false }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.done)) }
     }) {
         Text(stringResource(R.string.ui_theme_live_preview), style = MaterialTheme.typography.bodySmall)
-        val core = listOf(ThemePreference.SYSTEM, ThemePreference.LIGHT, ThemePreference.DARK, ThemePreference.CONTRAST, theme).distinct()
-        val more = ThemePreference.values().filterNot { it in core }
-        ThemeTiles(core, theme, systemDark, enabled, preferences::setTheme)
-        AppSection(stringResource(R.string.theme_more_options), composeCollapsedContent = false) {
-            ThemeTiles(more, theme, systemDark, enabled, preferences::setTheme)
+        ThemeTiles(featuredThemes, theme, systemDark, enabled, preferences::setTheme)
+        AppSection(
+            stringResource(R.string.theme_more_options),
+            initiallyExpanded = theme in additionalThemes,
+            composeCollapsedContent = false,
+        ) {
+            ThemeTiles(additionalThemes, theme, systemDark, enabled, preferences::setTheme)
         }
     }
 }

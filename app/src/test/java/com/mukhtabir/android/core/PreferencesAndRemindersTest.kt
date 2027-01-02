@@ -25,6 +25,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
@@ -79,6 +80,36 @@ class PreferencesAndRemindersTest {
         assertFalse(reminders.enabled)
         assertEquals(19, reminders.hour)
         assertTrue(alarms.scheduledAlarms.isEmpty())
+    }
+
+    @Test fun `unset language follows supported device locales without saving a choice`() {
+        val persisted = context.getSharedPreferences("mukhtabir_preferences", Context.MODE_PRIVATE)
+        val qualifiers = RuntimeEnvironment.getQualifiers()
+        try {
+            RuntimeEnvironment.setQualifiers("en-rGB")
+            assertEquals(AppPreferences.LANGUAGE_SYSTEM, AppPreferences(context).language.value)
+            val english = AppPreferences.wrapContext(context).resources.configuration
+            assertEquals(Locale.UK, english.locales[0])
+            assertEquals(View.LAYOUT_DIRECTION_LTR, english.layoutDirection)
+
+            RuntimeEnvironment.setQualifiers("ar-rSY")
+            val arabic = AppPreferences.wrapContext(context).resources.configuration
+            assertEquals(Locale.forLanguageTag("ar-SY"), arabic.locales[0])
+            assertEquals(View.LAYOUT_DIRECTION_RTL, arabic.layoutDirection)
+
+            RuntimeEnvironment.setQualifiers("fr-rFR")
+            val fallback = AppPreferences.wrapContext(context).resources.configuration
+            assertEquals("ar", fallback.locales[0].language)
+            assertEquals(View.LAYOUT_DIRECTION_RTL, fallback.layoutDirection)
+            assertFalse(persisted.contains("language"))
+
+            AppPreferences(context).setLanguage("en")
+            RuntimeEnvironment.setQualifiers("ar-rSY")
+            assertEquals("en", AppPreferences(context).language.value)
+            assertEquals("en", AppPreferences.wrapContext(context).resources.configuration.locales[0].language)
+        } finally {
+            RuntimeEnvironment.setQualifiers(qualifiers)
+        }
     }
 
     @Test fun `switching language updates localized resources and layout direction`() {

@@ -7,6 +7,7 @@ The [previous coverage run](verification/checklist.md#android-device-and-contrac
 ## 2027-01-02 Arena UI follow-up
 
 - Compare Home, Library, Question and Results in Main and Demo after the shared spacing, type, corner and answer-feedback changes. Check narrow phones, tablets, Arabic RTL, English, large text, focus and dark themes. Verify that exam/recall selection still withholds correctness.
+- Verify fresh-install System language on Arabic, English and unsupported device locales, saved language choices, and the five featured theme tiles with a non-featured theme selected under More themes. Iris is the fresh-install theme.
 - Verify the separate Demo parity branch on GitHub. Cover the bundled Manual and Privacy pages in both languages, offline Cases and Knowledge, the assigned exam's acknowledgement through frozen History review, repeated Finish, process restart, and disabled catalog rows. The Demo expiry remains January 19. [Arena handoff](https://github.com/Hjjar-AI/Quiz-Android/blob/23e2ea9bdb6a0a70c0cb8d05bd66d009c5c5d142/docs/HANDOFF.md)
 
 ## December Android polish and ordinary quiz verification
