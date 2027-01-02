@@ -26,6 +26,15 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+# Components declared one commit before the migration that adopts them. Two-way: a name that
+# gains a call site while still listed fails, so an exemption cannot become permanent.
+PENDING_ADOPTION = {
+    "AppPanel": "C3 — adopted by the one-panel migration",
+    "AppPrimaryButton": "C4a — adopted by the C4b migration",
+    "AppSecondaryButton": "C4a — adopted by the C4b migration",
+    "AppDismissButton": "C4a — adopted by the C4b migration",
+}
 SOURCES = [ROOT / "app/src/shared/java", ROOT / "app/src/main/java",
            ROOT / "app/src/demo/java", ROOT / "app/src/shared/test",
            ROOT / "app/src/test", ROOT / "app/src/demo/test"]
@@ -469,8 +478,12 @@ def main(verbose: bool) -> int:
                         uses += 1
         if uses == 0:
             dead.append(name)
-    record("buttons.no-dead-primitive", not dead,
-           f"{len(primitives)} kit primitives, all called" + (f"; DEAD {dead}" if dead else ""))
+    dead_primitives = [n for n in dead if n not in PENDING_ADOPTION]
+    primitives_adopted = [n for n in PENDING_ADOPTION if n in primitives and n not in dead]
+    record("buttons.no-dead-primitive", not dead_primitives and not primitives_adopted,
+           f"{len(primitives)} kit primitives; dead {dead_primitives or 'none'}"
+           f"; pending {sorted(n for n in PENDING_ADOPTION if n in primitives) or 'none'}"
+           + (f"; ADOPTED, remove from the list: {primitives_adopted}" if primitives_adopted else ""))
 
     # 12. no public composable in the component kit may be dead. Calls are counted in both
     #     forms on purpose: a trailing-lambda call (`AppHero { ... }`) is invisible to a
@@ -496,13 +509,42 @@ def main(verbose: bool) -> int:
     # A component may be declared one commit before the migration adopts it, but only by
     # name, and only while it is still unadopted: once an allowlisted component gains a call
     # site it must be removed here, so this list cannot rot into a permanent exemption.
-    pending = {"AppPanel": "C3 — adopted by the one-panel migration"}
+    pending = PENDING_ADOPTION
     dead_set = set(dead_components)
     newly_dead = sorted(dead_set - set(pending))
     adopted = sorted(n for n in pending if n not in dead_set and call_sites(n, sources) > 0)
     record("components.no-dead-public", not newly_dead,
            f"{len(public_defs)} public composables; dead {newly_dead or 'none'}"
            f"; pending adoption {sorted(pending) or 'none'}")
+    # C4a: a semantic name must be a rename, not a redesign. Each new wrapper has to delegate to
+    # the exact size/style/tone its legacy counterpart used, or C4b silently restyles screens.
+    buttons_src = (ROOT / "app/src/shared/java/com/mukhtabir/android/ui/components/AppButtons.kt").read_text(encoding="utf-8")
+
+    def geometry(fn_name):
+        body = re.search(r"fun " + fn_name + r"\((.*?)\n\n", buttons_src, re.S)
+        if not body:
+            return None
+        text = body.group(1)
+        size = re.search(r"AppButtonSize\.([A-Z]+)", text)
+        style = re.search(r"AppButtonStyle\.([A-Z]+)", text)
+        tone = re.search(r"AppButtonTone\.([A-Z]+)", text)
+        return (size.group(1) if size else None,
+                style.group(1) if style else "FILLED",
+                tone.group(1) if tone else "DEFAULT")
+
+    semantic_pairs = [("AppPrimaryButton", "AppButton"), ("AppSecondaryButton", "AppOutlinedButton"),
+                      ("AppDismissButton", "AppTextButton")]
+    drift = {}
+    for semantic_name, legacy_name in semantic_pairs:
+        a, b = geometry(semantic_name), geometry(legacy_name)
+        if a is None or b is None:
+            drift[semantic_name] = f"could not read geometry ({a}, {b})"
+        elif a != b:
+            drift[semantic_name] = f"{a} != legacy {legacy_name} {b}"
+    record("components.semantic-geometry", not drift,
+           f"{len(semantic_pairs)} semantic wrappers match their legacy geometry"
+           + (f"; DRIFT {drift}" if drift else ""))
+
     layout_src = (ROOT / "app/src/shared/java/com/mukhtabir/android/ui/components/AppLayout.kt").read_text(encoding="utf-8")
     panel_sig = next((l for l in layout_src.splitlines() if l.startswith("fun AppPanel(")), "")
     record("components.panel-no-style", bool(panel_sig) and "style" not in panel_sig,

@@ -1126,3 +1126,32 @@ Standing conclusion for this appendix: a static check that reports a defect has 
 **A gate had to change to allow this.** `components.no-dead-public` refuses a public composable with no call sites, and by construction the first commit of C3 adds one. Rather than weaken the rule, the gate now carries a **two-way** allowlist: `AppPanel` is listed as pending adoption, and the list is checked in both directions — a component that gains a call site while still listed **fails**, so the exemption cannot quietly become permanent. Adopting `AppPanel` anywhere now fails with `ADOPTED, remove from the list: ['AppPanel']`, which is the intended way to retire the entry.
 
 That check's first version crashed instead of failing: `call_sites` was defined *after* the check that called it, and a generator short-circuit hid the `NameError` until the one case the check exists to catch — an allowlisted component becoming adopted. The helper is now hoisted above both checks that use it. This is the fourth gate this session that was wrong first and right only after a fault was injected, and the first one that failed by *crashing* rather than by lying.
+
+### N.7 C4a: three names landed, three cannot be renames
+
+C4a as planned adds six semantic names. Three of them are faithful renames and are now in the kit; the other three are not renames at all, and pretending otherwise is how C4b would quietly restyle screens.
+
+**Landed — `AppPrimaryButton`, `AppSecondaryButton`, `AppDismissButton`** (additive, no call site migrated):
+
+| semantic | geometry | legacy it replaces | sites C4b will move |
+|---|---|---|---|
+| `AppPrimaryButton` | LARGE, FILLED, DEFAULT | `AppButton` (no-size overload) | 79 |
+| `AppSecondaryButton` | MEDIUM, OUTLINED, DEFAULT | `AppOutlinedButton` | 262 |
+| `AppDismissButton` | MEDIUM, TEXT, DEFAULT | `AppTextButton` | 191 |
+
+`components.semantic-geometry` reads the delegation line inside each wrapper and compares size/style/tone against the legacy counterpart, so "a rename, not a redesign" is enforced rather than stated. Both fault directions were tested: promoting `AppSecondaryButton` to LARGE, and switching `AppDismissButton` to OUTLINED, each fail with the exact tuple difference.
+
+**Not landed — the remaining three, because they would change appearance:**
+
+- **`AppDestructiveButton`** would have to replace *two* geometries: `AppDangerTextButton` (34 sites, TEXT + DANGER) and `AppDangerOutlinedButton` (20 sites, OUTLINED + DANGER). C4a's plan names one component, so 34 or 20 sites change appearance whichever variant wins. **Recommendation:** keep two — `AppDestructiveTextButton` / `AppDestructiveOutlinedButton` — or give `AppDestructiveButton` an explicit `emphasis` parameter. A single name here is a redesign disguised as a rename.
+- **`AppInlineLink`** is drawn from the same 191 `AppTextButton` sites as `AppDismissButton`, and nothing in the code says which is which. Deciding per call site is a design pass, not a migration. **Recommendation:** ship `AppDismissButton` only, leave `AppInlineLink` unbuilt until a screen actually needs an inline link.
+- **`AppFooterActions`** replaces `AppConfirmationButton` (3 sites) — small enough to defer to whichever call site migrates first.
+
+### N.8 "Style enums become internal" has a blocker
+
+C4a also plans to make `AppButtonSize` / `AppButtonStyle` / `AppButtonTone` internal. Two files outside the kit use them, and one is fatal:
+
+- `AppLaunchLayout.kt` — `:shared`, inside the kit's own module. Fine.
+- **`SharedComponentPreviews.kt` — lives in `app/src/main/java`, so `:app`.** It is a deliberate component matrix: `for (size in AppButtonSize.values()) for (style in AppButtonStyle.values())`. Making the enums internal breaks `:app` at compile time.
+
+**Recommendation:** move `SharedComponentPreviews.kt` into `:shared` first. It previews components that live in `:shared`, sits in package `ui.components`, and is the one legitimate consumer of the raw enums — an internal enum stays visible inside `:shared`, so the matrix keeps working and the demo gains the previews. Until that move happens, the enums must stay public.

@@ -107,6 +107,31 @@ fun AppButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boole
     content: @Composable RowScope.() -> Unit) =
     AppButton(onClick, AppButtonSize.LARGE, modifier, enabled, content = content)
 
+/**
+ * C4a semantic layer. Each of these delegates to exactly the geometry its legacy counterpart
+ * used, so adopting one is a rename and not a redesign — `components.semantic-geometry` fails
+ * if a delegation drifts in size, style or tone.
+ *
+ * Names are by intent; the legacy names were by appearance. Only the three that map one-to-one
+ * are here: a destructive action currently has two different appearances (54 sites) and an
+ * inline link would have to be chosen per call site out of the 191 `AppTextButton` sites, so
+ * those need a decision rather than a rename.
+ */
+@Composable
+fun AppPrimaryButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit) =
+    AppButton(onClick, AppButtonSize.LARGE, modifier, enabled, content = content)
+
+@Composable
+fun AppSecondaryButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit) =
+    AppButton(onClick, AppButtonSize.MEDIUM, modifier, enabled, AppButtonStyle.OUTLINED, content = content)
+
+@Composable
+fun AppDismissButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit) =
+    AppButton(onClick, AppButtonSize.MEDIUM, modifier, enabled, AppButtonStyle.TEXT, content = content)
+
 @Composable
 fun AppOutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit) =
