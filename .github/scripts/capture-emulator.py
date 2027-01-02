@@ -570,19 +570,27 @@ def verify_main_controls(package, output, report):
         if viewport is not None:
             scroll_down(tree, bounds=text_bounds(viewport))
 
+    def select_language(current_language, choice):
+        prefix = localized_label('language_picker_selection', current_language).split('%1$s')[0]
+        _, picker = find_device_control(package, 'language picker',
+                                        lambda node: node.get('text', '').startswith(prefix), scroll_down)
+        tap_node(picker)
+        _, option = find_device_control(package, choice, text_matches(choice))
+        tap_node(option)
+
     checks = report['deviceChecks']
     arabic_start = localized_label('launch_connect_server', 'ar')
-    raw, _ = find_device_control(package, arabic_start, text_matches(arabic_start))
+    start = localized_label('launch_connect_server', 'en')
+    _, initial = wait_for(package, {arabic_start, start})
+    if initial.get('text') == start:
+        select_language('en', 'العربية')
+    raw, _ = find_device_control(package, arabic_start, text_matches(arabic_start),
+                                 failure_evidence=output / 'startup-ar-search.xml')
     (output / 'startup-ar.xml').write_bytes(raw)
     checks.append('arabic-startup')
-    language_prefix = localized_label('language_picker_selection', 'ar').split('%1$s')[0]
-    _, language = find_device_control(package, 'language picker',
-                                      lambda node: node.get('text', '').startswith(language_prefix), scroll_down)
-    tap_node(language)
-    _, english = find_device_control(package, 'English choice', text_matches('English'))
-    tap_node(english)
-    start = localized_label('launch_connect_server', 'en')
-    raw, connect = find_device_control(package, start, text_matches(start))
+    select_language('ar', 'English')
+    raw, connect = find_device_control(package, start, text_matches(start),
+                                       failure_evidence=output / 'startup-en-search.xml')
     (output / 'startup-en.xml').write_bytes(raw)
     checks.append('english-startup')
     tap_node(connect)
@@ -671,22 +679,32 @@ def verify_demo_library(package, language, output):
 
 
 def verify_demo_controls(package, output, report):
+    def select_language(current_language, target_language, choice):
+        tap_node(demo_menu(package, current_language,
+                           output / f'navigation-{current_language}-language-picker.xml'))
+        settings_label = localized_label('nav_settings', current_language)
+        _, settings = find_device_control(package, settings_label, text_matches(settings_label),
+                                          lambda tree: scroll_down(tree, 0.75), clickable=True)
+        tap_node(settings)
+        language = localized_label('language', current_language)
+        _, section = find_device_control(package, language, text_matches(language), scroll_down, clickable=True)
+        tap_node(section)
+        _, option = find_device_control(package, choice, text_matches(choice), scroll_down, clickable=True)
+        tap_node(option)
+        intro = localized_label('home_intro', target_language)
+        find_device_control(package, intro, text_matches(intro),
+                            failure_evidence=output / f'home-{target_language}-language-search.xml')
+
     checks = report['deviceChecks']
     set_font_scale(1.0, report)
+    arabic_intro = localized_label('home_intro', 'ar')
+    english_intro = localized_label('home_intro', 'en')
+    _, initial = wait_for(package, {arabic_intro, english_intro})
+    if initial.get('text') == english_intro:
+        select_language('en', 'ar', 'العربية')
     verify_demo_library(package, 'ar', output)
     checks.append('arabic-rtl-navigation')
-    tap_node(demo_menu(package, 'ar', output / 'navigation-ar-from-library.xml'))
-    settings_ar = localized_label('nav_settings', 'ar')
-    _, settings = find_device_control(package, settings_ar, text_matches(settings_ar),
-                                      lambda tree: scroll_down(tree, 0.75), clickable=True)
-    tap_node(settings)
-    language = localized_label('language', 'ar')
-    _, section = find_device_control(package, language, text_matches(language), scroll_down, clickable=True)
-    tap_node(section)
-    _, english = find_device_control(package, 'English choice', text_matches('English'), scroll_down, clickable=True)
-    tap_node(english)
-    intro = localized_label('home_intro', 'en')
-    find_device_control(package, intro, text_matches(intro))
+    select_language('ar', 'en', 'English')
     verify_demo_library(package, 'en', output)
     checks.append('english-ltr-navigation')
     settings_en = localized_label('nav_settings', 'en')
