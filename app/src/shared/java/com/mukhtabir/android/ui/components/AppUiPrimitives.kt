@@ -55,8 +55,8 @@ object AppAdaptiveTokens {
 
 /** Page gutters and control spacing stay independent of density and minimum hit targets. */
 object AppLayoutTokens {
-    val pagePadding = 8.dp
-    val pageInsets = PaddingValues(horizontal = pagePadding, vertical = 6.dp)
+    val pagePadding = 12.dp
+    val pageInsets = PaddingValues(horizontal = pagePadding, vertical = 8.dp)
     val feedbackVerticalPadding = 10.dp
     val controlGap: androidx.compose.ui.unit.Dp @Composable get() = AppTheme.spacing.content
     val authMaxWidth = 520.dp

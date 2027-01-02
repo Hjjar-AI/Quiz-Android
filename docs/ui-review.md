@@ -519,3 +519,41 @@ Findings from the pre-implementation audit, each resolved. **R1–R2 gate C1; R3
 
 
 
+
+---
+
+## Appendix G — Implementation log
+
+Tracking the execution plan commit by commit. Environment note: this workspace has **no JDK, no Android SDK, and no Maven/Google Maven access**, and CI is `workflow_dispatch`-only on `main` — so nothing here can be compiled or unit-tested locally. See §G.1 for how verification is handled.
+
+### G.1 Verification without a toolchain
+
+| Mechanism | What it covers | State |
+|---|---|---|
+| `.github/scripts/ui-token-audit.py` | spacing, type tiers, feedback tints, radius band, page gutters, EN/AR parity, raw-dp budget | **runnable here, 16/16 passing** |
+| `ScreenshotMatrixTest` (Roborazzi 1.85.0) | component surfaces × theme × fontScale | written, **needs a first `-Proborazzi.record=true` run** |
+| Existing unit + interaction suites | behaviour, semantics, 48 dp targets | require a working Gradle environment |
+| Delimiter smoke check | balanced `()[]{}` in every edited file | passing (weak, but catches truncation) |
+
+### G.2 C0 — visual harness (written, unverified)
+
+- `app/build.gradle.kts`: added `roborazzi` + `roborazzi-compose` 1.85.0 as test-only dependencies; `testOptions.unitTests.all` now sets `robolectric.graphicsMode=NATIVE` and forwards `-Proborazzi.record` to `roborazzi.record` / `roborazzi.test.record`. No production or release dependency changed.
+- `app/src/test/java/com/mukhtabir/android/ui/ScreenshotMatrixTest.kt`: five captures (light, dark, contrast, light@2.0, dark@2.0) of a component strip covering page heading, hero, card body, collapsible section, three answer-choice states, progress ring, empty state and error state. Uses `font = "device"` so JVM runs never fetch fonts, matching `ContractTestTheme`.
+- **First-run task:** `./gradlew :app:testDebugUnitTest -Proborazzi.record=true`, then commit `app/build/outputs/roborazzi/*.png` as baselines. If the dependency fails to resolve, the fallback is the Roborazzi Gradle plugin (`io.github.takahirom.roborazzi`), which also replaces the manual system-property wiring.
+
+### G.3 C1 — foundations (done, minus the dp sweep)
+
+| Item | Change | Verified by |
+|---|---|---|
+| B01 spacing | `section` 4→10, `card` 6→10, `denseCard` 4→8, `content` 3→6, `cardVertical` 3→8, `denseCardVertical` 2→6, `pageSection` 8→12 | audit `spacing.*` (7 checks) |
+| B01 gutters | `pagePadding` 8→12, `pageInsets` vertical 6→8 (32 dp of screen edge, up from 16) | audit `pagePadding` |
+| B02 type | `bodyLarge` 16→17/26, `bodyMedium` 14→15/23, `bodySmall` 13/21 (unchanged), `labelSmall` 13→12/18 | audit `type.*` (2 checks) |
+| B14 radii | all 18 themes clamped into one band — extraSmall ≤8, small ≤10, medium ≤12, large ≤20, extraLarge ≤20, monotonic | audit `radii.band` |
+| B32 dp sweep | **not done** — needs a compiler; 61 literals remain outside the token home | audit `raw_dp.budget` holds at baseline |
+
+**Method correction to B02 (important).** The approved plan was to promote prose from `bodySmall` to `bodyMedium` at ~20 call sites. Auditing every `bodySmall` use showed they are overwhelmingly legitimate metadata — counts, timestamps, axis labels, "matching" badges, "original text" markers — not mis-set prose. The actual defect was **tier compression**: `bodyMedium` 14 / `bodySmall` 13 sit 1 sp apart, and `bodySmall` was identical to `labelSmall` at 13 sp. The fix is therefore four values in `Theme.kt` rather than ~20 call-site edits, which also removes most of C1's regression risk. The 2 sp body separation and the `bodySmall`/`labelSmall` split are now enforced by the audit so the compression cannot silently return.
+
+### G.4 Remaining in C1
+
+- B32 raw-dp sweep (needs compilation).
+- Screenshot baseline review once Gradle runs — expected diffs on every screen: taller cards, wider gutters, larger body text, slightly smaller labels, softer corners.

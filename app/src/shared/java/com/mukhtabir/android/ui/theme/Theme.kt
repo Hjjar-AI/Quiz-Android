@@ -109,14 +109,19 @@ object AppSurfaces {
 private val LocalFeedback = staticCompositionLocalOf {
     FeedbackColors(Color(0xFF064126), Color(0xFF533800), Color(0xFF123C56))
 }
+/**
+ * Spacing scale. Values were raised from 8/6/4/3/3/2 to give cards air against their own
+ * text and against each other; the softer profile was chosen so dense operator screens
+ * stay scannable. See docs/ui-review.md B01/R11.
+ */
 data class AppSpacing(
-    val section: androidx.compose.ui.unit.Dp = 4.dp,
-    val card: androidx.compose.ui.unit.Dp = 6.dp,
-    val denseCard: androidx.compose.ui.unit.Dp = 4.dp,
-    val content: androidx.compose.ui.unit.Dp = 3.dp,
-    val cardVertical: androidx.compose.ui.unit.Dp = 3.dp,
-    val denseCardVertical: androidx.compose.ui.unit.Dp = 2.dp,
-    val pageSection: androidx.compose.ui.unit.Dp = 8.dp,
+    val section: androidx.compose.ui.unit.Dp = 10.dp,
+    val card: androidx.compose.ui.unit.Dp = 10.dp,
+    val denseCard: androidx.compose.ui.unit.Dp = 8.dp,
+    val content: androidx.compose.ui.unit.Dp = 6.dp,
+    val cardVertical: androidx.compose.ui.unit.Dp = 8.dp,
+    val denseCardVertical: androidx.compose.ui.unit.Dp = 6.dp,
+    val pageSection: androidx.compose.ui.unit.Dp = 12.dp,
 )
 object AppTheme {
     val spacing = AppSpacing()
@@ -182,8 +187,8 @@ fun MukhtabirTheme(darkTheme: Boolean = isSystemInDarkTheme(), preference: com.m
         displayLarge = original.displayLarge.copy(fontFamily = family, fontWeight = headingWeight), displayMedium = original.displayMedium.copy(fontFamily = family, fontWeight = headingWeight), displaySmall = original.displaySmall.copy(fontFamily = family, fontWeight = headingWeight),
         headlineLarge = original.headlineLarge.copy(fontFamily = family, fontSize = 34.sp, lineHeight = 42.sp, fontWeight = headingWeight, letterSpacing = 0.sp), headlineMedium = original.headlineMedium.copy(fontFamily = family, fontSize = 30.sp, lineHeight = 38.sp, fontWeight = headingWeight, letterSpacing = 0.sp), headlineSmall = original.headlineSmall.copy(fontFamily = family, fontSize = 26.sp, lineHeight = 34.sp, fontWeight = headingWeight, letterSpacing = 0.sp),
         titleLarge = original.titleLarge.copy(fontFamily = family, fontSize = 22.sp, lineHeight = 30.sp, fontWeight = headingWeight, letterSpacing = 0.sp), titleMedium = original.titleMedium.copy(fontFamily = family, fontSize = 19.sp, lineHeight = 27.sp, fontWeight = headingWeight, letterSpacing = 0.sp), titleSmall = original.titleSmall.copy(fontFamily = family, fontSize = 17.sp, lineHeight = 25.sp, fontWeight = headingWeight, letterSpacing = 0.sp),
-        bodyLarge = original.bodyLarge.copy(fontFamily = family, fontSize = 16.sp, lineHeight = 25.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp), bodyMedium = original.bodyMedium.copy(fontFamily = family, fontSize = 14.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp), bodySmall = original.bodySmall.copy(fontFamily = family, fontSize = 13.sp, lineHeight = 21.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp),
-        labelLarge = original.labelLarge.copy(fontFamily = family, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = labelWeight, letterSpacing = 0.sp), labelMedium = original.labelMedium.copy(fontFamily = family, fontSize = 14.sp, lineHeight = 21.sp, fontWeight = labelWeight, letterSpacing = 0.sp), labelSmall = original.labelSmall.copy(fontFamily = family, fontSize = 13.sp, lineHeight = 20.sp, fontWeight = labelWeight, letterSpacing = 0.sp))
+        bodyLarge = original.bodyLarge.copy(fontFamily = family, fontSize = 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp), bodyMedium = original.bodyMedium.copy(fontFamily = family, fontSize = 15.sp, lineHeight = 23.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp), bodySmall = original.bodySmall.copy(fontFamily = family, fontSize = 13.sp, lineHeight = 21.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp),
+        labelLarge = original.labelLarge.copy(fontFamily = family, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = labelWeight, letterSpacing = 0.sp), labelMedium = original.labelMedium.copy(fontFamily = family, fontSize = 14.sp, lineHeight = 21.sp, fontWeight = labelWeight, letterSpacing = 0.sp), labelSmall = original.labelSmall.copy(fontFamily = family, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = labelWeight, letterSpacing = 0.sp))
     val labelMinimumRatio = androidx.compose.runtime.remember(nativeTypeface) {
         val paint = android.graphics.Paint().apply { typeface = nativeTypeface; textSize = 100f }
         val metrics = paint.fontMetrics

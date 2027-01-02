@@ -109,6 +109,13 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
+        // Screenshot matrix (docs/ui-review.md C0). Robolectric renders with native graphics so
+        // Compose output is drawable; Roborazzi writes the PNG only when record mode is on.
+        unitTests.all {
+            it.systemProperty("robolectric.graphicsMode", "NATIVE")
+            it.systemProperty("roborazzi.record", providers.gradleProperty("roborazzi.record").getOrElse("false"))
+            it.systemProperty("roborazzi.test.record", providers.gradleProperty("roborazzi.record").getOrElse("false"))
+        }
     }
 }
 
@@ -161,4 +168,7 @@ dependencies {
     // Versions follow the existing Compose BOM; no production/release dependency changes.
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+    // Screenshot matrix for visual regression (docs/ui-review.md C0 / R1).
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.85.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.85.0")
 }
