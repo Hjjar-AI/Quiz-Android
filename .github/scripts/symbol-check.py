@@ -391,6 +391,11 @@ def main(verbose: bool) -> int:
     record("theme.targets", not bad_targets, f"every target is a survivor ({bad_targets or 'ok'})")
     doc = (ROOT / "docs/ui-review.md").read_text(encoding="utf-8")
     rows = re.findall(r"^\| ((?:[A-Z_]+, )*[A-Z_]+) \| (?:\*\*)?([A-Z_]+)(?:\*\*)? \| ", doc, re.M)
+    # Only the signed-off intent table counts: its rows group names with commas, while the
+    # nearest-colour table above it is one name per row and is not a decision.
+    intent_block = doc.split("**Signed off: map by intent, not distance.**")[-1]
+    rows = re.findall(r"^\| ((?:[A-Z_]+, )+[A-Z_]+) \| (?:\*\*)?([A-Z_]+)(?:\*\*)? \| ",
+                      intent_block, re.M)
     doc_pairs = {name: target for names, target in rows for name in names.split(", ")}
     mismatched = {k: (v, doc_pairs[k]) for k, v in mapping.items() if doc_pairs.get(k) != v}
     record("theme.doc-parity", not mismatched, f"{len(mapping)} mappings match M.2" + (f"; DRIFT {mismatched}" if mismatched else ""))
@@ -426,8 +431,11 @@ def main(verbose: bool) -> int:
                         "OutlinedIconButton", "FloatingActionButton")
     # Measured call sites today. A Material control that is not a button in this sense
     # (RadioButton ships no kit wrapper and should not get one) is exempt rather than bespoke.
+    # Counts all three call forms now (`Name(`, `Name {`, `pkg.Name(`). SelectableButton read
+    # 1 before because its second call site is a trailing-lambda call, which the earlier scan
+    # missed -- the same blind spot that once reported AppHero dead.
     baseline = {"SourceButton": 4, "DifficultyButton": 4, "ModeButton": 3,
-                "SetupLanguageButton": 2, "SelectableButton": 1}
+                "SetupLanguageButton": 2, "SelectableButton": 2}
     not_bespoke = {"RadioButton"}
     def declaration_or_import(text, pos):
         """True when the token at `pos` is the declared name or an import, not a call.
@@ -449,7 +457,7 @@ def main(verbose: bool) -> int:
                     if rel in kit_files or declaration_or_import(text, m.start()):
                         continue
                     leaks.append(f"{rel}:{line_no} {name}(")
-            for m in re.finditer(r"(?<![\w.])([A-Z][A-Za-z]*Button)\s*\(", text):
+            for m in re.finditer(r"(?<![A-Za-z0-9_])([A-Z][A-Za-z]*Button)[ \t]*[({]", text):
                 line_no = text[:m.start()].count("\n") + 1
                 if declaration_or_import(text, m.start()):
                     continue

@@ -3,6 +3,8 @@
 **Branch:** `arena/0a0fdbcb-quiz-android` · **Consolidated:** 2027-01-02
 **Sources merged:** **v1** — first-pass review delivered in chat (scores + P0/P1/P2 suggestions) · **v2** — deep file-by-file review (all 339 Kotlin files, resources, demo module).
 
+**Continuing this work?** Read [`HANDOFF.md`](HANDOFF.md) first — build state, what is verified vs merely written, and the traps. Reproducible analyses live in [`../tools/`](../tools/README.md).
+
 This document is the single source of truth. Every finding and every suggestion from both passes appears here exactly once, tagged with where it came from. Where v1 and v2 disagreed, v2 wins and the change is recorded in **Appendix C — Corrections log**.
 
 ---
@@ -1007,20 +1009,27 @@ The obvious way to consolidate 18 palettes into the 5 composed ones (LIGHT, DARK
 
 | legacy | nearest | ΔE | runner-up | ΔE |
 |---|---|---|---|---|
-| ONYX | MIDNIGHT | 0.177 | DARK | 0.327 |
-| LAGOON | CONTRAST | 0.124 | LIGHT | 0.222 |
-| FITNESS_TRACKER | MIDNIGHT | 0.116 | DARK | 0.159 |
-| BLOSSOM | AMBER | 0.108 | LIGHT | 0.127 |
-| WEATHER | DARK | 0.102 | MIDNIGHT | 0.138 |
-| RUBY | AMBER | 0.076 | LIGHT | 0.079 |
-| SLATE | CONTRAST | 0.061 | LIGHT | 0.141 |
-| IRIS | LIGHT | 0.060 | AMBER | 0.083 |
-| FOOD_DELIVERY | AMBER | 0.056 | LIGHT | 0.080 |
-| MATERIAL_YOU_DARK | DARK | 0.050 | MIDNIGHT | 0.184 |
-| MATERIAL_YOU_LIGHT | **CONTRAST** | 0.048 | LIGHT | 0.145 |
-| INK | **CONTRAST** | 0.039 | LIGHT | 0.112 |
+| WEATHER | MIDNIGHT | 0.320 | DARK | 0.333 |
+| FITNESS_TRACKER | DARK | 0.228 | MIDNIGHT | 0.365 |
+| ONYX | MIDNIGHT | 0.204 | DARK | 0.205 |
+| MATERIAL_YOU_DARK | MIDNIGHT | 0.194 | DARK | 0.210 |
+| RUBY | LIGHT | 0.192 | AMBER | 0.225 |
+| INK | LIGHT | 0.174 | AMBER | 0.190 |
+| BLOSSOM | LIGHT | 0.161 | AMBER | 0.220 |
+| LAGOON | LIGHT | 0.155 | CONTRAST | 0.186 |
+| MATERIAL_YOU_LIGHT | LIGHT | 0.136 | AMBER | 0.143 |
+| SLATE | CONTRAST | 0.127 | LIGHT | 0.151 |
+| FOOD_DELIVERY | AMBER | 0.122 | LIGHT | 0.131 |
+| IRIS | CONTRAST | 0.117 | LIGHT | 0.223 |
 
-Two of these are wrong on inspection: **Material You Light is a soft lavender light theme and would become the high-contrast blue one**, and **INK, a near-monochrome olive, would also become CONTRAST**. The distances are also uniformly tiny (0.04–0.18), which is the tell — the five survivors are not a covering set, so "nearest" is mostly noise. RUBY → AMBER beats LIGHT by 0.003, which is not a decision, it is rounding.
+Recomputed with `tools/audit/palette_nearest.py` after fixing its parser. **An earlier revision of this table was wrong in two ways**, both worth recording because they are the ordinary failure modes of this kind of measurement:
+
+- The parser matched from a scheme to the first `)\n`, which cuts inside a neighbouring scheme because a Compose colour scheme contains `Color(...)` calls. `MATERIAL_YOU_LIGHT` was therefore measured as another theme's colours entirely.
+- The prose said Material You Light "is a soft lavender light theme". Read from the code it is **green** — `primary 0xFF285E2F`, background `0xFFBDDCAA`. That description came from the name, not the palette, and it was the example used to justify rejecting the whole approach.
+
+With the corrected numbers the rejection still holds, for a better-chosen reason: nearest-neighbour and the signed intent table **agree on only 5 of the 12**, and where they disagree the nearest answer collapses toward the extremes — six of the twelve land on `LIGHT` or `MIDNIGHT`, the two palettes with the most neutral backgrounds. Distances of 0.117 to 0.320 mean no survivor is actually near anything: five palettes do not cover eighteen.
+
+One divergence deserves its own note. `IRIS` (violet, `0xFF503194`) is nearer `CONTRAST` (deep blue, `0xFF003891`) than `LIGHT`, and the signed table sends it to `LIGHT`. That is still the right call, because `CONTRAST` is not only a colour: its name promises an accessibility property, and a user who picked violet never asked for a high-contrast palette. A semantic name must not become a dumping ground for "the nearest saturated one".
 
 **Signed off: map by intent, not distance.** The table below is implemented as `ThemeConsolidation` (`:shared`, `core/`) and pinned by three checks — full coverage of the enum, every target a survivor, and code-vs-document parity. C4b's step 2 becomes `ThemeConsolidation.resolve` over each stored value instead of a fresh decision:
 
