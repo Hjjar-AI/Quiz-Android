@@ -21,6 +21,7 @@ Usage: python3 .github/scripts/ui-token-audit.py [--repo-root PATH]
 from __future__ import annotations
 
 import argparse
+import re
 import pathlib
 import re
 import sys
@@ -222,6 +223,15 @@ def main() -> int:
     check_page_padding(primitives)
     check_radii(shapes)
     check_strings(root)
+
+    # C3: the one raised surface a screen may show. Equal to the existing raised value, so
+    # adopting AppPanel does not change any screen's elevation.
+    m = re.search(r"val panelElevation = ([0-9.]+)\.dp", primitives)
+    record(
+        "elevation.panel",
+        bool(m) and float(m.group(1)) == 2.0,
+        f"panelElevation expected 2.dp, found {m.group(1) if m else 'missing'}",
+    )
 
     literals = raw_dp_count(root)
     record(

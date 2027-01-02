@@ -188,6 +188,28 @@ fun AppDivider(modifier: Modifier = Modifier) {
 
 enum class AppActionPanelStyle { SELECTION, ELEVATED }
 
+/**
+ * The designated panel: the one raised surface a screen is allowed (Appendix H.1).
+ *
+ * Deliberately not parameterised by style. `AppActionPanel` could be asked for a flat variant,
+ * which is exactly what the one-panel rule forbids — a panel that is not raised is a card, and
+ * should be `AppCard`. With no style parameter that mistake cannot be expressed.
+ *
+ * Use it for what the screen exists to show (the question, the hero, the result summary), never
+ * for action rows, filters, metadata or navigation.
+ */
+@Composable
+fun AppPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier = modifier, color = AppSurfaces.container,
+        tonalElevation = AppLayoutTokens.panelElevation) {
+        Column(
+            Modifier.fillMaxWidth().padding(AppLayoutTokens.cardInsets),
+            verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap),
+            content = content,
+        )
+    }
+}
+
 @Composable
 fun AppActionPanel(
     style: AppActionPanelStyle,

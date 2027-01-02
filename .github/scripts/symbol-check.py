@@ -381,6 +381,25 @@ def main(verbose: bool) -> int:
     mismatched = {k: (v, doc_pairs[k]) for k, v in mapping.items() if doc_pairs.get(k) != v}
     record("theme.doc-parity", not mismatched, f"{len(mapping)} mappings match M.2" + (f"; DRIFT {mismatched}" if mismatched else ""))
 
+    # Calls are counted in both forms, with an optional dotted qualifier: AppNavGraph
+    # registers some screens fully qualified, and a content-lambda component is called as
+    # `Name { ... }`. A bare `Name(` scan misses both and over-reports defects.
+    def call_sites(name, corpus):  # also used by the component check above via closure
+        pattern = (r"(?<![A-Za-z0-9_])(?:[A-Za-z0-9_.]+[ \t]*\.)?[ \t]*"
+                   + re.escape(name) + r"[ \t]*[({]")
+        n = 0
+        for f, t in corpus:
+            for m in re.finditer(pattern, t):
+                if not declaration_or_import(t, m.start()):
+                    n += 1
+        return n
+
+    app_sources = [(f, f.read_text(encoding="utf-8", errors="replace"))
+                   for root in ("app/src/main/java", "app/src/shared/java", "app/src/demo/java")
+                   for f in (ROOT / root).rglob("*.kt")]
+    test_sources = [(f, f.read_text(encoding="utf-8", errors="replace"))
+                    for root in ("app/src/test/java", "app/src/androidTest/java")
+                    for f in (ROOT / root).rglob("*.kt")]
     # 10. button kit ratchet. The repository already has zero raw Material buttons outside the
     #     kit, so this locks a property that holds today instead of asking for a migration that
     #     was never needed. Bespoke *Button composables are a baseline that may shrink, not grow.
@@ -474,31 +493,31 @@ def main(verbose: bool) -> int:
                     calls += 1
         if calls == 0:
             dead_components.append(name)
-    record("components.no-dead-public", not dead_components,
-           f"{len(public_defs)} public composables in ui/components, all called"
-           + (f"; DEAD {dead_components}" if dead_components else ""))
+    # A component may be declared one commit before the migration adopts it, but only by
+    # name, and only while it is still unadopted: once an allowlisted component gains a call
+    # site it must be removed here, so this list cannot rot into a permanent exemption.
+    pending = {"AppPanel": "C3 — adopted by the one-panel migration"}
+    dead_set = set(dead_components)
+    newly_dead = sorted(dead_set - set(pending))
+    adopted = sorted(n for n in pending if n not in dead_set and call_sites(n, sources) > 0)
+    record("components.no-dead-public", not newly_dead,
+           f"{len(public_defs)} public composables; dead {newly_dead or 'none'}"
+           f"; pending adoption {sorted(pending) or 'none'}")
+    layout_src = (ROOT / "app/src/shared/java/com/mukhtabir/android/ui/components/AppLayout.kt").read_text(encoding="utf-8")
+    panel_sig = next((l for l in layout_src.splitlines() if l.startswith("fun AppPanel(")), "")
+    record("components.panel-no-style", bool(panel_sig) and "style" not in panel_sig,
+           "AppPanel exposes no style parameter, so a flat panel cannot be expressed"
+           if panel_sig and "style" not in panel_sig else f"STYLE PARAMETER: {panel_sig.strip()[:80]}")
 
-    # 12. no screen may be unreachable. A composable named *Route/*Screen that nothing in
+    record("components.pending-adoption", not adopted,
+           (f"still pending: {sorted(set(pending) - set(adopted))}" if not adopted
+            else f"ADOPTED, remove from the list: {adopted}"))
+
+    # 13. no screen may be unreachable. A composable named *Route/*Screen that nothing in
     #     main, shared or demo calls is a screen nobody can open; one that only a test calls is
     #     the same defect with a greener colour. Qualified calls count: AppNavGraph registers
     #     some screens as `com.mukhtabir.android.ui.notices.NoticesRoute(...)`, which a
     #     bare-name scan misses entirely.
-    def call_sites(name, corpus):
-        pattern = (r"(?<![A-Za-z0-9_])(?:[A-Za-z0-9_.]+[ \t]*\.)?[ \t]*"
-                   + re.escape(name) + r"[ \t]*[({]")
-        n = 0
-        for f, t in corpus:
-            for m in re.finditer(pattern, t):
-                if not declaration_or_import(t, m.start()):
-                    n += 1
-        return n
-
-    app_sources = [(f, f.read_text(encoding="utf-8", errors="replace"))
-                   for root in ("app/src/main/java", "app/src/shared/java", "app/src/demo/java")
-                   for f in (ROOT / root).rglob("*.kt")]
-    test_sources = [(f, f.read_text(encoding="utf-8", errors="replace"))
-                    for root in ("app/src/test/java", "app/src/androidTest/java")
-                    for f in (ROOT / root).rglob("*.kt")]
     screens = {}
     for f, t in app_sources:
         if "/ui/" not in str(f):
@@ -512,7 +531,7 @@ def main(verbose: bool) -> int:
            + (f"; UNREACHABLE {orphaned}" if orphaned else "")
            + (f"; TEST-ONLY {test_only}" if test_only else ""))
 
-    # 13. helpers this work added, referenced from other files
+    # 14. helpers this work added, referenced from other files
     for helper in ("feedbackSeeds", "readingTextSurfaces", "resolvedFeedback", "resolvedPalette",
                    "saturatedBorderInk", "DefaultLightFeedback", "WeatherGradientEnd",
                    "previewThemeColors", "readingSurfaces", "contrastInk"):

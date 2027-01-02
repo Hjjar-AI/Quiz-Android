@@ -110,6 +110,8 @@ object AppLayoutTokens {
     val cardBorderWidth = 1.dp
     val dividerThickness = 1.dp
     val actionPanelElevation = 2.dp
+    /** The one raised surface a screen may show (Appendix H.1). Equal to the existing raised value. */
+    val panelElevation = 2.dp
     val selectedBorderWidth = 2.dp
     val answerFeedbackBorderWidth = 2.dp
     val questionBorderWidth = 1.5.dp

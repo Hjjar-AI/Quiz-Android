@@ -1113,3 +1113,16 @@ It took three corrections to produce that number, and the wrong answers are more
 Fourteen live screens were one commit away from being declared dead, by a check whose purpose was to protect them. The pattern that now works accepts an optional dotted qualifier, both call forms, and treats a declaration or import positionally. This is the third gate in this session whose first version was confidently wrong, and all three were wrong in the same direction: they under-counted call sites and therefore over-reported defects.
 
 Standing conclusion for this appendix: a static check that reports a defect has to be proven against a *known-live* case before anyone acts on it. Green checks and red checks both need fault injection, for opposite reasons.
+
+### H.7 What of C3 has landed, and what has not
+
+**Landed (additive, nothing adopted yet):**
+
+- `AppPanel` in `AppLayout.kt`, beside `AppActionPanel`. It is the same surface construction with **no style parameter** — `AppActionPanel` can be asked for the flat variant, which is exactly what H.1 rule 1 forbids: a panel that is not raised is a card and should be `AppCard`. With no style parameter that mistake cannot be written. A check pins it: re-adding `style:` to the signature fails the gate.
+- `AppLayoutTokens.panelElevation = 2.dp`, **equal to the existing `actionPanelElevation`** on purpose — adopting `AppPanel` therefore changes no screen's elevation. Pinned by `elevation.panel` in the token audit.
+
+**Not landed, deliberately:** no screen was migrated to `AppPanel`. H.3 designates a panel per learner screen, and moving Home's hero or the question card onto it is a visual change that needs a screenshot — the exact class of work that has to wait for a build. The elevation is identical, so the diff should be geometry-only, but "should be" is not a review.
+
+**A gate had to change to allow this.** `components.no-dead-public` refuses a public composable with no call sites, and by construction the first commit of C3 adds one. Rather than weaken the rule, the gate now carries a **two-way** allowlist: `AppPanel` is listed as pending adoption, and the list is checked in both directions — a component that gains a call site while still listed **fails**, so the exemption cannot quietly become permanent. Adopting `AppPanel` anywhere now fails with `ADOPTED, remove from the list: ['AppPanel']`, which is the intended way to retire the entry.
+
+That check's first version crashed instead of failing: `call_sites` was defined *after* the check that called it, and a generator short-circuit hid the `NameError` until the one case the check exists to catch — an allowlisted component becoming adopted. The helper is now hoisted above both checks that use it. This is the fourth gate this session that was wrong first and right only after a fault was injected, and the first one that failed by *crashing* rather than by lying.
