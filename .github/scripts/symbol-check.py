@@ -34,6 +34,8 @@ PENDING_ADOPTION = {
     "AppPrimaryButton": "C4a — adopted by the C4b migration",
     "AppSecondaryButton": "C4a — adopted by the C4b migration",
     "AppDismissButton": "C4a — adopted by the C4b migration",
+    "AppDestructiveTextButton": "C4a — adopted by the C4b migration",
+    "AppDestructiveOutlinedButton": "C4a — adopted by the C4b migration",
 }
 SOURCES = [ROOT / "app/src/shared/java", ROOT / "app/src/main/java",
            ROOT / "app/src/demo/java", ROOT / "app/src/shared/test",
@@ -521,7 +523,7 @@ def main(verbose: bool) -> int:
     buttons_src = (ROOT / "app/src/shared/java/com/mukhtabir/android/ui/components/AppButtons.kt").read_text(encoding="utf-8")
 
     def geometry(fn_name):
-        body = re.search(r"fun " + fn_name + r"\((.*?)\n\n", buttons_src, re.S)
+        body = re.search(r"fun " + fn_name + r"\((.*?)(?=\n@|\nfun |\n//|\Z)", buttons_src, re.S)
         if not body:
             return None
         text = body.group(1)
@@ -533,7 +535,9 @@ def main(verbose: bool) -> int:
                 tone.group(1) if tone else "DEFAULT")
 
     semantic_pairs = [("AppPrimaryButton", "AppButton"), ("AppSecondaryButton", "AppOutlinedButton"),
-                      ("AppDismissButton", "AppTextButton")]
+                      ("AppDismissButton", "AppTextButton"),
+                      ("AppDestructiveTextButton", "AppDangerTextButton"),
+                      ("AppDestructiveOutlinedButton", "AppDangerOutlinedButton")]
     drift = {}
     for semantic_name, legacy_name in semantic_pairs:
         a, b = geometry(semantic_name), geometry(legacy_name)

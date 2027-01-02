@@ -1141,11 +1141,20 @@ C4a as planned adds six semantic names. Three of them are faithful renames and a
 
 `components.semantic-geometry` reads the delegation line inside each wrapper and compares size/style/tone against the legacy counterpart, so "a rename, not a redesign" is enforced rather than stated. Both fault directions were tested: promoting `AppSecondaryButton` to LARGE, and switching `AppDismissButton` to OUTLINED, each fail with the exact tuple difference.
 
-**Not landed — the remaining three, because they would change appearance:**
+**Signed off and landed since — two destructive names, not one:**
 
-- **`AppDestructiveButton`** would have to replace *two* geometries: `AppDangerTextButton` (34 sites, TEXT + DANGER) and `AppDangerOutlinedButton` (20 sites, OUTLINED + DANGER). C4a's plan names one component, so 34 or 20 sites change appearance whichever variant wins. **Recommendation:** keep two — `AppDestructiveTextButton` / `AppDestructiveOutlinedButton` — or give `AppDestructiveButton` an explicit `emphasis` parameter. A single name here is a redesign disguised as a rename.
-- **`AppInlineLink`** is drawn from the same 191 `AppTextButton` sites as `AppDismissButton`, and nothing in the code says which is which. Deciding per call site is a design pass, not a migration. **Recommendation:** ship `AppDismissButton` only, leave `AppInlineLink` unbuilt until a screen actually needs an inline link.
-- **`AppFooterActions`** replaces `AppConfirmationButton` (3 sites) — small enough to defer to whichever call site migrates first.
+| semantic | geometry | legacy it replaces | sites |
+|---|---|---|---|
+| `AppDestructiveTextButton` | MEDIUM, TEXT, DANGER | `AppDangerTextButton` | 34 |
+| `AppDestructiveOutlinedButton` | MEDIUM, OUTLINED, DANGER | `AppDangerOutlinedButton` | 20 |
+
+One `AppDestructiveButton` was rejected: it would have restyled 34 or 20 sites whichever variant won, which is a redesign dressed as a rename. Both new wrappers are covered by `components.semantic-geometry`, and the tone was the field most worth guarding — dropping `AppButtonTone.DANGER` from one of them is caught as `('MEDIUM','OUTLINED','DEFAULT') != legacy ('MEDIUM','OUTLINED','DANGER')`.
+
+**Reserved, not built — `AppInlineLink`.** Signed off as: decide it during C4b. It would be drawn from the same 191 `AppTextButton` sites as `AppDismissButton` with nothing in the code to distinguish them, so its shape has to come from a real call site rather than from a guess. The name is reserved in a comment beside the wrappers and in this appendix; no code exists.
+
+**The rest of the earlier list, now narrowed to one:**
+
+- **`AppFooterActions`** replaces `AppConfirmationButton` (3 sites), small enough to defer to whichever call site migrates first.
 
 ### N.8 "Style enums become internal" has a blocker
 
@@ -1154,4 +1163,4 @@ C4a also plans to make `AppButtonSize` / `AppButtonStyle` / `AppButtonTone` inte
 - `AppLaunchLayout.kt` — `:shared`, inside the kit's own module. Fine.
 - **`SharedComponentPreviews.kt` — lives in `app/src/main/java`, so `:app`.** It is a deliberate component matrix: `for (size in AppButtonSize.values()) for (style in AppButtonStyle.values())`. Making the enums internal breaks `:app` at compile time.
 
-**Recommendation:** move `SharedComponentPreviews.kt` into `:shared` first. It previews components that live in `:shared`, sits in package `ui.components`, and is the one legitimate consumer of the raw enums — an internal enum stays visible inside `:shared`, so the matrix keeps working and the demo gains the previews. Until that move happens, the enums must stay public.
+**Signed off: deferred until a build.** The move is right — `SharedComponentPreviews.kt` previews `:shared` components, sits in package `ui.components`, and is the one legitimate consumer of the raw enums, which an `internal` enum keeps visible inside `:shared` — but a module move plus a visibility change is precisely the class of edit that needs a compiler to trust. **The enums stay public until then**, and that is now the reason C4c's "old style enums go away" cannot finish before C4a's internalisation does.

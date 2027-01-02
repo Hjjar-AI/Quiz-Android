@@ -133,6 +133,20 @@ fun AppDismissButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled
     AppButton(onClick, AppButtonSize.MEDIUM, modifier, enabled, AppButtonStyle.TEXT, content = content)
 
 @Composable
+fun AppDestructiveTextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit) =
+    AppButton(onClick, AppButtonSize.MEDIUM, modifier, enabled, AppButtonStyle.TEXT, AppButtonTone.DANGER, content)
+
+@Composable
+fun AppDestructiveOutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit) =
+    AppButton(onClick, AppButtonSize.MEDIUM, modifier, enabled, AppButtonStyle.OUTLINED, AppButtonTone.DANGER, content)
+
+// AppInlineLink is reserved, not built: it would be drawn from the same 191 AppTextButton sites as
+// AppDismissButton with nothing in the code to distinguish them, so its shape has to come from a
+// real call site during C4b rather than from a guess here (docs/ui-review.md N.7).
+
+@Composable
 fun AppOutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit) =
     AppButton(onClick, AppButtonSize.MEDIUM, modifier, enabled, AppButtonStyle.OUTLINED, content = content)
