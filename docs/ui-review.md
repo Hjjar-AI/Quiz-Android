@@ -530,7 +530,8 @@ Tracking the execution plan commit by commit. Environment note: this workspace h
 
 | Mechanism | What it covers | State |
 |---|---|---|
-| `.github/scripts/ui-token-audit.py` | spacing, type tiers, feedback tints, radius band, page gutters, EN/AR parity, raw-dp budget | **runnable here, 16/16 passing** |
+| `.github/scripts/ui-token-audit.py` | spacing, type tiers, feedback tints, answer border, radius band, page gutters, EN/AR parity, raw-dp budget | **runnable here, 17/17 passing** |
+| `.github/scripts/contrast_sim.py` | replays the colour pipeline from the Kotlin palettes: text/border contrast and Oklab separation of every answer fill, all 18 themes × light/dark | **runnable here** — its numbers set the test thresholds |
 | `ScreenshotMatrixTest` (Roborazzi 1.85.0) | component surfaces × theme × fontScale | written, **needs a first `-Proborazzi.record=true` run** |
 | Existing unit + interaction suites | behaviour, semantics, 48 dp targets | require a working Gradle environment |
 | Delimiter smoke check | balanced `()[]{}` in every edited file | passing (weak, but catches truncation) |
@@ -557,3 +558,26 @@ Tracking the execution plan commit by commit. Environment note: this workspace h
 
 - B32 raw-dp sweep (needs compilation).
 - Screenshot baseline review once Gradle runs — expected diffs on every screen: taller cards, wider gutters, larger body text, slightly smaller labels, softer corners.
+
+### G.5 C2 — learn-loop signals (done, minus a first test run)
+
+| Item | Change | Evidence |
+|---|---|---|
+| B03 tints | correct .075→**.16**, incorrect .06→**.14**, selected .08→**.12** | audit `tint.*`; simulated |
+| Answer border | `answerFeedbackBorderWidth` 1→**2 dp** | audit `answerBorder` |
+| ✓/✗ glyph | **already present** — inline icon beside the status label; nothing to build | inspection |
+| R9 adjacency | new `NativeContrastTest` case over all 18 themes × light/dark | written, needs a run |
+| B10 expansion | 4 short read-only sections now `initiallyExpanded = true` | inspection; no test referenced them |
+
+**Why the tint numbers are trustworthy.** The risk in raising a tint is not taste, it is that the fill drifts back toward the card it sits on and the border loses contrast against its own fill. `readingSurfaces` only ever checked the border against the *untinted* fills, so nothing guarded this. `contrast_sim.py` replays the real pipeline out of the Kotlin palettes and gives:
+
+| Tints | worst text | worst border | worst Oklab ΔE fill↔question |
+|---|---|---|---|
+| .075/.06/.08 (before) | 6.2 | 3.9 | **0.006** — invisible |
+| .16/.14/.12 (after) | 6.2 | 3.9 | **0.026** |
+
+So the assertion is `ΔE ≥ 0.02` (22% headroom, and it holds under sRGB and Oklab interpolation alike — Compose 1.5 lerps in Oklab). Sentence to keep: **at the old tints, a correct answer's fill sat at 1.007:1 against the question card in `MATERIAL_YOU_DARK`** — effectively no signal at all. B03 was not cosmetic.
+
+**What C2 changed in production code.** `Theme.kt` gained `feedbackSeeds`, `readingTextSurfaces`, `resolvedFeedback`, `resolvedPalette`, `DefaultLightFeedback` and `WeatherGradientEnd` — a faithful extraction of the inline block in `MukhtabirTheme`, so the test asserts the rendered theme rather than a copy that can drift. `saturatedAnswerBorder` split into pure `saturatedBorderInk` plus a `remember` wrapper.
+
+**Not done in C2.** `NEUTRAL_SELECTED` uses `onSurface` as its tint and was left alone; the ✓/✗ glyph still appears only next to the status label rather than as a trailing affordance. Both are worth a look against screenshots before C3.
