@@ -663,3 +663,60 @@ Elevation reads differently on a tinted background than on white, and most of th
 1. **Panel for Profile and Groups?** H.3 proposes a panel for both on structural grounds, but neither has a clear "answer" — the alternative is no panel, which reads calmer but leaves the pattern inconsistent. **Recommendation: no panel for either.**
 2. **The 5-vs-6 palette count in H.4** — confirms or corrects R4's wording.
 3. **`AppSection` inside a panel.** The rule forbids nesting a panel in a section, but permits a section inside a panel. Three screens (`QuestionEditorScreen`, `ContentManagementScreen`, `OperatorTools`) currently build entirely out of sections, so under the rule they get no panel at all. That is probably right for operator screens and probably wrong for the editor — worth a decision before C3 starts.
+
+---
+
+## Appendix I — Route-mapping spec (R10 prerequisite for C6)
+
+Produced by static analysis of `AppNavGraph.kt`, `AppRoutes.kt`, `AppDestinationCatalog.kt`, `NavigationCatalog.kt` and `LearnerAppShell.kt`, and now enforced by `.github/scripts/route-parity.py` (45 checks, exit 1 on drift).
+
+### I.1 Inventory
+
+**61 registered routes**, which decompose exactly:
+
+| Group | Count | Examples |
+|---|---|---|
+| Drawer catalogue destinations | 42 | `more/questions`, `history`, `more/admin/flags` |
+| Shell roots | 2 | `home`, `more` |
+| Detail / alias routes (reached from a list, never from the drawer) | 17 | `more/questions/{questionId}`, `more/cases/{caseKey}/stem`, `more/activity` |
+
+Three catalogue routes are *also* primary tabs (`more/questions`, `quizzes`, `bookmarks`). `history` is both a catalogue entry and a shell root. The earlier figure of "56 routes" was a count of `composable(...)` **call sites**; four of those are `listOf(...).forEach` loops that expand into nine routes.
+
+Primary navigation is four destinations — `HOME`, `LIBRARY` (`more/questions`), `PRACTICE` (`quizzes`), `BOOKMARKS` — with the drawer opened from the top bar.
+
+### I.2 Guard parity: clean
+
+Every one of the 42 catalogue destinations is registered in the graph, and the capability that hides it from the drawer is the same one that stops the graph registering it. Sixteen use the `capability` field, seven use a `NavigationCatalog` predicate (`canExportExamResults`, `canUseAuthoringDrafts`, `mayManageContent(kind)`, `admin.database || admin.seed`, the three master-exam capabilities), and the rest are intentionally ungated. `ManagedKind.capability` resolves to `groups.admin` / `admin.blueprints`, matching the catalogue.
+
+So there are **no dead drawer rows and no over-permissive deep links** today. That is worth stating plainly because it was the main risk R10 was protecting against.
+
+### I.3 What C6 actually has left
+
+The plan assumed four pieces of work. Reading the code, two of them are already done:
+
+| C6 item | Reality |
+|---|---|
+| Bookmarks de-duplication | **Already done.** `LearnerAppShell.kt:76` — `secondaryDestinations = drawerDestinations.filterNot { it.route in primaryRoutes.values }` |
+| 5-section drawer | **Effectively done for learners.** `AppDrawerContent.kt:78` skips empty sections, so a learner sees exactly 5: Learn (6 items), Review (2), Master exams (1), Account (5), Help & information (3). The 8-value `MoreSection` enum is a superset that only operators traverse |
+| `SYSTEM` default theme | **Not done.** `AppPreferences.kt:79-80` defaults to `ThemePreference.IRIS` |
+| 6-theme picker | **Partly done.** `AppThemePicker.kt:49` shows SYSTEM, LIGHT, DARK, CONTRAST + the current theme, with everything else under "More themes" |
+
+**Recommendation — C6 shrinks to:** set `SYSTEM` as the default with a stored-preference migration (users who never chose keep following the system, users who chose keep their choice), and put two character themes in the visible row instead of "current + 4". Badges and the enum tidy-up stay. The section regroup is cosmetic, and doing it risks the tab bar (see I.4).
+
+### I.4 Fragility the regroup could trigger
+
+`LearnerAppShell.kt:77` builds the tab bar from the **drawer catalogue**:
+
+```kotlin
+val primaryItems = primaryRoutes.keys.filter { item ->
+    item == AppPrimaryDestination.HOME || drawerDestinations.any { it.route == primaryRoutes[item] }
+}
+```
+
+So if a catalogue entry for `bookmarks`, `quizzes` or `more/questions` is ever removed or renamed, the corresponding **tab silently disappears** — no compile error, no test failure. `primaryRoutes` also hardcodes `"home"`, `"more/questions"`, `"quizzes"`, `"bookmarks"` as string literals instead of using `AppRoutes` constants. Any C6 work that touches the catalogue must either keep those four entries or invert this dependency so the tabs own their own list.
+
+`MoreDestination.implemented` is dead: declared with a default of `true`, never read, never set. R13 already schedules its deletion for C4b.
+
+### I.5 One inconsistency to decide
+
+The defaults are asymmetric: **theme defaults to `IRIS`** while **language defaults to Arabic** (`AppPreferences.kt:28`, `LANGUAGE_ARABIC`). A first launch therefore gets a specific tinted palette and an Arabic UI rather than the system palette and the device language. If B08's intent is "follow the user's device by default", language is the half that was missed. Worth a decision before C6, since both thunks live in the same file and the migration would cover both.
