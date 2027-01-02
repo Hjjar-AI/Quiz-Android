@@ -459,6 +459,17 @@ Complete — all 40 items decided. Status: **Approved** = build it · **Adjusted
 
 ---
 
+### D.3 Sign-off round three (2027-01-02)
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | How to break the build blocker | **Keep going without builds.** Specs plus gate-verified additive code only — no migrations, no module moves, no visibility changes. |
+| 2 | What gets the first build window | **C11.** It is the only dated item (expiry 2027-01-19, bump last) and the largest, so it needs the most runway. |
+| 3 | Which spec while waiting | **C5** state & loading — Appendix O, written and already surfacing two claims that do not reproduce. |
+| 4 | Keep adding declared-but-unused components? | **Freeze at six.** Enforced: `components.allowlist-frozen` fails if a seventh appears, so adding one means editing the gate and the signed-off set deliberately. |
+
+Four earlier rounds (R1–R14, the C11 sign-offs, the palette mapping) stand unchanged. The freeze is the first decision in this document that is enforced by a check rather than recorded as intent.
+
 ## Appendix E — Execution plan (v2, post-risk-review)
 
 Each row is one reviewable commit on this branch. Test policy: `:shared` + `:app` + `:demo` suites after every commit; `NativeContrastTest` after C1, C3 and C4b; screenshot diffs from C0 after every commit that touches layout.
@@ -1164,3 +1175,72 @@ C4a also plans to make `AppButtonSize` / `AppButtonStyle` / `AppButtonTone` inte
 - **`SharedComponentPreviews.kt` — lives in `app/src/main/java`, so `:app`.** It is a deliberate component matrix: `for (size in AppButtonSize.values()) for (style in AppButtonStyle.values())`. Making the enums internal breaks `:app` at compile time.
 
 **Signed off: deferred until a build.** The move is right — `SharedComponentPreviews.kt` previews `:shared` components, sits in package `ui.components`, and is the one legitimate consumer of the raw enums, which an `internal` enum keeps visible inside `:shared` — but a module move plus a visibility change is precisely the class of edit that needs a compiler to trust. **The enums stay public until then**, and that is now the reason C4c's "old style enums go away" cannot finish before C4a's internalisation does.
+
+---
+
+## Appendix O — C5 specification: three messaging roles, and two claims that do not reproduce
+
+C5 is planned as "three-role messaging (status / banner / panel with `ErrorState` as a panel preset), plain EN+AR recovery copy, Snackbar…". Measured against the code, two of those three clauses are wrong, and the third is a one-file change rather than the wide sweep the row implies.
+
+### O.1 What is actually there
+
+| Component | Sites | Files |
+|---|---|---|
+| `ErrorState` | **101** | 55 |
+| `AppStatus` | **98** | 47 |
+| `AppRecoveryPanel` | **28** | 15 |
+| `AppBanner` | **5** | 3 |
+| `AppLoadingIndicator` | **74** | 57 |
+| `PullToRefresh` | 11 | 10 |
+| `AppProgressBar` | 13 | 9 |
+
+`AppStatusKind` is `INFO / SUCCESS / WARNING / ERROR`, defaulting to **ERROR** — a default worth revisiting on its own, since a caller that omits the kind gets an error's colour for an informational message.
+
+### O.2 Correction: the recovery copy is already plain
+
+C02 (v1) called the copy engineer-speak, citing "write-unknown" and "The refresh response was interrupted". Neither string exists in the repository — not in `strings.xml`, not in Kotlin. What is there reads well:
+
+- `error_no_connection` — "Cannot reach the server. Check your connection."
+- `error_conflict` — "The item was changed elsewhere. Reload and retry."
+- `bookmark_recovery_required` — "Refresh the bookmark list before another change. The previous request may have succeeded."
+- `master_force_finish` — "This attempt was finished automatically by the server."
+
+So **C5's copy work is not a rewrite**; it is a review of the handful of dense survivors (`help_recovery_body`, `session_recovery_required`, `privacy_*`). That is hours, not a milestone, and the Arabic side needs the same review rather than a translation pass.
+
+### O.3 Correction: the snackbar is not under-used, it is effectively unused
+
+C04 recorded "Snackbar referenced only 9×". Counting call sites rather than plumbing: `SnackbarHostState` is constructed once (`MukhtabirApp:89`), hosted twice (`MukhtabirApp:156`, `AuthenticatedAppShell:112`), and `showSnackbar` is called **exactly once in the entire app** — for session expiry (`MukhtabirApp:98`).
+
+So the choice is not "use the snackbar more" but "use it or delete it". **Recommendation: keep it, and reserve it for transient confirmations only** — the class of message that today renders as inline `AppStatus(SUCCESS)` and shifts layout. One message per action, never for errors that need a retry (those belong to the recovery panel), never for anything the learner must read twice. Delete the host if that class turns out to be empty after C9's editor work.
+
+### O.4 A contradiction to settle: R6 says `ErrorState` becomes a panel preset, but the panel already contains it
+
+`AppRecoveryPanel` currently renders `throwable?.let { ErrorState(throwable = it) }` inline — the dependency runs **panel → error state**. Implementing R6 literally would invert a working direction and touch 101 call sites to satisfy a sentence.
+
+**Recommendation: keep the direction, and treat R6 as a statement about roles rather than components.** Concretely:
+
+| Role | Component | Use for |
+|---|---|---|
+| Inline state | `AppStatus` | one line inside a screen that otherwise works — validation, "saved", "3 matching" |
+| Persistent notice | `AppBanner` | a condition that outlives the action and affects the whole screen — offline, read-only, demo expiry |
+| Recovery | `AppRecoveryPanel` | something failed and the learner must choose (retry / discard / check status) |
+
+`ErrorState` stays the message-and-retry primitive that the panel composes. It must **not** become an `AppPanel`: H.1 rule 4 says a surface that needs attention uses the accent rule or state ink, never a second raised surface, and `ErrorState` appears 101 times across 55 files — many of them several per screen, which is exactly the case the one-panel rule exists to prevent.
+
+The one thing worth changing is structural and costs a single file: `AppRecoveryPanel` should pass its `throwable` through the same `userMessage` mapping that `ErrorState` documents, so a raw exception cannot reach the learner through the panel path. That is a contract, not a migration, and it needs a build.
+
+### O.5 Loading is the only part of C5 that is a real milestone
+
+74 `AppLoadingIndicator` sites across 57 files, no skeletons anywhere. **Recommendation: skeletons for the six screens whose first paint is a blank spinner over known-shape content** — Home, Library, Analytics, Planner, Notices, Master exams — and the plain indicator everywhere else, including every short-lived inline fetch. C05's "Home fans out to six services" is the case worth solving first, and it is a screen-level layout task, so it waits for screenshots.
+
+### O.6 What C5 therefore is
+
+| Piece | Size | Blocked? |
+|---|---|---|
+| Copy review (EN + AR) | hours, ~6 strings | no — but needs eyes, not a gate |
+| Snackbar policy | a decision plus at most 3 call sites | no |
+| `AppStatusKind` default | 1 line, plus 98 call sites read | yes — compile |
+| Panel `userMessage` contract | 1 file | yes — compile |
+| Skeletons | 6 screens | yes — screenshots |
+
+Only the first two are doable without a toolchain, and both are review work rather than code. That is the honest size of C5: **it is the smallest row in the plan after C4a**, not a milestone, and the review's framing of it overstated the copy problem while understating that the snackbar barely exists.

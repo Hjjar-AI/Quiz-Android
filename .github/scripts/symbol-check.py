@@ -29,6 +29,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 # Components declared one commit before the migration that adopts them. Two-way: a name that
 # gains a call site while still listed fails, so an exemption cannot become permanent.
+SIGNED_OFF_ALLOWLIST = {"AppPanel", "AppPrimaryButton", "AppSecondaryButton",
+                        "AppDismissButton", "AppDestructiveTextButton", "AppDestructiveOutlinedButton"}
+
 PENDING_ADOPTION = {
     "AppPanel": "C3 — adopted by the one-panel migration",
     "AppPrimaryButton": "C4a — adopted by the C4b migration",
@@ -554,6 +557,15 @@ def main(verbose: bool) -> int:
     record("components.panel-no-style", bool(panel_sig) and "style" not in panel_sig,
            "AppPanel exposes no style parameter, so a flat panel cannot be expressed"
            if panel_sig and "style" not in panel_sig else f"STYLE PARAMETER: {panel_sig.strip()[:80]}")
+
+    # New unadopted code is frozen by decision: the set of declared-but-unused components may not
+    # grow until something on it is adopted. Adding a name therefore means editing this file and
+    # the signed-off set above, which is the intended friction.
+    record("components.allowlist-frozen", set(PENDING_ADOPTION) == SIGNED_OFF_ALLOWLIST,
+           f"{len(PENDING_ADOPTION)} pending adoptions"
+           + ("" if set(PENDING_ADOPTION) == SIGNED_OFF_ALLOWLIST
+              else f"; UNEXPECTED {sorted(set(PENDING_ADOPTION) - SIGNED_OFF_ALLOWLIST)}"
+                   f" MISSING {sorted(SIGNED_OFF_ALLOWLIST - set(PENDING_ADOPTION))}"))
 
     record("components.pending-adoption", not adopted,
            (f"still pending: {sorted(set(pending) - set(adopted))}" if not adopted
