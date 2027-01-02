@@ -410,7 +410,7 @@ Auth 4 (135 / 261 / 208 / 225) · Root 3 (`MukhtabirApp` 202) · Navigation 4 (`
 
 ## Appendix D — Decision log
 
-Walkthrough in progress (one item per decision). Status: **Approved** = build it · **Adjusted** = build with the change noted · **Deferred** = keep documented, not building now · **Skipped** = withdrawn.
+Complete — all 40 items decided. Status: **Approved** = build it · **Adjusted** = build with the change noted · **Deferred** = keep documented, not building now · **Skipped** = withdrawn.
 
 | ID | Item | Decision | Note |
 |---|---|---|---|
@@ -430,4 +430,53 @@ Walkthrough in progress (one item per decision). Status: **Approved** = build it
 | B14 | Radius clamp | **Approved** | All 18 themes: containers ≤ 20 dp, controls ≤ 12 dp |
 | B15 | Quiz flow | **Approved** | Pause → header icon, confidence → segmented, setup → 2 steps. Highest regression risk: run full quiz suites |
 | B16 | Results comparison row | **Deferred** | Keep in the backlog as a later polish item |
+| B17 | Duplicate list screens | **Approved** | Extract `AppPagedQuestionList`, migrate all four |
+| B18 | Planner layout | **Approved** | Pinned summary + pinned Save footer |
+| B19 | Library card density | **Approved** | 2 chips, unverified dot, selection to trailing slot |
+| B20 | Dense admin rows | **Approved** | `AppDenseListRow` on Permissions + Content + Tags |
+| B21 | Editor footer | **Approved** | Pinned Save + unsaved indicator; heading keeps Preview |
+| B22 | Offline sync visibility | **Approved** | Summary banner + row glyph |
+| B23 | Demo parity | **Adjusted — expanded** | Demo becomes a **faithful mirror**: unavailable actions rendered *disabled* rather than absent, drawer 1:1 with production, **substantially expanded test coverage**. Likely needs a broader demo capability set so operator screens render against sample data |
+| B24 | Button hierarchy | **Adjusted** | Instead of a doc rule: **more semantic components** — `AppPrimaryButton`, `AppSecondaryButton`, `AppDismissButton`, `AppDestructiveButton`, `AppInlineLink`, `AppFooterActions`; style enums go internal |
+| B25 | Empty-state icons | **Approved** | Domain icon set per call site |
+| B26 | Library filters | **Approved** | Active-count badge + page-only subtitle |
+| B27 | Practice mode cards | **Approved** | Descriptions + per-mode counts; lands with B15 |
+| B28 | Settings | **Approved** | Merge Appearance/Theme/Reading + add search |
+| B29 | Notices | **Approved** | Reminders move to Settings → Notifications |
+| B30 | About screen | **Approved** | Brand block + card rows |
+| B31 | Rank colours | **Approved** | `AppDataColors.rankGold/Silver/Bronze` |
+| B32 | Raw dp sweep | **Approved** | Full sweep into `AppLayoutTokens` |
+| B33 | Selector idioms | **Adjusted** | Document the cardinality rule only; no refactor of existing screens |
+| B34 | Dialog audit | **Approved** | Own item (not folded into B24) |
+| B35 | Theme composition | **Approved** | All themes get a compositional background treatment |
+| B36 | Brand signature | **Adjusted — expanded** | Fuller **signature kit**: accent rule + hero motion + motif on section headings and empty states |
+| B37 | Charts | **Approved** | Aspect-ratio heights + retiring hint |
+| B38 | Home eager loading | **Approved** | Expand = fetch; remove forced Tips preload and forced Overview expand |
+| B39 | Onboarding | **Approved** | Three coach marks (saved answers / unsynced packs / assigned exam) |
+| B40 | Demo interaction | **Approved** | In-place reset, single failure-scenario picker, deterministic `studyNow()` order, restart warning in copy |
+
+**Outcome:** 34 approved · 4 adjusted-expanded (B07, B23, B24, B36) · 1 deferred (B16) · 0 skipped. Trainable set = 39 items; demo items (B07 content, B23, B40) execute last.
+
+---
+
+## Appendix E — Execution plan
+
+Ordered for one visual foundation first, then signals, then structure. Each row is intended as one reviewable commit on this branch. Test policy: full `:shared` + `:app` + `:demo` unit/interaction suites after every commit; `NativeContrastTest` additionally after C1 and C3.
+
+| Commit | Scope | Items | Risk |
+|---|---|---|---|
+| **C1 — Foundations** | Spacing (softer values), type promotion, radius clamp, raw-dp sweep | B01, B02, B14, B32 | Medium — every screen re-lays out; run all interaction suites |
+| **C2 — Learn-loop signals** | Feedback tints + ✓/✗, targeted expansion of short sections | B03, B10 | Low |
+| **C3 — Surfaces** | `AppPanel` + elevation ramp, deeper hero, theme composition, signature kit | B09, B13, B35, B36 | Medium — contrast re-check on every theme |
+| **C4 — Component semantics** | Semantic button set, empty-state icons, rank colours, dialog audit | B24, B25, B31, B34 | Low–medium (wide call-site sweep) |
+| **C5 — State & loading** | One recovery panel + plain EN/AR copy + Snackbar, skeletons, offline banner | B11, B12, B22 | Medium — copy is bilingual |
+| **C6 — Navigation & appearance** | 5-section capability-filtered drawer + badges, SYSTEM default + curated picker | B06, B08 | Medium — nav contract tests exist |
+| **C7 — Home** | Stable hero label, expand = fetch, three coach marks | B05, B38, B39 | Medium — recovery ordering must stay intact |
+| **C8 — Quiz** | Pause → header, confidence segmented, setup → 2 steps, mode cards | B15, B27 | **High** — most-tested flow; run quiz suites first and last |
+| **C9 — Lists & editors** | `AppPagedQuestionList`, question card, dense admin rows, editor footer, planner layout | B17, B18, B19, B20, B21 | Medium |
+| **C10 — Screens** | Library filters, settings merge+search, notices move, About, selector rule, charts | B26, B28, B29, B30, B33, B37 | Low |
+| **C11 — Demo** | Content seed + asset back-fill + failure injection on Home + badge, then full UI parity + expanded tests + interaction fixes | B07, B23, B40 | Low on production, medium on demo |
+
+**Release gate (not scheduled):** bump `DemoExpiry.lastDay` before the demo is handed to anyone; the expired screen must also offer a path forward at that point.
+
 
