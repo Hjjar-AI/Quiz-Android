@@ -1,5 +1,7 @@
 package com.mukhtabir.android.data.remote
 
+import kotlinx.serialization.json.JsonObject
+
 /** Service contracts used by screens shared by both applications. */
 interface LearnerQuestions {
     suspend fun get(questionId: Long): QuestionDto
@@ -120,4 +122,43 @@ interface LearnerOffline {
     suspend fun downloadPermission(): UserDto
     suspend fun download(ids: List<Long>, fullBank: Boolean = false, includeImages: Boolean = true): OfflinePack
     suspend fun upload(material: OfflineMaterial): SessionResultsDto
+}
+
+/**
+ * Read side of the knowledge map. Authoring and association editing stay on the concrete
+ * service, so a read-only client can satisfy this without write capability.
+ *
+ * No parameter here declares a default: Kotlin forbids an override from restating a
+ * supertype's defaults, and keeping them on the concrete classes means the existing call
+ * sites keep compiling. Callers typed to the interface pass every argument, which they
+ * already do.
+ */
+interface LearnerKnowledge {
+    suspend fun knowledgeMap(): KnowledgeMapDto
+    suspend fun knowledgeDetail(id: Long): KnowledgeDetailDto
+    suspend fun knowledgeAssociations(search: String): KnowledgeAssociationListDto
+}
+
+/** Read side of clinical cases; the stem edit stays on the concrete service. */
+interface LearnerCases {
+    suspend fun cases(search: String, page: Int, size: Int): ClinicalCaseListDto
+    suspend fun caseDetail(key: String): ClinicalCaseDetailDto
+}
+
+/**
+ * Learner exam participation: browse, sit and review an attempt. Authoring, composition,
+ * draft management and result export stay on the concrete service.
+ */
+interface LearnerMasterExams {
+    suspend fun list(): MasterExamListDto
+    suspend fun detail(id: Long): MasterExamDto
+    suspend fun status(id: Long): MasterExamStatusDto
+    suspend fun question(id: Long): SessionQuestionPageDto
+    suspend fun results(id: Long): JsonObject
+    suspend fun acknowledge(id: Long)
+    suspend fun start(id: Long)
+    suspend fun answer(id: Long, request: MasterExamAnswerRequest)
+    suspend fun goto(id: Long, questionId: Long, sessionId: String, currentId: Long?)
+    suspend fun finish(id: Long): MasterExamAttemptDto
+    suspend fun flag(id: Long, questionId: Long, reason: String)
 }

@@ -235,7 +235,86 @@ def main(verbose: bool) -> int:
     record("imports.near_miss", not near_misses,
            f"{len(near_misses)} suspicious: {sorted(set(near_misses))[:5] or 'none'}")
 
-    # 6. helpers this work added, referenced from other files
+    # 6. every method declared on the extracted learner interfaces must already exist on
+    #    the concrete service with the same parameter types, otherwise making the class
+    #    implement the interface will not compile.
+    def signatures(text: str, scope: str | None = None) -> dict[str, tuple[list[str], str]]:
+        if scope:
+            m = re.search(rf"(?:class|interface)\s+{re.escape(scope)}\b", text)
+            if not m:
+                return {}
+            depth, start, end = 0, m.end(), len(text)
+            started = False
+            for i in range(start, len(text)):
+                if text[i] == "{":
+                    depth += 1
+                    started = True
+                elif text[i] == "}":
+                    depth -= 1
+                    if started and depth == 0:
+                        end = i
+                        break
+            text = text[start:end]
+        out = {}
+        for m in re.finditer(r"(?:suspend\s+)?fun\s+(?:[\w.]+\.)?(\w+)\s*\(([^)]*)\)\s*(?::\s*([\w<>., ?]+))?", text):
+            params = []
+            for raw in m.group(2).split(","):
+                raw = raw.strip()
+                if not raw:
+                    continue
+                raw = raw.split("=")[0].strip()
+                if ":" not in raw:
+                    continue
+                params.append(raw.split(":", 1)[1].strip())
+            ret = (m.group(3) or "").strip()
+            out.setdefault(m.group(1), (params, ret))
+        return out
+
+    learner_services = ROOT / "app/src/shared/java/com/mukhtabir/android/data/remote/LearnerServices.kt"
+    ls_text = learner_services.read_text(encoding="utf-8")
+    pairs = [("LearnerKnowledge", "QuestionService"),
+             ("LearnerCases", "QuestionService"),
+             ("LearnerMasterExams", "MasterExamService")]
+    for iface, impl in pairs:
+        wanted = signatures(ls_text, iface)
+        target_file = next((f for f in files if re.search(
+            rf"^class\s+{impl}\b", f.read_text(encoding="utf-8"), re.M)), None)
+        if not wanted or target_file is None:
+            record(f"extract.{iface}", False,
+                   f"interface or {impl} not found")
+            continue
+        have = signatures(target_file.read_text(encoding="utf-8"), impl)
+        problems = []
+        for name, (params, ret) in wanted.items():
+            if name not in have:
+                problems.append(f"{name} missing on {impl}")
+                continue
+            tparams, tret = have[name]
+            if [q.replace(" ", "") for q in params] != [q.replace(" ", "") for q in tparams]:
+                problems.append(f"{name} params {params} != {tparams}")
+            elif ret and tret and ret.replace(" ", "") != tret.replace(" ", ""):
+                problems.append(f"{name} returns {ret} != {tret}")
+        record(f"extract.{iface}", not problems,
+               f"{len(wanted)} methods on {impl}; {problems or 'all match'}")
+
+        # once the interface is implemented, every member needs `override` — a missing one
+        # is "class must be declared abstract or implement abstract member", a misplaced
+        # one is "override is not applicable". Both are pure compile failures.
+        if not problems:
+            raw = target_file.read_text(encoding="utf-8")
+            declares = re.search(rf"^class\s+{impl}\b[^{{]*\b{re.escape(iface)}\b",
+                                 raw, re.M)
+            offenders = []
+            for name in wanted:
+                if not declares:
+                    continue
+                if not re.search(rf"\boverride\s+(?:suspend\s+)?fun\s+{re.escape(name)}\s*\(",
+                                 raw):
+                    offenders.append(f"{name} lacks override")
+            record(f"extract.{iface}.override", not offenders,
+                   f"implemented={bool(declares)}; {offenders or 'every member overridden'}")
+
+    # 7. helpers this work added, referenced from other files
     for helper in ("feedbackSeeds", "readingTextSurfaces", "resolvedFeedback", "resolvedPalette",
                    "saturatedBorderInk", "DefaultLightFeedback", "WeatherGradientEnd",
                    "previewThemeColors", "readingSurfaces", "contrastInk"):

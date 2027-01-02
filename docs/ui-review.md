@@ -876,3 +876,14 @@ That is a decision worth taking deliberately: a demo that lists a master exam an
 4. Catalogue-driven demo drawer so Tier 2 renders as disabled rows (J.5) — this is also what makes `route-parity.py` cover the demo.
 5. Badge, Home failure injection, expanded tests.
 6. Expiry bump last (user decision: the bump ships inside C11, so `lastDay = 2027-01-19` stands until then).
+
+### K.6 Status of step 1
+
+**Done and machine-verified:** the three interfaces are declared in `:shared` and implemented by `QuestionService` (`LearnerKnowledge`, `LearnerCases`) and `MasterExamService` (`LearnerMasterExams`) — 16 members, every one `override`d. `symbol-check.py` compares each interface signature against the concrete class (parameter types and return type) and asserts the `override` keyword is present; dropping one override fails the gate, as does changing a parameter type.
+
+Two details worth recording because they decide whether this compiles:
+
+1. **No defaults are declared on the new interfaces.** Kotlin forbids an override from restating a supertype's default values, so declaring `page: Int = 1` on `LearnerCases.cases` would force the defaults off `QuestionService.cases` — which would then break `QuestionEditorViewModel:307`, the one call site that relies on them (`questions.cases(query.trim())`). Leaving defaults on the concrete classes keeps every existing call site compiling and costs only that interface-typed callers must pass all arguments, which they already do.
+2. **The interfaces cannot live in `:app`.** All the DTOs (`MasterExamListDto`, `SessionQuestionPageDto`, `KnowledgeMapDto`, …) are already in `:shared`, but the service *classes* are in `:app` and `:demo` depends on `:shared` alone — so a `:app`-side interface would be invisible to the demo. `LearnerServices.kt` in `:shared` is the only workable home.
+
+**Still to do (step 1b), deliberately left for a compiler:** widen the parameter types on four screens and their ViewModel factories — `KnowledgeMapRoute`, `ClinicalCasesRoute`, `MasterExamsRoute` (`service` → the new interfaces, `images: ImageRepository` → `LearnerImages`). That half is pure type-widening: the compiler either accepts it or does not, and nothing about it can be usefully checked by reading.

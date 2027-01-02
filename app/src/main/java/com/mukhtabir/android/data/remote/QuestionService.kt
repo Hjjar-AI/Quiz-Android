@@ -10,7 +10,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-class QuestionService(private val api: ApiClient) : LearnerQuestions {
+class QuestionService(private val api: ApiClient) : LearnerQuestions, LearnerKnowledge, LearnerCases {
     suspend fun batch(ids: List<Long>): QuestionBatchDto {
         require(ids.size <= 500)
         return api.decode(QuestionBatchDto.serializer(), api.post(ApiEndpoints.Questions.BATCH,
@@ -125,11 +125,11 @@ class QuestionService(private val api: ApiClient) : LearnerQuestions {
         api.get(ApiEndpoints.Questions.STUDY_NOW, mapOf("limit" to limit.toString())),
     )
 
-    suspend fun cases(search: String, page: Int = 1, size: Int = 20): ClinicalCaseListDto = api.decode(
+    override suspend fun cases(search: String, page: Int = 1, size: Int = 20): ClinicalCaseListDto = api.decode(
         ClinicalCaseListDto.serializer(),api.get(ApiEndpoints.Questions.CASES,mapOf("search" to search,"page" to page.toString(),"per_page" to size.toString())),
     )
 
-    suspend fun knowledgeAssociations(search: String): KnowledgeAssociationListDto = api.decode(
+    override suspend fun knowledgeAssociations(search: String): KnowledgeAssociationListDto = api.decode(
         KnowledgeAssociationListDto.serializer(),api.get(ApiEndpoints.Questions.KNOWLEDGE_OBJECTS,mapOf("search" to search)),
     )
 
@@ -145,7 +145,7 @@ class QuestionService(private val api: ApiClient) : LearnerQuestions {
         }),
     )
 
-    suspend fun knowledgeDetail(id: Long): KnowledgeDetailDto = api.decode(
+    override suspend fun knowledgeDetail(id: Long): KnowledgeDetailDto = api.decode(
         KnowledgeDetailDto.serializer(),api.get(ApiEndpoints.Questions.knowledgeObject(id)),
     )
 
@@ -156,11 +156,11 @@ class QuestionService(private val api: ApiClient) : LearnerQuestions {
         }),
     )
 
-    suspend fun caseDetail(key: String): ClinicalCaseDetailDto = api.decode(
+    override suspend fun caseDetail(key: String): ClinicalCaseDetailDto = api.decode(
         ClinicalCaseDetailDto.serializer(),api.get(ApiEndpoints.Questions.clinicalCase(key)),
     )
 
-    suspend fun knowledgeMap(): KnowledgeMapDto = api.decode(
+    override suspend fun knowledgeMap(): KnowledgeMapDto = api.decode(
         KnowledgeMapDto.serializer(), api.get(ApiEndpoints.Questions.KNOWLEDGE_MAP),
     )
 

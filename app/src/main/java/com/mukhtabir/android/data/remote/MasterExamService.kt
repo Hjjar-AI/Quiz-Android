@@ -10,8 +10,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** Learner participation and versioned author operations; learner results still come only from my_attempt. */
-class MasterExamService(private val api: ApiClient) : LearnerNotices {
-    suspend fun list(): MasterExamListDto = api.decode(MasterExamListDto.serializer(), api.get(ApiEndpoints.MasterExams.BASE))
+class MasterExamService(private val api: ApiClient) : LearnerNotices, LearnerMasterExams {
+    override suspend fun list(): MasterExamListDto = api.decode(MasterExamListDto.serializer(), api.get(ApiEndpoints.MasterExams.BASE))
     suspend fun authorDetail(id: Long): MasterExamAuthorDto = api.decode(
         MasterExamAuthorDto.serializer(), api.get(ApiEndpoints.MasterExams.item(id)))
 
@@ -61,20 +61,20 @@ class MasterExamService(private val api: ApiClient) : LearnerNotices {
     suspend fun preview(id: Long): ExamPreviewDto = api.decode(ExamPreviewDto.serializer(),
         api.post(ApiEndpoints.MasterExams.action(id, "start"), buildJsonObject { put("preview", true) }))
     fun resultsExam(result: JsonObject): MasterExamAuthorDto = api.decode(MasterExamAuthorDto.serializer(), requireNotNull(result["exam"]))
-    suspend fun results(id: Long): JsonObject = api.get(ApiEndpoints.MasterExams.action(id, "results")) as JsonObject
+    override suspend fun results(id: Long): JsonObject = api.get(ApiEndpoints.MasterExams.action(id, "results")) as JsonObject
 
     override suspend fun notices(): MasterExamNoticesDto = api.decode(MasterExamNoticesDto.serializer(), api.get(ApiEndpoints.MasterExams.NOTICES))
-    suspend fun detail(id: Long): MasterExamDto = api.decode(MasterExamDto.serializer(), api.get(ApiEndpoints.MasterExams.item(id)))
-    suspend fun acknowledge(id: Long) { api.post(ApiEndpoints.MasterExams.action(id,"acknowledge")) }
-    suspend fun start(id: Long) { api.post(ApiEndpoints.MasterExams.action(id,"start"),buildJsonObject { put("preview",false) }) }
-    suspend fun status(id: Long): MasterExamStatusDto = api.decode(MasterExamStatusDto.serializer(), api.get(ApiEndpoints.MasterExams.attempt(id,"status")))
-    suspend fun question(id: Long): SessionQuestionPageDto = api.decode(SessionQuestionPageDto.serializer(), api.get(ApiEndpoints.MasterExams.attempt(id,"question")))
-    suspend fun answer(id: Long, request: MasterExamAnswerRequest) {
+    override suspend fun detail(id: Long): MasterExamDto = api.decode(MasterExamDto.serializer(), api.get(ApiEndpoints.MasterExams.item(id)))
+    override suspend fun acknowledge(id: Long) { api.post(ApiEndpoints.MasterExams.action(id,"acknowledge")) }
+    override suspend fun start(id: Long) { api.post(ApiEndpoints.MasterExams.action(id,"start"),buildJsonObject { put("preview",false) }) }
+    override suspend fun status(id: Long): MasterExamStatusDto = api.decode(MasterExamStatusDto.serializer(), api.get(ApiEndpoints.MasterExams.attempt(id,"status")))
+    override suspend fun question(id: Long): SessionQuestionPageDto = api.decode(SessionQuestionPageDto.serializer(), api.get(ApiEndpoints.MasterExams.attempt(id,"question")))
+    override suspend fun answer(id: Long, request: MasterExamAnswerRequest) {
         api.post(ApiEndpoints.MasterExams.attempt(id,"answer"),JsonObject((api.encode(MasterExamAnswerRequest.serializer(),request) as JsonObject) + ("expected_slot" to (request.expectedSlot ?: kotlinx.serialization.json.JsonNull))))
     }
-    suspend fun goto(id: Long, questionId: Long, sessionId: String, currentId: Long?) { api.post(ApiEndpoints.MasterExams.attempt(id,"goto"),buildJsonObject { put("question_id",questionId);put("session_id",sessionId);put("expected_current_question_id",currentId?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull) }) }
-    suspend fun finish(id: Long): MasterExamAttemptDto = api.decode(MasterExamAttemptDto.serializer(),api.post(ApiEndpoints.MasterExams.attempt(id,"finish")))
-    suspend fun flag(id: Long, questionId: Long, reason: String) {
+    override suspend fun goto(id: Long, questionId: Long, sessionId: String, currentId: Long?) { api.post(ApiEndpoints.MasterExams.attempt(id,"goto"),buildJsonObject { put("question_id",questionId);put("session_id",sessionId);put("expected_current_question_id",currentId?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull) }) }
+    override suspend fun finish(id: Long): MasterExamAttemptDto = api.decode(MasterExamAttemptDto.serializer(),api.post(ApiEndpoints.MasterExams.attempt(id,"finish")))
+    override suspend fun flag(id: Long, questionId: Long, reason: String) {
         api.post(ApiEndpoints.MasterExams.attempt(id,"flag"),buildJsonObject { put("question_id",questionId);put("reason",reason) })
     }
 }
