@@ -360,7 +360,28 @@ def main(verbose: bool) -> int:
     record("demo.classification", not unclassified and sum(counts.values()) == len(routes),
            f"{len(routes)} routes -> {counts}")
 
-    # 9. helpers this work added, referenced from other files
+    # 9. the palette consolidation must cover every stored name exactly once, and the table
+    #    must not drift from the sign-off recorded in the appendix.
+    tc = (ROOT / "app/src/shared/java/com/mukhtabir/android/core/ThemeConsolidation.kt").read_text(encoding="utf-8")
+    pref = (ROOT / "app/src/shared/java/com/mukhtabir/android/core/AppPreferences.kt").read_text(encoding="utf-8")
+    enum = re.search(r"enum class ThemePreference \{([^}]*)\}", pref).group(1)
+    constants = [c.strip() for c in enum.split(",") if c.strip()]
+    survivors = set(re.findall(r"ThemePreference\.([A-Z_]+)", tc.split("SURVIVORS")[1].split(")")[0]))
+    mapping = dict(re.findall(r'"([A-Z_]+)" to ThemePreference\.([A-Z_]+)', tc))
+    unmapped = sorted(set(constants) - survivors - set(mapping) - {"SYSTEM"})
+    ghosts = sorted(set(mapping) - set(constants))
+    record("theme.coverage", not unmapped and not ghosts,
+           f"{len(constants)} constants = {len(survivors)} survivors + {len(mapping)} mapped + SYSTEM"
+           + (f"; UNCOVERED {unmapped}" if unmapped else "") + (f"; NOT A CONSTANT {ghosts}" if ghosts else ""))
+    bad_targets = sorted({v for v in mapping.values() if v not in survivors})
+    record("theme.targets", not bad_targets, f"every target is a survivor ({bad_targets or 'ok'})")
+    doc = (ROOT / "docs/ui-review.md").read_text(encoding="utf-8")
+    rows = re.findall(r"^\| ((?:[A-Z_]+, )*[A-Z_]+) \| (?:\*\*)?([A-Z_]+)(?:\*\*)? \| ", doc, re.M)
+    doc_pairs = {name: target for names, target in rows for name in names.split(", ")}
+    mismatched = {k: (v, doc_pairs[k]) for k, v in mapping.items() if doc_pairs.get(k) != v}
+    record("theme.doc-parity", not mismatched, f"{len(mapping)} mappings match M.2" + (f"; DRIFT {mismatched}" if mismatched else ""))
+
+    # 10. helpers this work added, referenced from other files
     for helper in ("feedbackSeeds", "readingTextSurfaces", "resolvedFeedback", "resolvedPalette",
                    "saturatedBorderInk", "DefaultLightFeedback", "WeatherGradientEnd",
                    "previewThemeColors", "readingSurfaces", "contrastInk"):

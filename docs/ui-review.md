@@ -470,7 +470,7 @@ Each row is one reviewable commit on this branch. Test policy: `:shared` + `:app
 | **C2 — Learn-loop signals** | Feedback tints .16/.14/.12, ✓/✗ glyph, answer border 2 dp, targeted expansion of short sections, **choice-vs-container adjacency assertion in NativeContrastTest** | B03, B10, R9 | Low |
 | **C3 — Surfaces** | `AppPanel` + elevation ramp, one panel per screen, theme composition **for the 6 curated themes only** | B09, B35, R4 | Medium |
 | **C4a — Semantic buttons** | Add `AppPrimaryButton` / `AppSecondaryButton` / `AppDismissButton` / `AppDestructiveButton` / `AppInlineLink` / `AppFooterActions`; style enums become internal | B24 | Low |
-| **C4b — Button migration** | Migrate every call site; **theme enum rename + stored-preference migration + delete `MoreDestination.implemented`** | B24, R13 | Medium — wide sweep, screenshot-diff each screen |
+| **C4b — Button migration** | Migrate every call site; **theme enum rename + preference-migration step 2 driven by `ThemeConsolidation` + delete `MoreDestination.implemented`** | B24, R13, M.2 | Medium — wide sweep, screenshot-diff each screen |
 | **C4c — Legacy removal** | Delete legacy wrappers (`AppOutlinedButton`, `AppTextButton`, `AppDangerTextButton`, …) and the old style enums | B24, R7 | Low once C4b is green |
 | **C5 — State & loading** | Three-role messaging (status / banner / panel with `ErrorState` as a panel preset), plain EN+AR recovery copy, Snackbar channel, skeletons (Home/Library/History), offline banner + row glyph | B11, B12, B22, R6 | Medium — bilingual copy |
 | **C6 — Navigation** | 5-section drawer + badges + Bookmarks de-duplication, SYSTEM default + 6-theme picker. **Requires the signed-off route-mapping spec first (R10)** | B06, B08 | Medium |
@@ -1011,7 +1011,7 @@ The obvious way to consolidate 18 palettes into the 5 composed ones (LIGHT, DARK
 
 Two of these are wrong on inspection: **Material You Light is a soft lavender light theme and would become the high-contrast blue one**, and **INK, a near-monochrome olive, would also become CONTRAST**. The distances are also uniformly tiny (0.04–0.18), which is the tell — the five survivors are not a covering set, so "nearest" is mostly noise. RUBY → AMBER beats LIGHT by 0.003, which is not a decision, it is rounding.
 
-**Recommendation:** map explicitly by intent, not distance, and sign it off as part of C4b:
+**Signed off: map by intent, not distance.** The table below is implemented as `ThemeConsolidation` (`:shared`, `core/`) and pinned by three checks — full coverage of the enum, every target a survivor, and code-vs-document parity. C4b's step 2 becomes `ThemeConsolidation.resolve` over each stored value instead of a fresh decision:
 
 | legacy | → | why |
 |---|---|---|
@@ -1023,6 +1023,8 @@ Two of these are wrong on inspection: **Material You Light is a soft lavender li
 | SYSTEM, LIGHT, DARK, CONTRAST, AMBER, MIDNIGHT | unchanged | survivors |
 
 An unmapped stored value must stay untouched and keep falling back to `SYSTEM` — the mapping is a whitelist, not a default. That also makes the table append-only in the same way the migrations are.
+
+The table is **inert until the rename ships**, deliberately: mapping a user's palette today would move them twice, once now and again in C4b. Keys are stored strings rather than enum constants for the same reason the migration is numbered — after the rename the constant no longer exists to key on. Fault-injected both ways: dropping `INK` from the table fails coverage, and editing `LIGHT` to `AMBER` in this appendix alone fails doc parity.
 
 ### M.3 Drawer tiers are now data, not a second vocabulary
 
