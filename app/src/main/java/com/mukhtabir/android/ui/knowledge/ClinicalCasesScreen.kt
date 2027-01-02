@@ -26,7 +26,7 @@ import com.mukhtabir.android.R
 import com.mukhtabir.android.core.LearnerSavedState
 import com.mukhtabir.android.data.remote.ClinicalCaseDetailDto
 import com.mukhtabir.android.data.remote.ClinicalCaseListDto
-import com.mukhtabir.android.data.remote.QuestionService
+import com.mukhtabir.android.data.remote.LearnerCases
 import com.mukhtabir.android.data.remote.localizedForDisplay
 import com.mukhtabir.android.ui.components.AppCard
 import com.mukhtabir.android.ui.components.AppLayoutTokens
@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
 internal data class CaseBrowserState(val draft: String = "",val query: String = "",
     val requestedQuery: String = "",val requestedPage: Int = 1,val data: ClinicalCaseListDto? = null,val loading: Boolean = false,val error: Throwable? = null)
 
-internal class CaseBrowserViewModel(private val service: QuestionService,private val pageSize: Int,userId: Long,handle: SavedStateHandle): ViewModel() {
+internal class CaseBrowserViewModel(private val service: LearnerCases,private val pageSize: Int,userId: Long,handle: SavedStateHandle): ViewModel() {
     private val saved=LearnerSavedState(handle,userId,"case_browser")
     private val _state=MutableStateFlow(CaseBrowserState(draft=saved.draftFilter().orEmpty(),query=saved.filter().orEmpty()))
     val state=_state.asStateFlow()
@@ -85,14 +85,14 @@ internal class CaseBrowserViewModel(private val service: QuestionService,private
             }
         }
     }
-    class Factory(private val service: QuestionService,private val userId: Long,private val pageSize: Int): ViewModelProvider.Factory {
+    class Factory(private val service: LearnerCases,private val userId: Long,private val pageSize: Int): ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T: ViewModel> create(modelClass: Class<T>,extras: CreationExtras): T = CaseBrowserViewModel(service,pageSize.coerceIn(1,500),userId,extras.createSavedStateHandle()) as T
     }
 }
 
 @Composable
-fun ClinicalCasesRoute(userId: Long,service: QuestionService,pageSize: Int,onOpen: (String) -> Unit) {
+fun ClinicalCasesRoute(userId: Long,service: LearnerCases,pageSize: Int,onOpen: (String) -> Unit) {
     val vm: CaseBrowserViewModel=viewModel(key="case-browser-$userId-$pageSize",factory=CaseBrowserViewModel.Factory(service,userId,pageSize))
     val state by vm.state.collectAsLifecycleState()
     RefreshOnResume(vm::refresh)
@@ -135,7 +135,7 @@ fun ClinicalCasesRoute(userId: Long,service: QuestionService,pageSize: Int,onOpe
 }
 
 @Composable
-fun ClinicalCaseDetailRoute(key: String,userId: Long,service: QuestionService,canStart: Boolean,maxQuestions: Int,
+fun ClinicalCaseDetailRoute(key: String,userId: Long,service: LearnerCases,canStart: Boolean,maxQuestions: Int,
     canEditStemAny: Boolean,canEditStemOwn: Boolean,onEditStem: () -> Unit,
     onOpenQuestion: (Long) -> Unit,onReview: (List<Long>,String) -> Unit) {
     val vm: ContentReader<ClinicalCaseDetailDto> = viewModel(key="case-detail-$userId-$key",

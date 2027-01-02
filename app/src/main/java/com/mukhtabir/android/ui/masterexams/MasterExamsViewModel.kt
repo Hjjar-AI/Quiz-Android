@@ -14,7 +14,7 @@ import com.mukhtabir.android.core.MasterExamRecovery
 import com.mukhtabir.android.data.remote.MasterExamAnswerRequest
 import com.mukhtabir.android.data.remote.MasterExamAttemptDto
 import com.mukhtabir.android.data.remote.MasterExamDto
-import com.mukhtabir.android.data.remote.MasterExamService
+import com.mukhtabir.android.data.remote.LearnerMasterExams
 import com.mukhtabir.android.data.remote.MasterExamStatusDto
 import com.mukhtabir.android.data.remote.SessionQuestionPageDto
 import java.time.Duration
@@ -58,7 +58,7 @@ data class MasterExamsState(
     val finishSessionId: String? = null,
 )
 
-class MasterExamsViewModel(private val service: MasterExamService, private val userId: Long, handle: SavedStateHandle,
+class MasterExamsViewModel(private val service: LearnerMasterExams, private val userId: Long, handle: SavedStateHandle,
     private val draftStore: SessionDraftStore) : ViewModel() {
     // SavedStateHandle holds metadata only; unresolved answer snapshots use encrypted recovery.
     private val saved = LearnerSavedState(handle,userId,"master_exam_navigation")
@@ -416,7 +416,7 @@ class MasterExamsViewModel(private val service: MasterExamService, private val u
         fun canStart(exam: MasterExamDto): Boolean = exam.storedStatus=="published" && exam.myAttempt?.isComplete!=true &&
             (exam.status=="active" || (exam.status=="completed" && exam.allowMakeup))
     }
-    class Factory(private val service: MasterExamService,private val userId: Long,private val draftStore: SessionDraftStore): ViewModelProvider.Factory {
+    class Factory(private val service: LearnerMasterExams,private val userId: Long,private val draftStore: SessionDraftStore): ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>,extras: CreationExtras): T =
             MasterExamsViewModel(service,userId,extras.createSavedStateHandle(),draftStore) as T
     }

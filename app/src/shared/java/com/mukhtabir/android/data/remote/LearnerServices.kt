@@ -1,5 +1,7 @@
 package com.mukhtabir.android.data.remote
 
+import kotlinx.serialization.json.JsonObject
+
 /** Service contracts used by screens shared by both applications. */
 interface LearnerQuestions {
     suspend fun get(questionId: Long): QuestionDto
@@ -120,4 +122,43 @@ interface LearnerOffline {
     suspend fun downloadPermission(): UserDto
     suspend fun download(ids: List<Long>, fullBank: Boolean = false, includeImages: Boolean = true): OfflinePack
     suspend fun upload(material: OfflineMaterial): SessionResultsDto
+}
+
+/** Learner knowledge browsing. Association editing stays on the concrete service. */
+interface LearnerKnowledge {
+    suspend fun knowledgeMap(): KnowledgeMapDto
+    suspend fun knowledgeDetail(id: Long): KnowledgeDetailDto
+}
+
+/** Read side of clinical cases; the stem edit stays on the concrete service. */
+interface LearnerCases {
+    suspend fun cases(search: String, page: Int = 1, size: Int = 20): ClinicalCaseListDto
+    suspend fun caseDetail(key: String): ClinicalCaseDetailDto
+}
+
+/**
+ * Learner exam participation: browse, sit and review an attempt. Authoring, composition,
+ * draft management and result export stay on the concrete service.
+ */
+interface LearnerMasterExams : LearnerNotices {
+    suspend fun list(): MasterExamListDto
+    suspend fun detail(id: Long): MasterExamDto
+    suspend fun status(id: Long): MasterExamStatusDto
+    suspend fun question(id: Long): SessionQuestionPageDto
+    suspend fun acknowledge(id: Long)
+    suspend fun start(id: Long)
+    suspend fun answer(id: Long, request: MasterExamAnswerRequest)
+    suspend fun goto(id: Long, questionId: Long, sessionId: String, currentId: Long?)
+    suspend fun finish(id: Long): MasterExamAttemptDto
+    suspend fun flag(id: Long, questionId: Long, reason: String)
+}
+
+/**
+ * The account actions a signed-in learner can take on themselves. Deliberately two methods:
+ * these are exactly what ChangePasswordScreen calls, so a client without an HTTP stack can
+ * satisfy it. Sign-in, sign-out and session lifecycle stay on the concrete repository.
+ */
+interface LearnerAccount {
+    suspend fun changePassword(currentPassword: String, newPassword: String)
+    suspend fun currentUser(): UserDto
 }
