@@ -478,7 +478,7 @@ Each row is one reviewable commit on this branch. Test policy: `:shared` + `:app
 | **C8 — Quiz** | Pause → header icon, compact segmented confidence under choices (stacks <360 dp), setup → 2 steps, practice mode cards with counts | B15, B27, R8 | **High** — most-tested flow |
 | **C9 — Lists & editors** | `AppPagedQuestionList`, question card density, dense admin rows, editor pinned footer, planner pinned summary + footer | B17, B18, B19, B20, B21 | Medium |
 | **C10 — Screens** | Library filter badge + subtitle, settings merge (**no search**), notices → reminders move, About brand block, selector-rule doc, chart heights | B26, B28, B29, B30, B33, B37, R12 | Low |
-| **C11 — Demo milestone** | Tiered parity (nav parity · Tier 1 screens · Tier 2 disabled rows · Tier 3 absent), 21-day seed, asset back-fill, failure injection on Home, demo badge, expanded tests, interaction fixes, **and the expiry bump** | B07, B23, B40, R3 | Low on production, medium on demo |
+| **C11 — Demo milestone** | Tiered parity (nav parity · Tier 1 screens · Tier 2 disabled rows · Tier 3 absent), 21-day seed, asset back-fill, failure injection on Home, demo badge, expanded tests, interaction fixes, **and the expiry bump**. **Signed off as a single unit** — the three learner-service extractions come first (Appendix K), because nine of the Tier-1 screens' dependencies are concrete classes | B07, B23, B40, R3 | Medium on production (data layer), medium on demo |
 
 **Spec deliverables before code:** (1) route-mapping spec — 42 routes → sections, badge sources, 5-vs-6 section recommendation (R10); (2) "the one panel" list for ~10 screens (C3); (3) demo Tier-1 screen list + demo capability set (C11).
 
@@ -624,13 +624,13 @@ C3 introduces `AppPanel` and an elevation ramp. This appendix is the sign-off ar
 | Quiz — question | the question card | progress chrome, confidence selector |
 | Quiz — results | the score summary | per-question breakdown, review list |
 | Planner | today's block | remaining lists, filters |
-| Profile | the identity card (already flat card + heading) | activity details, subscription rows |
+| Profile | **none — signed off** | identity card, activity details, subscription rows |
 | Analytics | the primary chart | daily values, totals |
 | Clinical cases | the case stem | filters, status |
 | Master exams | the exam summary | draft library, authoring sections |
 | Bookmarks | no panel — a plain list | — |
 | Notices | no panel — a plain list | — |
-| Groups | the leaderboard/board card | period filter, visibility status |
+| Groups | **none — signed off** | board card, period filter, visibility status |
 | Offline study | the current question card | help section, sync rows |
 | Settings | none — flat rows only | every row |
 | About | none — prose only | section headers |
@@ -645,7 +645,7 @@ val core = listOf(SYSTEM, LIGHT, DARK, CONTRAST, theme).distinct()   // 4 fixed 
 
 `SYSTEM` is not a palette — it resolves to `LIGHT` or `DARK`, both already in the list. So "compose the 6 curated themes" describes **5 palettes at most**, and the picker's sixth slot is *whatever the user has selected*, i.e. not a fixed list at all. Composition therefore cannot key off the picker's curation.
 
-**Recommendation:** compose the palettes that are guaranteed to be selectable and that stress the ramp hardest, and let everything else inherit:
+**Signed off — compose these five** (the palettes guaranteed to be selectable that stress the ramp hardest); everything else inherits:
 
 | Compose | Why |
 |---|---|
@@ -660,11 +660,11 @@ Five palettes, not six, and `SYSTEM` is excluded because it has no colours of it
 
 Elevation reads differently on a tinted background than on white, and most of the 18 palettes are mid-tone. Once C0's baselines exist, check in this order: `AMBER` and `MATERIAL_YOU_LIGHT` (warm/mid light, least headroom), then `CONTRAST` (a raised surface must stay 3:1 from the page), then `MIDNIGHT` and `ONYX`. If the ramp fails anywhere it will fail there first.
 
-### H.6 Open questions for sign-off
+### H.6 Open questions
 
-1. **Panel for Profile and Groups?** H.3 proposes a panel for both on structural grounds, but neither has a clear "answer" — the alternative is no panel, which reads calmer but leaves the pattern inconsistent. **Recommendation: no panel for either.**
-2. **The 5-vs-6 palette count in H.4** — confirms or corrects R4's wording.
-3. **`AppSection` inside a panel.** The rule forbids nesting a panel in a section, but permits a section inside a panel. Three screens (`QuestionEditorScreen`, `ContentManagementScreen`, `OperatorTools`) currently build entirely out of sections, so under the rule they get no panel at all. That is probably right for operator screens and probably wrong for the editor — worth a decision before C3 starts.
+1. ~~**Panel for Profile and Groups?**~~ **Resolved — no panel for either.** Both stay flat; the one-panel rule is now a rule with no exceptions rather than a rule with two.
+2. ~~**The 5-vs-6 palette count in H.4.**~~ **Resolved — five palettes** (`LIGHT`, `DARK`, `CONTRAST`, `AMBER`, `MIDNIGHT`). R4's "6 curated themes" wording is superseded: `SYSTEM` is excluded because it owns no colours, and the picker's sixth slot is user-chosen, so it cannot drive composition.
+3. **Still open — `AppSection` inside a panel.** The rule forbids nesting a panel in a section, but permits a section inside a panel. Three screens (`QuestionEditorScreen`, `ContentManagementScreen`, `OperatorTools`) currently build entirely out of sections, so under the rule they get no panel at all. That is probably right for operator screens and probably wrong for the editor — worth a decision before C3 starts.
 
 ---
 
@@ -755,9 +755,9 @@ R3 fixed the Tier-1 list as: Notices · Knowledge map · Clinical cases · Maste
 
 **This corrects C11's effort estimate.** "Low on production" holds for three of the six; the other three need three narrow interfaces extracted from `QuestionService` and `MasterExamService` — otherwise the demo has to fake an `ApiClient`, which is impossible by design (the demo ships without the Internet permission, and a test asserts that).
 
-**Recommendation:** split C11 into two shipments.
-- **C11a (no production risk):** notices seed data, `content/` assets, change-password deferred to Tier 2, demo badge, expiry bump, nav-parity mechanism (J.4).
-- **C11b (touches production):** extract `LearnerKnowledge`, `LearnerCases` and `LearnerMasterExams` as narrow interfaces beside the existing `Learner*` family, have the concrete services implement them, and give the demo fakes built from the existing question bank. This also lets the production screens be tested against fakes — they currently cannot be, because they demand concrete services.
+**Signed off: C11 stays a single unit**, so the extractions are the first thing it does, not a later shipment. The internal order is fixed because everything else depends on it: **(1)** extract the three learner interfaces (Appendix K) and widen two parameter types; **(2)** build the demo fakes from the existing 3.8 MB question bank; **(3)** add the six Tier-1 screens plus the `content/` assets and notices seed; **(4)** Tier-2 disabled rows via the catalogue-driven drawer (J.5); **(5)** badge, failure injection, expanded tests; **(6)** the expiry bump last, immediately before the release build.
+
+Note that step 1 also makes these screens testable against fakes for the first time — they currently demand concrete services, which is why no existing test drives them.
 
 ### J.3 Demo capability set (proposed)
 
@@ -797,3 +797,82 @@ Since C2 touched production symbols and referenced them from a test, two more of
 - **`symbol-check.py`** (24 checks) — resolves `R.string` against the resource XML, token-object members against their declarations, enum constants against the enum heads, and flags imports that do not exist but are within edit distance 2 of something that does. That last one is a typo detector rather than a resolver: a true resolver produces ~177 false positives (`R`, `BuildConfig`, nested members), which is worse than no check.
 
 Both gates cover the specific risk of this environment — work written without a compiler. `symbol-check.py` in particular would have caught a mistyped `AppControlTokens.correctChoiceTint` or a renamed `saturatedBorderInk` import before the first Gradle run.
+
+---
+
+## Appendix K — C11 step 1: learner-service extraction spec
+
+Three Tier-1 screens cannot be mirrored in the demo because they take concrete service classes. This is the exact extraction, harvested from the call sites rather than guessed. Everything below is signature-level: it can be reviewed now and typed mechanically once a compiler is available.
+
+### K.1 The three interfaces
+
+Declare these next to the existing `Learner*` family in `LearnerServices.kt`, and have the concrete services implement them. **Do not extract wholesale** — `MasterExamService` is referenced in 16 files including the authoring, management and CSV-export screens; only the learner attempt subset moves.
+
+```kotlin
+/** Read side of the knowledge map; the write and association-editing calls stay on QuestionService. */
+interface LearnerKnowledge {
+    suspend fun knowledgeMap(): KnowledgeMapDto
+    suspend fun knowledgeDetail(id: Long): KnowledgeDetailDto
+    suspend fun knowledgeAssociations(search: String): KnowledgeAssociationListDto
+}
+
+/** Read side of clinical cases. */
+interface LearnerCases {
+    suspend fun cases(search: String, page: Int = 1, size: Int = 20): ClinicalCaseListDto
+    suspend fun caseDetail(key: String): ClinicalCaseDetailDto
+}
+
+/** Learner exam participation. Authoring and result export stay on MasterExamService. */
+interface LearnerMasterExams {
+    suspend fun list(): MasterExamListDto
+    suspend fun detail(id: Long): MasterExamDto
+    suspend fun status(id: Long): MasterExamStatusDto
+    suspend fun question(id: Long): SessionQuestionPageDto
+    suspend fun results(id: Long): JsonObject
+    suspend fun acknowledge(id: Long)
+    suspend fun start(id: Long)
+    suspend fun answer(id: Long, request: MasterExamAnswerRequest)
+    suspend fun goto(id: Long, questionId: Long, sessionId: String, currentId: Long?)
+    suspend fun finish(id: Long): MasterExamAttemptDto
+    suspend fun flag(id: Long, questionId: Long, reason: String)
+}
+```
+
+`MasterExamService` already implements `LearnerNotices` for `notices()`; notification seeding is therefore a demo-side data problem, not an interface problem.
+
+### K.2 Call sites to change
+
+| Screen | Now | Becomes |
+|---|---|---|
+| `KnowledgeMapRoute` / detail / association picker | `QuestionService` | `LearnerKnowledge` |
+| `ClinicalCasesRoute` / case detail / stem reader | `QuestionService` | `LearnerCases` (writes left behind) |
+| `MasterExamsRoute` | `MasterExamService` | `LearnerMasterExams` |
+| `MasterExamsRoute(images:)` | `ImageRepository` | **`LearnerImages`** — `ImageRepository` already implements it, and the demo already provides one |
+| `MasterExamsRoute(draftStore:)` | `SessionDraftStore` | unchanged — it is a local `context`-only store, so the demo can construct a real one |
+
+Four production files change, plus the nav graph wiring. That is the whole blast radius.
+
+### K.3 What the demo fakes must answer
+
+The Master-exams screen is not a list — `MasterExamsViewModel` drives a full attempt lifecycle (`start`, `answer`, `goto`, `finish`, `flag`, `acknowledge`). For "Master exams + one result" the demo needs:
+
+- **readable:** `list`, `detail`, `status`, `question`, `results` — enough to browse a seeded exam and open one finished attempt's result;
+- **403 via the existing `unsupportedDemoAction()` pattern:** every mutation. That is already how 14 demo methods behave, so it is a known shape rather than a new idea — and it gives `AppRecoveryPanel` (C5) a real demo case to render.
+- **one seeded finished attempt**, or "one result" is unreachable even read-only.
+
+That is a decision worth taking deliberately: a demo that lists a master exam and then refuses to start it is honest, but it *shows* a recovery panel where an evaluator expected an exam. My recommendation is exactly that — read-only browse plus a finished result, with the start action surfacing the standard unsupported recovery.
+
+### K.4 Assets, notices, and the one thing that can fail silently
+
+- `content/` (`manual`/`privacy` × `ar`/`en`, 179 KB) moves into **`:shared` assets** so `:app` and `:demo` both get one copy. Verify after the first build that the Demo APK actually contains the merged path: an asset merge that fails produces an *empty Manual screen*, not a build error.
+- Notices: `DemoActivity:191` currently returns an empty `MasterExamNoticesDto()`. Tier 1 needs two or three seeded notices.
+- Change password: no auth exists in the demo and no interface to fake. Under the signed-off single-unit C11 this becomes a **Tier-2 disabled row**, not a new extraction.
+
+### K.5 Ordering (from J.2), with this spec as step 1
+
+1. Interfaces above + widen the two parameter types → compiles on production alone, no demo change yet.
+2. Demo fakes over the existing question bank.
+3. Six Tier-1 screens, `content/` assets, notices seed.
+4. Catalogue-driven demo drawer so Tier 2 renders as disabled rows (J.5) — this is also what makes `route-parity.py` cover the demo.
+5. Badge, Home failure injection, expanded tests.
+6. Expiry bump last (user decision: the bump ships inside C11, so `lastDay = 2027-01-19` stands until then).
