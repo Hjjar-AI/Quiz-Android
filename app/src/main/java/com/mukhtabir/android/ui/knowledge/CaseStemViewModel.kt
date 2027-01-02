@@ -39,9 +39,6 @@ internal data class CaseStemState(
     val dirty: Boolean get() = draft.trim()!=baseline
 }
 
-internal fun ClinicalCaseDetailDto.mayEditStem(userId: Long,any: Boolean,own: Boolean): Boolean =
-    any || (own && questions.any { it.authoredBy==userId })
-
 internal class CaseStemViewModel(private val key: String,private val userId: Long,
     private val service: QuestionService,private var any: Boolean,private var own: Boolean, store: SessionDraftStore): ViewModel() {
     private val _state=MutableStateFlow(CaseStemState())

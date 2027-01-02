@@ -192,3 +192,6 @@ fun ClinicalCaseDetailRoute(key: String,userId: Long,service: LearnerCases,canSt
     }
     }
 }
+
+fun ClinicalCaseDetailDto.mayEditStem(userId: Long, any: Boolean, own: Boolean): Boolean =
+    any || (own && questions.any { it.authoredBy == userId })
