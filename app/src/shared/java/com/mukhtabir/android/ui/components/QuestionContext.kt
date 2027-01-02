@@ -15,7 +15,7 @@ import com.mukhtabir.android.data.remote.QuestionDto
 @Composable
 fun QuestionContext(question: QuestionDto) {
     if (listOf(question.source, question.sourceDocument, question.knowledgeObjectTitle, question.knowledgeObjectObjective).all { it.isNullOrBlank() } && question.sourcePage == null) return
-    AppSection(stringResource(R.string.section_reference)) {
+    AppSection(stringResource(R.string.section_reference), initiallyExpanded = true) {
         question.source?.takeIf(String::isNotBlank)?.let {
             Text(stringResource(R.string.question_reference, it), style = MaterialTheme.typography.bodySmall)
         }

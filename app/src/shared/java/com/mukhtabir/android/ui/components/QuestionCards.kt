@@ -107,10 +107,12 @@ fun QuestionChoiceCard(modifier: Modifier = Modifier, visualState: ChoiceVisualS
 }
 
 /** Richer feedback outlines without changing theme colors or subtle choice fills. */
-@Composable
-private fun Color.saturatedAnswerBorder(): Color = remember(this) {
+internal fun Color.saturatedBorderInk(strength: Float = .20f): Color {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(toArgb(), hsv)
-    hsv[1] = (hsv[1] + .20f).coerceAtMost(1f)
-    Color(android.graphics.Color.HSVToColor(hsv)).copy(alpha = alpha)
+    hsv[1] = (hsv[1] + strength).coerceAtMost(1f)
+    return Color(android.graphics.Color.HSVToColor(hsv)).copy(alpha = alpha)
 }
+
+@Composable
+private fun Color.saturatedAnswerBorder(): Color = remember(this) { saturatedBorderInk() }

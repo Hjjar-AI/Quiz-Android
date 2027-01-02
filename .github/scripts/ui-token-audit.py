@@ -41,12 +41,10 @@ EXPECTED_TINTS = {
     "incorrectChoiceTint": 0.14,
     "selectedChoiceTint": 0.12,
 }
-# Tints are raised by B03 but that lands in C2; until then accept either the old or new value.
-ACCEPTED_TINTS = {
-    "correctChoiceTint": {0.075, 0.16},
-    "incorrectChoiceTint": {0.06, 0.14},
-    "selectedChoiceTint": {0.08, 0.12},
-}
+# Answer tints are calibrated: NativeContrastTest asserts the resulting fill keeps
+# an Oklab distance of >= 0.02 from the question card, and nothing below .12 clears it.
+ACCEPTED_TINTS = {key: {value} for key, value in EXPECTED_TINTS.items()}
+ANSWER_FEEDBACK_BORDER_DP = 2
 RADIUS_BANDS = [8, 10, 12, 20, 20]  # extraSmall, small, medium, large, extraLarge
 MIN_BODY_TIER_GAP = 2  # bodyLarge - bodyMedium, bodyMedium - bodySmall
 # Literals outside the token home (ui/theme/* plus AppUiPrimitives.kt). B32 lowers this; it must
@@ -132,6 +130,16 @@ def check_tints(primitives: str) -> None:
         record(f"tint.{key}", ok, f"expected one of {target}, found {actual}")
 
 
+def check_answer_border(primitives: str) -> None:
+    match = re.search(r"val answerFeedbackBorderWidth = (\d+)\.dp", primitives)
+    actual = int(match.group(1)) if match else None
+    record(
+        "answerBorder",
+        actual == ANSWER_FEEDBACK_BORDER_DP,
+        f"expected {ANSWER_FEEDBACK_BORDER_DP}.dp on answered choices, found {actual}",
+    )
+
+
 def check_page_padding(primitives: str) -> None:
     match = re.search(r"val pagePadding = (\d+)\.dp", primitives)
     actual = int(match.group(1)) if match else None
@@ -210,6 +218,7 @@ def main() -> int:
     check_spacing(theme)
     check_typography(theme)
     check_tints(primitives)
+    check_answer_border(primitives)
     check_page_padding(primitives)
     check_radii(shapes)
     check_strings(root)

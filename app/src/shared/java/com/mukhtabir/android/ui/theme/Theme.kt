@@ -106,9 +106,41 @@ object AppSurfaces {
     val choice: Color @Composable get() = AppTheme.questionSurfaces.choice
 }
 
-private val LocalFeedback = staticCompositionLocalOf {
-    FeedbackColors(Color(0xFF064126), Color(0xFF533800), Color(0xFF123C56))
+private val LocalFeedback = staticCompositionLocalOf { DefaultLightFeedback }
+
+/** Well-lit feedback seeds; dark and weather palettes supply their own. */
+internal val DefaultLightFeedback = FeedbackColors(Color(0xFF064126), Color(0xFF533800), Color(0xFF123C56))
+
+/** Second stop of the weather gradient, also treated as a text surface. */
+internal val WeatherGradientEnd = Color(0xFF384D9F)
+
+/** Weather and dark palettes seat feedback ink on their own backgrounds. */
+internal fun feedbackSeeds(preference: com.mukhtabir.android.core.ThemePreference, darkTheme: Boolean,
+    lightFallback: FeedbackColors): FeedbackColors = when {
+    preference == com.mukhtabir.android.core.ThemePreference.WEATHER ->
+        FeedbackColors(Color(0xFFB6F2CD), Color(0xFFFFE0A3), Color(0xFFC7EDFF))
+    darkTheme -> FeedbackColors(Color(0xFF6BB98D), Color(0xFFE6CF45), Color(0xFF67B2D5))
+    else -> lightFallback
 }
+
+/** Every surface text or feedback ink can land on; theme and tests share this list. */
+internal fun readingTextSurfaces(palette: androidx.compose.material3.ColorScheme,
+    gradientEnd: Color? = null): List<Color> {
+    val reader = readingSurfaces(palette)
+    return listOf(palette.background, palette.surface, palette.surfaceVariant,
+        palette.primaryContainer, palette.secondaryContainer, palette.tertiaryContainer,
+        reader.question, reader.choice) + listOfNotNull(gradientEnd)
+}
+
+/** Feedback ink is pushed to 4.5:1 against every surface it can be read on. */
+internal fun resolvedFeedback(seed: FeedbackColors, surfaces: List<Color>): FeedbackColors =
+    FeedbackColors(contrastInk(seed.success, surfaces, 4.5),
+        contrastInk(seed.warning, surfaces, 4.5), contrastInk(seed.info, surfaces, 4.5))
+
+/** Error ink is corrected once, so answer fills and error text share a value. */
+internal fun resolvedPalette(palette: androidx.compose.material3.ColorScheme, surfaces: List<Color>) =
+    palette.copy(error = contrastInk(palette.error, surfaces + palette.errorContainer, 4.5))
+
 /**
  * Spacing scale. Values were raised from 8/6/4/3/3/2 to give cards air against their own
  * text and against each other; the softer profile was chosen so dense operator screens
@@ -202,26 +234,17 @@ fun MukhtabirTheme(darkTheme: Boolean = isSystemInDarkTheme(), preference: com.m
         labelLarge = base.labelLarge.readable(arabic, labelMinimumRatio), labelMedium = base.labelMedium.readable(arabic, labelMinimumRatio), labelSmall = base.labelSmall.readable(arabic, labelMinimumRatio),
     )
     val shapes = themeShapes(preference)
-    val background = if (preference == com.mukhtabir.android.core.ThemePreference.WEATHER)
-        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF1A2A6C), Color(0xFF384D9F))) else null
-    val feedbackSeed = if (preference == com.mukhtabir.android.core.ThemePreference.WEATHER)
-        FeedbackColors(Color(0xFFB6F2CD), Color(0xFFFFE0A3), Color(0xFFC7EDFF))
-    else if (darkTheme) FeedbackColors(Color(0xFF6BB98D), Color(0xFFE6CF45), Color(0xFF67B2D5)) else LocalFeedback.current
+    val gradientEnd = if (preference == com.mukhtabir.android.core.ThemePreference.WEATHER) WeatherGradientEnd else null
+    val background = if (gradientEnd != null)
+        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF1A2A6C), gradientEnd)) else null
+    val seeds = feedbackSeeds(preference, darkTheme, LocalFeedback.current)
     val palette = previewThemeColors(preference, darkTheme)
-    val textSurfaces = androidx.compose.runtime.remember(palette, background) {
-        val reader = readingSurfaces(palette)
-        listOf(palette.background, palette.surface, palette.surfaceVariant,
-            palette.primaryContainer, palette.secondaryContainer, palette.tertiaryContainer,
-            reader.question, reader.choice) +
-            if (background != null) listOf(Color(0xFF384D9F)) else emptyList()
+    val textSurfaces = androidx.compose.runtime.remember(palette, gradientEnd) {
+        readingTextSurfaces(palette, gradientEnd)
     }
-    val feedback = androidx.compose.runtime.remember(feedbackSeed, textSurfaces) {
-        FeedbackColors(contrastInk(feedbackSeed.success, textSurfaces, 4.5),
-            contrastInk(feedbackSeed.warning, textSurfaces, 4.5),
-            contrastInk(feedbackSeed.info, textSurfaces, 4.5))
-    }
+    val feedback = androidx.compose.runtime.remember(seeds, textSurfaces) { resolvedFeedback(seeds, textSurfaces) }
     val accessiblePalette = androidx.compose.runtime.remember(palette, textSurfaces) {
-        palette.copy(error = contrastInk(palette.error, textSurfaces + palette.errorContainer, 4.5))
+        resolvedPalette(palette, textSurfaces)
     }
     CompositionLocalProvider(LocalAppBackground provides background, LocalFeedback provides feedback, LocalNativeTypeface provides nativeTypeface, LocalReadingComfort provides display) {
         MaterialTheme(colorScheme = accessiblePalette, typography = typography,

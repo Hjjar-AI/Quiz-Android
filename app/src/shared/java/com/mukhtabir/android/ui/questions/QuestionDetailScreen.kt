@@ -173,7 +173,7 @@ fun QuestionDetailRoute(
                 }
 
                 item {
-                    AppSection(stringResource(R.string.section_verification)) {
+                    AppSection(stringResource(R.string.section_verification), initiallyExpanded = true) {
                     Text(stringResource(if(question.verified) R.string.verified else R.string.unverified))
                     question.verifiedBy?.takeIf(String::isNotBlank)?.let { Text(stringResource(R.string.moderation_verified_by,it)) }
                     question.verifiedAt?.let { Text(it,style=MaterialTheme.typography.bodySmall) }

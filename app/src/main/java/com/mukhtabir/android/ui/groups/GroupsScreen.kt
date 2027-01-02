@@ -213,7 +213,7 @@ fun GroupsRoute(service: GroupService, userId: Long) {
             })
         }
         item {
-            AppSection(stringResource(R.string.group_period)) {
+            AppSection(stringResource(R.string.group_period), initiallyExpanded = true) {
             AppActionRow() {
                 listOf(7,30,90).forEach { days ->
                     AppFilterChip(selected=state.days==days,onClick={vm.changeDays(days)},enabled=!busy,

@@ -129,7 +129,13 @@ fun AppPageHeading(title: String, subtitle: String? = null, action: @Composable 
     }
 }
 
-/** Collapsing presentation never clears the caller's fields or selection. */
+/**
+ * Collapsing presentation never clears the caller's fields or selection.
+ *
+ * B10 rule: short read-only sections (reference, source, verification, association, up to
+ * about three lines) pass `initiallyExpanded = true` so the learner never opens a section to
+ * find a single line. Forms, long metadata and operator sections stay collapsed.
+ */
 @Composable
 fun AppSection(title: String, modifier: Modifier = Modifier, initiallyExpanded: Boolean = false,
     subtitle: String? = null, revealError: Boolean = false, revealRequest: Int = 0, expandedOverride: Boolean? = null,

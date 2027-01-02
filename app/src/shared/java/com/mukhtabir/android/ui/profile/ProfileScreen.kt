@@ -122,7 +122,7 @@ fun ProfileScreen(
                 user.lastLogin?.let { AppMetricRow(stringResource(R.string.profile_last_login), formatLongDate(it)) }
             }
         }
-        AppSection(stringResource(R.string.profile_activity_details)) {
+        AppSection(stringResource(R.string.profile_activity_details), initiallyExpanded = true) {
             AppMetricRow(stringResource(R.string.profile_questions_count), com.mukhtabir.android.util.formatNumber(user.questionsCount))
             AppMetricRow(stringResource(R.string.profile_trust_score), "${com.mukhtabir.android.util.formatDecimal(user.trustScore)}%")
             AppMetricRow(stringResource(R.string.profile_streak), stringResource(R.string.profile_streak_value,
