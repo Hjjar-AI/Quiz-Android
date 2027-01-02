@@ -1086,3 +1086,16 @@ Because "no raw Material buttons" already holds, it is locked for free:
 - **`buttons.no-dead-primitive`** — all 8 kit primitives must have at least one call site. This is the check that would have caught `AppCompactButton`: shipped, never called, and invisible to both eye and compiler.
 
 The first attempt at the leak check **failed its own test**: a raw `TextButton` on the same line as a `fun` declaration slipped through, because the scan skipped any line containing `fun `. It is positional now — a token is skipped only when the token itself is the declared name or an import — and the fault is caught at `QuizSetupContent.kt:249`. That is the second gate this session found vacuous by fault injection rather than review, which is why the injection step is not optional.
+
+### N.5 The whole kit, and a scan that lied twice
+
+`buttons.no-dead-primitive` generalised to every public composable in `ui/components`: **124 public composables, all called.** No second `AppCompactButton` exists. One check now pins it, and it was fault-injected with a fresh unused composable.
+
+Getting that answer required fixing the scan twice, and both fixes are the kind of thing that only surfaces by running the check against a known answer:
+
+1. The first version required the name to *end* in `Button`, so `AppButtonIcon` was invisible — it reported "7 primitives" when the kit has 8.
+2. The second version counted only `Name(` call sites, so **trailing-lambda calls were invisible**. That produced two false positives — `AppHero` and `StartupLogoScreen` both appeared dead, and both are live (`HomeScreen:304`, `LearningPresentation:153`, `MainActivity:78`, `DemoActivity:118`). In Compose, a component that takes only a content lambda is called as `Name { ... }`, which is a large fraction of this kit, so the omission was structural rather than incidental.
+
+The scan now counts `Name(` and `Name {` in every source set (main, shared, demo, test, androidTest) and is positional about declarations. Composable call sites that pass no arguments are the norm here, which is why a parentheses-only scan was the wrong default to assume.
+
+Two API-surface notes, reported and not "fixed": `AppScreenBar` and `AppToggleRow` are public but used only inside their own files. Narrowing them to `private` would be safe, but the kit is deliberately growing (B24), so hiding members is the wrong direction to take unverified — they are recorded here rather than changed.

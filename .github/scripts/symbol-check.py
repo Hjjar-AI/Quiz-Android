@@ -445,13 +445,38 @@ def main(verbose: bool) -> int:
         for root in ("app/src/main/java", "app/src/shared/java", "app/src/demo/java", "app/src/test/java"):
             for f in (ROOT / root).rglob("*.kt"):
                 t = f.read_text(encoding="utf-8", errors="replace")
-                for m in re.finditer(r"(?<![\w.])" + name + r"\s*\(", t):
+                for m in re.finditer(r"(?<![A-Za-z0-9_.])" + name + r"[ \t]*[({]", t):
                     if not declaration_or_import(t, m.start()):
                         uses += 1
         if uses == 0:
             dead.append(name)
     record("buttons.no-dead-primitive", not dead,
            f"{len(primitives)} kit primitives, all called" + (f"; DEAD {dead}" if dead else ""))
+
+    # 12. no public composable in the component kit may be dead. Calls are counted in both
+    #     forms on purpose: a trailing-lambda call (`AppHero { ... }`) is invisible to a
+    #     `Name(` scan, and the first version of this check reported two live components dead.
+    util = (ROOT / "app/src/shared/java/com/mukhtabir/android/ui/components").glob("*.kt")
+    public_defs = {}
+    for f in util:
+        for m in re.finditer(r"^fun ([A-Z][A-Za-z0-9_]*)[ \t]*[({]", f.read_text(encoding="utf-8", errors="replace"), re.M):
+            public_defs.setdefault(m.group(1), set()).add(f.name)
+    sources = [(f, f.read_text(encoding="utf-8", errors="replace"))
+               for root in ("app/src/main/java", "app/src/shared/java", "app/src/demo/java",
+                            "app/src/test/java", "app/src/androidTest/java")
+               for f in (ROOT / root).rglob("*.kt")]
+    dead_components = []
+    for name in sorted(public_defs):
+        calls = 0
+        for f, t in sources:
+            for m in re.finditer(r"(?<![A-Za-z0-9_.])" + name + r"[ \t]*[({]", t):
+                if not declaration_or_import(t, m.start()):
+                    calls += 1
+        if calls == 0:
+            dead_components.append(name)
+    record("components.no-dead-public", not dead_components,
+           f"{len(public_defs)} public composables in ui/components, all called"
+           + (f"; DEAD {dead_components}" if dead_components else ""))
 
     # 12. helpers this work added, referenced from other files
     for helper in ("feedbackSeeds", "readingTextSurfaces", "resolvedFeedback", "resolvedPalette",
