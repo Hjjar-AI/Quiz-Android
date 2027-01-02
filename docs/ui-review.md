@@ -405,3 +405,29 @@ Auth 4 (135 / 261 / 208 / 225) · Root 3 (`MukhtabirApp` 202) · Navigation 4 (`
 | "Scorecard has 5 dimensions" | Demo app deserves its own | Added a 6th dimension at **5/10** |
 
 **Nothing else from v1 was retracted.** All 16 v1 suggestions map to a backlog item (see the coverage table in §4).
+
+---
+
+## Appendix D — Decision log
+
+Walkthrough in progress (one item per decision). Status: **Approved** = build it · **Adjusted** = build with the change noted · **Deferred** = keep documented, not building now · **Skipped** = withdrawn.
+
+| ID | Item | Decision | Note |
+|---|---|---|---|
+| B01 | Spacing scale | **Adjusted** | Softer bump: page 12, pageSection 12, section 10, card 10/8, content 6 (not 16/16/12/12/8) |
+| B02 | Type hierarchy | **Approved** | All three parts: prose→bodyMedium, bodySmall 13→14 sp, hero/emphasis → headlineMedium |
+| B03 | Learning feedback | **Approved** | Tints .16/.14/.12, answer border 2 dp, ✓/✗ glyph |
+| B04 | Permission denied | **Approved** | Build `AppDeniedState`, replace all 12 call sites |
+| B05 | Home hero label | **Adjusted** | Fixed title ("Today's practice"); state moves to subtitle + CTA, not an overline |
+| B06 | Drawer restructure | **Approved** | 5 capability-filtered sections + drop Bookmarks duplicate + count badges |
+| B07 | Demo readiness | **Adjusted** | Content + discoverability only (21-day seed, asset back-fill, failure injection on Home, demo badge). **Expiry deferred to a release gate** — no demo users today, so `lastDay` must be bumped before any hand-off. Demo work demoted to the end of the execution queue |
+| B08 | Theme default + picker | **Approved** | SYSTEM default + curate picker to 6 |
+| B09 | Surface levels | **Approved** | `AppPanel` + elevation ramp + one panel per screen |
+| B10 | Collapsible sections | **Adjusted** | Targeted call-site expansion of short sections; `AppSection` default unchanged |
+| B11 | Failure/success messaging | **Approved** | One panel shape + plain EN/AR copy + Snackbar channel |
+| B12 | Skeleton loading | **Approved** | Home + Library + History |
+| B13 | Hero identity | **Approved** | Deeper hero surface + recurring accent rule (contrast re-check required) |
+| B14 | Radius clamp | **Approved** | All 18 themes: containers ≤ 20 dp, controls ≤ 12 dp |
+| B15 | Quiz flow | **Approved** | Pause → header icon, confidence → segmented, setup → 2 steps. Highest regression risk: run full quiz suites |
+| B16 | Results comparison row | **Deferred** | Keep in the backlog as a later polish item |
+
