@@ -24,7 +24,11 @@ concurrency:
 jobs:
   check:
     name: ${{ matrix.operation }}
-    if: ${{ inputs.confirm && github.event.repository.private == false && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    if: >-
+      ${{ inputs.confirm && github.event.repository.private == false &&
+      (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+      ((github.ref == 'refs/heads/review/android-preferences' || github.ref == 'refs/heads/review/android-demo-parity') &&
+      (inputs.operation == 'compile-debug' || inputs.operation == 'jvm'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:

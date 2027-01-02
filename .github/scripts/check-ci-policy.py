@@ -10,6 +10,12 @@ ROOT = Path(__file__).resolve().parents[2]
 PIN = re.compile(r'[\w.-]+/[\w.-]+(?:/[\w./-]+)?@[0-9a-f]{40}')
 PUBLIC = '${{ github.event.repository.private == false }}'
 CONFIRMED = "${{ inputs.confirm && github.event.repository.private == false && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
+VERIFICATION_CONFIRMED = (
+    "${{ inputs.confirm && github.event.repository.private == false && "
+    "(github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || "
+    "((github.ref == 'refs/heads/review/android-preferences' || github.ref == 'refs/heads/review/android-demo-parity') && "
+    "(inputs.operation == 'compile-debug' || inputs.operation == 'jvm'))) }}"
+)
 DEBUG_APK_FILES = {'android.yml', 'sign-debug.yml'}
 DEBUG_MATRIX = {
     'kind': """${{ fromJSON(inputs.application == 'both' && '["debug","demo"]' || inputs.application == 'main' && '["debug"]' || inputs.application == 'demo' && '["demo"]' || 'invalid-application') }}""",
@@ -194,12 +200,14 @@ def main():
             need(all(dependency in data['jobs'] for dependency in dependencies),
                  f'{name}/{job_id}: unresolved job dependency')
             guard = PUBLIC if name == 'repository.yml' else CONFIRMED
+            if name == 'verification.yml':
+                guard = VERIFICATION_CONFIRMED
             if name in SIGNING_FILES and job_id == 'publish':
                 guard = PUBLICATION_CONFIRMED
             if name == 'emulator.yml' and job_id == 'summary':
                 guard = CONFIRMED.replace('inputs.confirm', '!cancelled() && inputs.confirm')
             need(job['if'] == guard,
-                 f'{name}: public/default-branch/confirmation guard required')
+                 f'{name}: public repository, confirmation and approved ref guard required')
             need(job['runs-on'] == 'ubuntu-24.04', f'{name}: standard Ubuntu runner required')
             need(type(job['timeout-minutes']) is int and 0 < job['timeout-minutes'] <= 60,
                  f'{name}: bounded timeout required')
