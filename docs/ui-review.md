@@ -971,3 +971,61 @@ Concretely: `:shared/assets/font_licenses/` exists, which suggests library asset
 ### L.3 What this does to C11's order
 
 Unchanged in sequence, changed in weight: the interface extraction (done) still comes first, because after the move the screens reference `LearnerKnowledge` / `LearnerCases` / `LearnerMasterExams` / `LearnerNotices` / `LearnerAccount` rather than `:app` classes. The module move is the second step and it is the largest single piece of C11 — larger than the fully sittable exam fake, and unlike the fake it is mostly mechanical.
+
+---
+
+## Appendix M — Preference migration numbering, and why the theme mapping is not mechanical
+
+R13 bundles the theme enum rename with a stored-preference migration into C4b. That migration needs a numbering scheme before it needs a table, because the failure it prevents is silent: a renamed enum constant turns the value in `mukhtabir_preferences` into garbage, `ThemePreference.valueOf` throws, `readTheme` falls back to `SYSTEM`, and the user's chosen palette is gone with no error anywhere.
+
+### M.1 The contract, now in `AppPreferences`
+
+`prefs_version` holds an integer; `PREFS_VERSION` is **defined as `MIGRATIONS.size`**, so it cannot drift from the list. The rules, from the KDoc:
+
+- the list index is the version its step produces — steps **append**, and versions are never renumbered or reordered, because a renumber silently skips steps for every user already holding the old marker;
+- a step must be **idempotent**, because a process death between a step and the marker write replays it;
+- a step must never rewrite a value **a later step still needs to read**.
+
+That third rule is already load-bearing on the first step. v1 repairs the language key — a stored code outside `SUPPORTED_LANGUAGES` (for instance `fr` from an older build) is written to `system`, since the app cannot produce such a value itself. It deliberately leaves `theme` **alone**, because legacy theme names are precisely the input C4b's mapping needs. Repairing them to `system` now would be tidy and would destroy the mapping.
+
+`wrapContext` runs before any `AppPreferences` instance exists (it wraps the context at `attachBaseContext`), so validation also happens on read via `resolveLanguage`. Both entry points now share it; nothing else in the repository reads the `language` key.
+
+### M.2 The mapping table is not a nearest-neighbour problem
+
+The obvious way to consolidate 18 palettes into the 5 composed ones (LIGHT, DARK, CONTRAST, AMBER, MIDNIGHT) is nearest neighbour. The palettes are all in `PreferenceColors`/`SuggestedColors`, so this is computable — and it produces **bad answers**. Measured in Oklab over each palette's primary, background and surface:
+
+| legacy | nearest | ΔE | runner-up | ΔE |
+|---|---|---|---|---|
+| ONYX | MIDNIGHT | 0.177 | DARK | 0.327 |
+| LAGOON | CONTRAST | 0.124 | LIGHT | 0.222 |
+| FITNESS_TRACKER | MIDNIGHT | 0.116 | DARK | 0.159 |
+| BLOSSOM | AMBER | 0.108 | LIGHT | 0.127 |
+| WEATHER | DARK | 0.102 | MIDNIGHT | 0.138 |
+| RUBY | AMBER | 0.076 | LIGHT | 0.079 |
+| SLATE | CONTRAST | 0.061 | LIGHT | 0.141 |
+| IRIS | LIGHT | 0.060 | AMBER | 0.083 |
+| FOOD_DELIVERY | AMBER | 0.056 | LIGHT | 0.080 |
+| MATERIAL_YOU_DARK | DARK | 0.050 | MIDNIGHT | 0.184 |
+| MATERIAL_YOU_LIGHT | **CONTRAST** | 0.048 | LIGHT | 0.145 |
+| INK | **CONTRAST** | 0.039 | LIGHT | 0.112 |
+
+Two of these are wrong on inspection: **Material You Light is a soft lavender light theme and would become the high-contrast blue one**, and **INK, a near-monochrome olive, would also become CONTRAST**. The distances are also uniformly tiny (0.04–0.18), which is the tell — the five survivors are not a covering set, so "nearest" is mostly noise. RUBY → AMBER beats LIGHT by 0.003, which is not a decision, it is rounding.
+
+**Recommendation:** map explicitly by intent, not distance, and sign it off as part of C4b:
+
+| legacy | → | why |
+|---|---|---|
+| MATERIAL_YOU_LIGHT, IRIS, INK | LIGHT | neutral light; IRIS loses its violet, which is unavoidable with no violet survivor |
+| BLOSSOM, RUBY, FOOD_DELIVERY | AMBER | warm light |
+| LAGOON, SLATE | CONTRAST | cool light with a strong primary |
+| MATERIAL_YOU_DARK, WEATHER | DARK | conventional dark |
+| ONYX, FITNESS_TRACKER | MIDNIGHT | deepest dark |
+| SYSTEM, LIGHT, DARK, CONTRAST, AMBER, MIDNIGHT | unchanged | survivors |
+
+An unmapped stored value must stay untouched and keep falling back to `SYSTEM` — the mapping is a whitelist, not a default. That also makes the table append-only in the same way the migrations are.
+
+### M.3 Drawer tiers are now data, not a second vocabulary
+
+J.5's recommendation is implemented as `DemoParity` in `:shared`: `availability(destination, capabilities)` returns `ABSENT` / `DISABLED` / `AVAILABLE`, Tier 3 wins over capability, and `DEMO_CAPABILITIES` is the demo user's real capability set. The demo's own route vocabulary can then be deleted rather than extended, which is what makes `route-parity.py` cover the demo route-for-route.
+
+Measured over the 42 catalogue destinations with the demo capability set: **29 available, 12 disabled, 1 absent**. Four checks now pin it, and both were fault-injected to prove they bite: the catalogue must hold exactly 42 rows, every Tier-3 route must exist in the catalogue, every Tier-1 route must exist, and **no Tier-1 row may carry a capability** — a screen the demo fakes but the drawer hides is a silently missing feature. Gating `more/knowledge_map` on `knowledge.view` and deleting a catalogue row both fail the gate.

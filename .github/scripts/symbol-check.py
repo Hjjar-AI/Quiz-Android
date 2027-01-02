@@ -339,7 +339,28 @@ def main(verbose: bool) -> int:
         record(f"screen.{path.stem}", not extra,
                f"calls {sorted(calls)}; {('MISSING ' + str(extra)) if extra else 'all on the interface'}")
 
-    # 8. helpers this work added, referenced from other files
+    # 8. demo parity (R3) must classify every catalogue destination exactly once, and the
+    #    Tier-1 rows must be reachable without any capability — a screen the demo fakes but
+    #    the drawer hides is a silently missing feature.
+    catalog = (ROOT / "app/src/shared/java/com/mukhtabir/android/core/AppDestinationCatalog.kt").read_text(encoding="utf-8")
+    routes = re.findall(r'MoreDestination\("([^"]+)",\s*R\.string\.[a-z_]+,\s*[A-Za-z.]+(?:,\s*"([^"]+)")?', catalog)
+    parity = (ROOT / "app/src/shared/java/com/mukhtabir/android/core/DemoParity.kt").read_text(encoding="utf-8")
+    demo_capabilities = set(re.findall(r'"([a-z_.]+)"', parity.split("DEMO_CAPABILITIES")[1])) if "DEMO_CAPABILITIES" in parity else set()
+    tier3 = set(re.findall(r'"([^"]+)"', parity.split("TIER3_ROUTES")[1].split(")")[0])) if "TIER3_ROUTES" in parity else set()
+    tier1 = set(re.findall(r'"([^"]+)"', parity.split("TIER1_ROUTES = setOf(")[1].split(")")[0])) if "TIER1_ROUTES = setOf(" in parity else set()
+    route_names = {r[0] for r in routes}
+    record("demo.catalog", len(routes) == 42, f"{len(routes)} catalogue destinations")
+    record("demo.tier3.known", tier3 <= route_names, f"tier3 {sorted(tier3)} {'all in the catalogue' if tier3 <= route_names else 'MISSING ' + str(sorted(tier3 - route_names))}")
+    record("demo.tier1.known", tier1 <= route_names, f"tier1 {len(tier1)} routes {'all in the catalogue' if tier1 <= route_names else 'MISSING ' + str(sorted(tier1 - route_names))}")
+    gated = {route: cap for route, cap in routes if cap and route in tier1}
+    record("demo.tier1.ungated", not gated, f"capability-gated tier1 rows: {gated or 'none'}")
+    classified = {route: ("ABSENT" if route in tier3 else "DISABLED" if cap and cap not in demo_capabilities else "AVAILABLE") for route, cap in routes}
+    unclassified = [r for r, t in classified.items() if t not in ("ABSENT", "DISABLED", "AVAILABLE")]
+    counts = {t: sum(1 for v in classified.values() if v == t) for t in ("AVAILABLE", "DISABLED", "ABSENT")}
+    record("demo.classification", not unclassified and sum(counts.values()) == len(routes),
+           f"{len(routes)} routes -> {counts}")
+
+    # 9. helpers this work added, referenced from other files
     for helper in ("feedbackSeeds", "readingTextSurfaces", "resolvedFeedback", "resolvedPalette",
                    "saturatedBorderInk", "DefaultLightFeedback", "WeatherGradientEnd",
                    "previewThemeColors", "readingSurfaces", "contrastInk"):

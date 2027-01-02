@@ -4,6 +4,7 @@ package com.mukhtabir.android.core
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.content.res.Resources
 import androidx.core.content.edit
@@ -20,12 +21,14 @@ data class DisplayPreferences(val perPage: Int = 0, val difficulty: String = "",
     val readingParagraphs: Int = 100, val readingWidth: String = "full")
 
 class AppPreferences(context: Context) {
-    private val preferences = context.getSharedPreferences("mukhtabir_preferences", Context.MODE_PRIVATE)
+    private val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    init { migrate(preferences) }
 
     private val _theme = MutableStateFlow(readTheme())
     val theme = _theme.asStateFlow()
 
-    private val _language = MutableStateFlow(preferences.getString(KEY_LANGUAGE, LANGUAGE_SYSTEM) ?: LANGUAGE_SYSTEM)
+    private val _language = MutableStateFlow(resolveLanguage(preferences.getString(KEY_LANGUAGE, null)))
     val language = _language.asStateFlow()
 
     private val _display = MutableStateFlow(DisplayPreferences(
@@ -70,7 +73,7 @@ class AppPreferences(context: Context) {
     }
 
     fun setLanguage(value: String) {
-        val normalized = value.takeIf { it in SUPPORTED_LANGUAGES } ?: LANGUAGE_SYSTEM
+        val normalized = resolveLanguage(value)
         preferences.edit { putString(KEY_LANGUAGE, normalized) }
         _language.value = normalized
     }
@@ -90,13 +93,55 @@ class AppPreferences(context: Context) {
         const val LANGUAGE_SYSTEM = "system"
         const val LANGUAGE_ARABIC = "ar"
         val SUPPORTED_LANGUAGES = setOf(LANGUAGE_SYSTEM, "ar", "en")
+        private const val PREFS_NAME = "mukhtabir_preferences"
         private const val KEY_THEME = "theme"
         private const val KEY_LANGUAGE = "language"
+        private const val KEY_PREFS_VERSION = "prefs_version"
+
+        /**
+         * A stored code outside [SUPPORTED_LANGUAGES] is not something this build can produce,
+         * so it is read as `system` rather than allowed to reach `Locale.forLanguageTag`.
+         */
+        internal fun resolveLanguage(stored: String?): String =
+            stored?.takeIf { it in SUPPORTED_LANGUAGES } ?: LANGUAGE_SYSTEM
+
+        /**
+         * Ordered, append-only preference migrations. The list index is the version the step
+         * produces, so [PREFS_VERSION] is always `MIGRATIONS.size`: adding a step appends,
+         * and versions are never renumbered or reordered.
+         *
+         * Two rules earn their place here:
+         *  - a step must be idempotent, because the marker write can be lost to a process death
+         *    between the step and the marker and the next launch will replay it;
+         *  - a step must never rewrite a value a later step still has to read. That is why v1
+         *    repairs the language key but deliberately leaves `theme` alone: theme names are
+         *    still pending the palette consolidation's mapping, and repairing them to `system`
+         *    here would destroy the input that mapping needs.
+         */
+        private val MIGRATIONS: List<(SharedPreferences) -> Unit> = listOf(
+            { preferences ->
+                val stored = preferences.getString(KEY_LANGUAGE, null)
+                if (stored != null && stored !in SUPPORTED_LANGUAGES) {
+                    preferences.edit { putString(KEY_LANGUAGE, LANGUAGE_SYSTEM) }
+                }
+            },
+        )
+
+        /** Bumped only by appending to [MIGRATIONS]. Pinned by `PreferencesAndRemindersTest`. */
+        val PREFS_VERSION: Int = MIGRATIONS.size
+
+        internal fun migrate(preferences: SharedPreferences) {
+            val from = preferences.getInt(KEY_PREFS_VERSION, 0)
+            if (from >= PREFS_VERSION) return
+            for (version in from until PREFS_VERSION) MIGRATIONS[version](preferences)
+            preferences.edit { putInt(KEY_PREFS_VERSION, PREFS_VERSION) }
+        }
 
         @SuppressLint("AppBundleLocaleChanges") // Main and Demo both package all locales in their app bundles.
         fun wrapContext(context: Context): Context {
-            val preferences = context.getSharedPreferences("mukhtabir_preferences", Context.MODE_PRIVATE)
-            val code = preferences.getString(KEY_LANGUAGE, LANGUAGE_SYSTEM) ?: LANGUAGE_SYSTEM
+            val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            // Runs before any AppPreferences instance exists, so it validates on read.
+            val code = resolveLanguage(preferences.getString(KEY_LANGUAGE, null))
             val locale = if (code == LANGUAGE_SYSTEM) {
                 Resources.getSystem().configuration.locale
             } else {

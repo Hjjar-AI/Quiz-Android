@@ -52,6 +52,47 @@ class PreferencesAndRemindersTest {
         assertFalse(persisted.contains("compact"))
     }
 
+    @Test fun `an unsupported stored language is repaired once and the marker records it`() {
+        val persisted = context.getSharedPreferences("mukhtabir_preferences", Context.MODE_PRIVATE)
+        persisted.edit().putString("language", "fr").remove("prefs_version").commit()
+        val preferences = AppPreferences(context)
+        assertEquals(AppPreferences.LANGUAGE_SYSTEM, preferences.language.value)
+        assertEquals(AppPreferences.LANGUAGE_SYSTEM, persisted.getString("language", null))
+        assertEquals(AppPreferences.PREFS_VERSION, persisted.getInt("prefs_version", 0))
+    }
+
+    @Test fun `the migration numbering is append-only and pinned`() {
+        // Pinned on purpose: a bump must be a deliberate edit here too, because a renumber
+        // silently skips steps for users who already hold the old marker.
+        assertEquals(1, AppPreferences.PREFS_VERSION)
+        AppPreferences(context)
+        val persisted = context.getSharedPreferences("mukhtabir_preferences", Context.MODE_PRIVATE)
+        assertEquals(1, persisted.getInt("prefs_version", 0))
+    }
+
+    @Test fun `migration preserves a chosen language and a legacy theme name`() {
+        val persisted = context.getSharedPreferences("mukhtabir_preferences", Context.MODE_PRIVATE)
+        persisted.edit().putString("language", "ar").putString("theme", "FOOD_DELIVERY")
+            .remove("prefs_version").commit()
+        val preferences = AppPreferences(context)
+        assertEquals("ar", preferences.language.value)
+        assertEquals(ThemePreference.FOOD_DELIVERY, preferences.theme.value)
+        // The legacy name must survive a migration, because the palette consolidation still
+        // has to map it; repairing it here would destroy that step's only input.
+        assertEquals("FOOD_DELIVERY", persisted.getString("theme", null))
+        assertEquals("ar", persisted.getString("language", null))
+    }
+
+    @Test fun `migration is idempotent across repeated launches`() {
+        val persisted = context.getSharedPreferences("mukhtabir_preferences", Context.MODE_PRIVATE)
+        persisted.edit().putString("language", "de").putString("theme", "retired-theme")
+            .remove("prefs_version").commit()
+        repeat(3) { AppPreferences(context) }
+        assertEquals(AppPreferences.LANGUAGE_SYSTEM, persisted.getString("language", null))
+        assertEquals("retired-theme", persisted.getString("theme", null))
+        assertEquals(AppPreferences.PREFS_VERSION, persisted.getInt("prefs_version", 0))
+    }
+
     @Test fun `display and reading resets preserve the other preference group`() {
         val preferences = AppPreferences(context)
         preferences.setTheme(ThemePreference.MIDNIGHT)
