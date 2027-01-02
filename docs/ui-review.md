@@ -532,6 +532,8 @@ Tracking the execution plan commit by commit. Environment note: this workspace h
 |---|---|---|
 | `.github/scripts/ui-token-audit.py` | spacing, type tiers, feedback tints, answer border, radius band, page gutters, EN/AR parity, raw-dp budget | **runnable here, 17/17 passing** |
 | `.github/scripts/contrast_sim.py` | replays the colour pipeline from the Kotlin palettes: text/border contrast and Oklab separation of every answer fill, all 18 themes × light/dark | **runnable here** — its numbers set the test thresholds |
+| `.github/scripts/route-parity.py` | 61 routes: every catalogue entry registered, every drawer guard mirrored by the nav graph | **runnable here, 45/45 passing** |
+| `.github/scripts/symbol-check.py` | `R.string` references, token-object members, enum constants, and near-miss imports across every module | **runnable here, 24/24 passing** |
 | `ScreenshotMatrixTest` (Roborazzi 1.85.0) | component surfaces × theme × fontScale | written, **needs a first `-Proborazzi.record=true` run** |
 | Existing unit + interaction suites | behaviour, semantics, 48 dp targets | require a working Gradle environment |
 | Delimiter smoke check | balanced `()[]{}` in every edited file | passing (weak, but catches truncation) |
@@ -786,3 +788,12 @@ Adding six Tier-1 routes grows a second, hand-maintained route vocabulary that n
 `DemoExpiry.kt:8` — `lastDay = LocalDate.of(2027, 1, 19)`. Today is 2027-01-02. The demo expires in **17 days**, and C11's expiry bump is scheduled after C3–C10. Whatever happens to that schedule, the date must be bumped before any release build, and `StandaloneDemoTest` asserts relative to `lastDay` so bumping it alone keeps the suite green.
 
 Two related notes: the cutoff is computed in Damascus time (`ZoneOffset.ofHours(3)`) so it expires at a predictable instant regardless of device time-zone rules; and `DemoActivity` re-checks on `ACTION_TIME_CHANGED`, so winding the clock past the date does expire the app mid-session.
+
+### G.6 Third and fourth gates
+
+Since C2 touched production symbols and referenced them from a test, two more offline checks were added, both negative-tested against injected faults:
+
+- **`route-parity.py`** (45 checks) — see Appendix I. It took four attempts to make honest: it first could not see loop-expanded or multi-line registrations, then extracted no capabilities at all (so every guard check passed vacuously), then matched `admin.flags` as a substring of `admin.flagsX`. Each version *looked* green. Only the negative tests showed it was decorative.
+- **`symbol-check.py`** (24 checks) — resolves `R.string` against the resource XML, token-object members against their declarations, enum constants against the enum heads, and flags imports that do not exist but are within edit distance 2 of something that does. That last one is a typo detector rather than a resolver: a true resolver produces ~177 false positives (`R`, `BuildConfig`, nested members), which is worse than no check.
+
+Both gates cover the specific risk of this environment — work written without a compiler. `symbol-check.py` in particular would have caught a mistyped `AppControlTokens.correctChoiceTint` or a renamed `saturatedBorderInk` import before the first Gradle run.
