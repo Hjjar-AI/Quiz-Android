@@ -6,6 +6,7 @@ import com.mukhtabir.android.core.AuthorNavigation
 import com.mukhtabir.android.core.DownloadedSession
 import com.mukhtabir.android.core.LearnerStorage
 import com.mukhtabir.android.core.MasterExamRecovery
+import com.mukhtabir.android.core.MasterExamStorage
 import com.mukhtabir.android.core.PendingSessionFinish
 import com.mukhtabir.android.core.SessionDraft
 import com.mukhtabir.android.data.remote.ExamSessionDto
@@ -71,6 +72,9 @@ internal data class DemoData(
     val lastQuestion: Long? = null,
     val offline: List<OfflineMaterial> = emptyList(),
     val offlineProgress: OfflineBankProgress? = null,
+    val masterExam: DemoMasterAttempt? = null,
+    val masterAcknowledged: Boolean = false,
+    val masterRecovery: MasterExamRecovery? = null,
 )
 
 // Completed results and offline packs carry their own snapshots. Live sessions need current catalogue IDs.
@@ -94,7 +98,7 @@ private fun DemoData.withoutRetiredCatalogueReferences(): DemoData {
 internal data class DemoConnection(val connected: Boolean = true, val armed: Set<DemoFailure> = emptySet())
 
 /** A single transaction boundary for public fixtures, practice state and recovery markers. */
-internal class DemoStore(context: Context, seed: () -> DemoData) : LearnerStorage {
+internal class DemoStore(context: Context, seed: () -> DemoData) : LearnerStorage, MasterExamStorage {
     private val connectionMessage = context.getString(R.string.demo_connection_failed)
     private val expiredMessage = context.getString(R.string.demo_expired_title)
     private val file = AtomicFile(File(context.filesDir, "demo-progress.json"))
@@ -136,11 +140,16 @@ internal class DemoStore(context: Context, seed: () -> DemoData) : LearnerStorag
         return readLocal(block)
     }
 
-    @Synchronized
     fun changeLocal(block: (DemoData) -> DemoData) {
+        updateLocal { block(it) to Unit }
+    }
+
+    @Synchronized
+    fun <T> updateLocal(block: (DemoData) -> Pair<DemoData, T>): T {
         val before = readLocal { it }
-        val after = block(before)
+        val (after, result) = block(before)
         if (before != after) save(after)
+        return result
     }
 
     @Synchronized
@@ -218,7 +227,9 @@ internal class DemoStore(context: Context, seed: () -> DemoData) : LearnerStorag
     override fun readFinish(userId: Long) = read(userId) { it.finish }
     override fun writeFinish(userId: Long, recovery: PendingSessionFinish) = write(userId) { it.copy(finish = recovery) }
     override fun clearFinish(userId: Long) = write(userId) { it.copy(finish = null) }
-    override fun readMaster(userId: Long): Result<MasterExamRecovery?> = read(userId) { null }
+    override fun readMaster(userId: Long): Result<MasterExamRecovery?> = read(userId) { it.masterRecovery }
+    override fun writeMaster(userId: Long, recovery: MasterExamRecovery) = write(userId) { it.copy(masterRecovery = recovery) }
+    override fun clearMaster(userId: Long) = write(userId) { it.copy(masterRecovery = null) }
     override fun readOffline(userId: Long, localOnly: Boolean) = read(userId) { it.offline.map(OfflineMaterial::summaryOnly) }
     override fun readOfflinePack(userId: Long, localOnly: Boolean, id: String) = read(userId) { data ->
         data.offline.first { it.pack.id == id }

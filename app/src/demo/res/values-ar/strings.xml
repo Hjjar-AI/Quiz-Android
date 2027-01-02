@@ -18,4 +18,7 @@
     <string name="demo_reset_progress">إعادة ضبط النسخة التجريبية</string>
     <string name="demo_reset_progress_message">هل تريد استبدال تقدّمك وعلاماتك المرجعية وتنزيلاتك بالبيانات التجريبية الأصلية؟ ستُحفظ إعدادات العرض واللغة.</string>
     <string name="demo_reset_failed">تعذّرت إعادة ضبط النسخة التجريبية. حاول مجددًا.</string>
+    <string name="demo_master_exam_title">امتحان مُعيّن تجريبي</string>
+    <string name="demo_password_hint">استخدم بيانات تجريبية هنا. لا يحفظ الإصدار التجريبي كلمة مرور ولا يغيّر أي حساب.</string>
+    <string name="demo_mode_badge">إصدار تجريبي</string>
 </resources>

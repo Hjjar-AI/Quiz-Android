@@ -1928,4 +1928,5 @@
     <string name="quiz_score_ok">Good progress</string>
     <string name="quiz_score_low">Keep practicing</string>
     <string name="history_empty">No completed sessions yet.</string>
+    <string name="demo_destination_unavailable">Unavailable in this demo</string>
 </resources>

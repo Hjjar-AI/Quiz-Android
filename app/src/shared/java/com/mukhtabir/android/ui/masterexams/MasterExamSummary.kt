@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import com.mukhtabir.android.R
+import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.data.remote.MasterExamDto
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppStatusChip
@@ -23,7 +23,7 @@ import com.mukhtabir.android.util.formatNumber
 
 /** Shared summary body; clickable containers, capabilities and learner notices are caller-owned. */
 @Composable
-internal fun MasterExamSummary(exam: MasterExamDto, showName: Boolean = true,
+fun MasterExamSummary(exam: MasterExamDto, showName: Boolean = true,
     notices: @Composable ColumnScope.() -> Unit = {},
     actions: @Composable ColumnScope.() -> Unit = {},
 ) {

@@ -108,7 +108,8 @@ private fun DrawerDestination(destination: MoreDestination,
         label = stringResource(destination.labelRes),
         selected = selectedRoute == destination.route,
         onClick = { onNavigate(destination.route) },
-        enabled = enabled,
+        enabled = enabled && destination.implemented,
+        supportingText = if (destination.implemented) null else stringResource(R.string.demo_destination_unavailable),
         icon = { Icon(iconFor(destination.iconName, selectedRoute == destination.route), null) },
     )
 }

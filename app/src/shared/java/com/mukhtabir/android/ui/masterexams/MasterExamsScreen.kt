@@ -30,8 +30,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.mukhtabir.android.R
-import com.mukhtabir.android.core.SessionDraftStore
+import com.mukhtabir.android.shared.R
+import com.mukhtabir.android.core.MasterExamStorage
 import com.mukhtabir.android.data.remote.LearnerImages
 import com.mukhtabir.android.data.remote.LearnerMasterExams
 import com.mukhtabir.android.data.remote.QuestionDto
@@ -83,7 +83,7 @@ import com.mukhtabir.android.ui.theme.AppTheme
 import com.mukhtabir.android.util.formatLocalDateTime
 
 @Composable
-fun MasterExamsRoute(userId: Long, service: LearnerMasterExams, images: LearnerImages, draftStore: SessionDraftStore, onManage: (() -> Unit)? = null, initialExamId: Long? = null, onShare: ((Long) -> Unit)? = null, onBack: () -> Unit) {
+fun MasterExamsRoute(userId: Long, service: LearnerMasterExams, images: LearnerImages, draftStore: MasterExamStorage, onManage: (() -> Unit)? = null, initialExamId: Long? = null, onShare: ((Long) -> Unit)? = null, onBack: () -> Unit, onSessionActiveChanged: (Boolean) -> Unit = {}) {
     val vm: MasterExamsViewModel = viewModel(key="master-exams-$userId",factory=MasterExamsViewModel.Factory(service,userId,draftStore))
     val s by vm.state.collectAsLifecycleState()
     var readingLocale by androidx.compose.runtime.saveable.rememberSaveable(userId, s.examId, s.status?.sessionId) { mutableStateOf<String?>(null) }
@@ -102,7 +102,12 @@ fun MasterExamsRoute(userId: Long, service: LearnerMasterExams, images: LearnerI
     LaunchedEffect(s.examId,s.page?.question?.id,s.result?.id) { listState.scrollToItem(0) }
     LaunchedEffect(s.result?.id) { if(s.result!=null) confirmation=null }
     RefreshOnResume(vm::refresh)
-    KeepSessionScreenOn(s.status?.isComplete==false)
+    val sessionActive = s.status?.isComplete == false
+    KeepSessionScreenOn(sessionActive)
+    LaunchedEffect(sessionActive) { onSessionActiveChanged(sessionActive) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { onSessionActiveChanged(false) }
+    }
     val leave: () -> Unit = {
         if(!s.busy) {
             if(s.status?.isComplete==false || s.draft!=null) confirmation="leave"
@@ -380,7 +385,7 @@ fun MasterExamsRoute(userId: Long, service: LearnerMasterExams, images: LearnerI
 }
 
 @Composable
-internal fun masterStatus(status: String): String = stringResource(when(status) {
+fun masterStatus(status: String): String = stringResource(when(status) {
     "active" -> R.string.master_status_active
     "scheduled" -> R.string.master_status_scheduled
     "completed" -> R.string.master_status_completed

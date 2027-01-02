@@ -24,13 +24,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.text.HtmlCompat
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import com.mukhtabir.android.R
+import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppSection
 import com.mukhtabir.android.ui.components.AppTextField
 import com.mukhtabir.android.ui.components.alignReadingText
 import com.mukhtabir.android.ui.components.applyReadingStyle
 import com.mukhtabir.android.ui.components.EmptyState
+import com.mukhtabir.android.ui.components.ErrorState
+import kotlinx.coroutines.CancellationException
 import com.mukhtabir.android.ui.theme.readingMaxWidth
 import com.mukhtabir.android.ui.theme.readingParagraphMargin
 import com.mukhtabir.android.ui.theme.readingTextStyle
@@ -45,13 +47,27 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /** Offline snapshot of the published bilingual frontend reference, with native guidance kept separate. */
 @Composable
-internal fun FullContent(privacy: Boolean) {
+fun FullContent(privacy: Boolean) {
     val context = LocalContext.current
     val language = java.util.Locale.getDefault().language.takeIf { it == "ar" } ?: "en"
     var data by remember(privacy, language) { mutableStateOf<JsonObject?>(null) }
+    var error by remember(privacy, language) { mutableStateOf<Exception?>(null) }
+    var request by remember(privacy, language) { mutableStateOf(0) }
     var query by remember { mutableStateOf("") }
-    LaunchedEffect(privacy, language) {
-        data = withContext(Dispatchers.IO) { context.assets.open("content/${if (privacy) "privacy" else "manual"}.$language.json").bufferedReader().use { Json.parseToJsonElement(it.readText()).jsonObject } }
+    LaunchedEffect(privacy, language, request) {
+        try {
+            val filename = if (privacy) "privacy" else "manual"
+            data = withContext(Dispatchers.IO) {
+                context.assets.open("content/$filename.$language.json").bufferedReader().use {
+                    Json.parseToJsonElement(it.readText()).jsonObject
+                }
+            }
+            error = null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            error = failure
+        }
     }
     val sectionRows = (data?.get("sections") as? JsonArray).orEmpty().map { it.jsonObject }
     val sectionState = rememberSaveableStateHolder()
@@ -62,6 +78,7 @@ internal fun FullContent(privacy: Boolean) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
         Text(stringResource(if (privacy) R.string.content_policy_note else R.string.content_manual_note))
+        error?.let { ErrorState(throwable = it, onRetry = { request++ }) }
         AppTextField(query, { query = it }, label = { Text(stringResource(R.string.search)) }, modifier = Modifier.fillMaxWidth())
         data?.get("lastUpdate")?.jsonPrimitive?.content?.let { Text(it) }
         listOf("introLead", "lead").forEach { key -> data?.get(key)?.jsonPrimitive?.content?.let { PolicyHtml(it) } }

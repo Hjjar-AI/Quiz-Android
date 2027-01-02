@@ -123,6 +123,7 @@ fun HomeRoute(
     onOpenOfflineStudy: () -> Unit,
     sessionService: LearnerSessions,
     onContinueQuiz: (QuizResumeTarget) -> Unit,
+    supplementalContent: (@Composable () -> Unit)? = null,
 ) {
     val viewModel: DashboardViewModel = viewModel(
         key = "dashboard-${user.id}",
@@ -413,6 +414,11 @@ fun HomeRoute(
                             HomeMetricData(formatNumber(state.bookmarkCount), stringResource(R.string.bookmarks), Icons.Outlined.BookmarkBorder, onOpenBookmarks),
                         ))
                     }
+                }
+            }
+            supplementalContent?.let { content ->
+                item(key = "supplemental", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    content()
                 }
             }
             item(key = "exams") {

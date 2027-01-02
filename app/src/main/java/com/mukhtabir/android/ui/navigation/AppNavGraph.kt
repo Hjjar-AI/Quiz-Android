@@ -185,7 +185,7 @@ internal fun androidx.navigation.NavGraphBuilder.registerAppDestinations(
             onBusy={questionActionBusy=it},onCurrentRevoked=onLocalSignOut)
     }
     composable("more/notices") {
-        com.mukhtabir.android.ui.notices.NoticesRoute(container.masterExamService, container.studyReminders, user.id,
+        com.mukhtabir.android.ui.notices.MainNoticesRoute(container.masterExamService, container.studyReminders, user.id,
             onOpenExam = { id -> navController.navigate("more/master_exams/open/$id") })
     }
     composable("more/master_exams/open/{examId}", arguments = listOf(navArgument("examId") { type = NavType.LongType })) { entry ->

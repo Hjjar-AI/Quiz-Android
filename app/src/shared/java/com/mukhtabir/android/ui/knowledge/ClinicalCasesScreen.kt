@@ -22,7 +22,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.mukhtabir.android.R
+import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.core.LearnerSavedState
 import com.mukhtabir.android.data.remote.ClinicalCaseDetailDto
 import com.mukhtabir.android.data.remote.ClinicalCaseListDto

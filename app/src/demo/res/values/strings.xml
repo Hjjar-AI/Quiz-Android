@@ -19,4 +19,7 @@
     <string name="demo_reset_progress">Reset Demo</string>
     <string name="demo_reset_progress_message">Replace your demo progress, bookmarks and downloads with the original sample data? Your display and language settings will be kept.</string>
     <string name="demo_reset_failed">Couldn’t reset the demo. Try again.</string>
+    <string name="demo_master_exam_title">Sample assigned exam</string>
+    <string name="demo_password_hint">Use sample values here. The demo does not store a password or change an account.</string>
+    <string name="demo_mode_badge">Demo</string>
 </resources>

@@ -16,7 +16,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.mukhtabir.android.R
+import com.mukhtabir.android.shared.R
 import com.mukhtabir.android.data.remote.KnowledgeDetailDto
 import com.mukhtabir.android.data.remote.LearnerKnowledge
 import com.mukhtabir.android.data.remote.localizedForDisplay

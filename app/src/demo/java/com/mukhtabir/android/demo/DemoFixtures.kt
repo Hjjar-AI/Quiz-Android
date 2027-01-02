@@ -35,7 +35,11 @@ internal class DemoFixtures(private val context: Context) {
         return context.assets.open(asset).bufferedReader().use { reader ->
             json.decodeFromString(ListSerializer(QuestionDto.serializer()), reader.readText())
         }.map { question ->
-            question.copy(difficulty = question.difficulty.ifBlank { "medium" })
+            val case = question.case?.let { context ->
+                if (context.key == null && context.id != null) context.copy(key = "demo-case-${context.id}") else context
+            }
+            question.copy(difficulty = question.difficulty.ifBlank { "medium" }, case = case,
+                knowledgeObject = question.category, knowledgeObjectTitle = question.categoryName)
         }
     }
     val byId by lazy { questions.associateBy { it.id } }

@@ -1927,4 +1927,5 @@
     <string name="quiz_score_ok">تقدّم جيد</string>
     <string name="quiz_score_low">واصل التدرّب</string>
     <string name="history_empty">لا توجد جلسات مكتملة بعد.</string>
+    <string name="demo_destination_unavailable">غير متاح في هذا الإصدار التجريبي</string>
 </resources>

@@ -17,7 +17,7 @@ import kotlinx.serialization.json.jsonPrimitive
 private data class SessionFlags(val sessionId: String, val indices: Set<Int>)
 
 /** Private encrypted storage. Access starts only after authenticated account binding. */
-class SessionDraftStore(context: Context) : LearnerStorage {
+class SessionDraftStore(context: Context) : LearnerStorage, MasterExamStorage {
     private val applicationContext = context.applicationContext
     private val json = Json { ignoreUnknownKeys = true }
     // Capture before a setting change; old instances must never touch a new server's data.
@@ -227,14 +227,14 @@ class SessionDraftStore(context: Context) : LearnerStorage {
     }
 
     @Synchronized
-    fun writeMaster(userId: Long, recovery: MasterExamRecovery): Result<Unit> = runCatching {
+    override fun writeMaster(userId: Long, recovery: MasterExamRecovery): Result<Unit> = runCatching {
         check(activeUserId == userId && preferences.getLong("owner", -1L) == userId)
         validateMaster(recovery)
         preferences.commitChecked { putString("master_recovery", json.encodeToString(MasterExamRecovery.serializer(), recovery)) }
     }
 
     @Synchronized
-    fun clearMaster(userId: Long): Result<Unit> = runCatching {
+    override fun clearMaster(userId: Long): Result<Unit> = runCatching {
         check(activeUserId == userId && preferences.getLong("owner", -1L) == userId)
         preferences.commitChecked { remove("master_recovery") }
     }

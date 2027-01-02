@@ -69,6 +69,13 @@ data class SessionDraft(
             page.savedPreAnswer == basePreAnswer && page.savedErrorReason == baseErrorReason
 }
 
+interface MasterExamStorage {
+    fun retryBinding(userId: Long): Result<Unit>
+    fun readMaster(userId: Long): Result<MasterExamRecovery?>
+    fun writeMaster(userId: Long, recovery: MasterExamRecovery): Result<Unit>
+    fun clearMaster(userId: Long): Result<Unit>
+}
+
 interface LearnerStorage {
     fun retryBinding(userId: Long): Result<Unit>
     fun authorNavigation(userId: Long): Result<AuthorNavigation>

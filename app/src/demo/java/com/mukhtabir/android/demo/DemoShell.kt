@@ -30,6 +30,15 @@ import com.mukhtabir.android.core.MoreSection
 import com.mukhtabir.android.core.QuizPreset
 import com.mukhtabir.android.data.remote.PublicConfigDto
 import com.mukhtabir.android.data.remote.TestMode
+import com.mukhtabir.android.ui.about.AboutScreen
+import com.mukhtabir.android.ui.about.LearnerInformation
+import com.mukhtabir.android.ui.auth.ChangePasswordScreen
+import com.mukhtabir.android.ui.knowledge.ClinicalCaseDetailRoute
+import com.mukhtabir.android.ui.knowledge.ClinicalCasesRoute
+import com.mukhtabir.android.ui.knowledge.KnowledgeDetailRoute
+import com.mukhtabir.android.ui.knowledge.KnowledgeMapRoute
+import com.mukhtabir.android.ui.masterexams.MasterExamsRoute
+import com.mukhtabir.android.ui.notices.NoticesRoute
 import com.mukhtabir.android.shared.R as SharedR
 import com.mukhtabir.android.ui.analytics.ActivityRoute
 import com.mukhtabir.android.ui.analytics.AnalyticsRoute
@@ -68,11 +77,27 @@ private enum class Destination(val route: String, val shellRoute: String = route
     PROFILE("profile", "more/profile"),
     SETTINGS("settings", "more/settings"),
     CONNECTION("connection"),
+    KNOWLEDGE("more/knowledge_map"),
+    CASES("more/cases"),
+    MASTER_EXAMS("more/master_exams"),
+    NOTICES("more/notices"),
+    HELP("more/help"),
+    PRIVACY("more/privacy"),
+    ABOUT("more/about"),
+    CHANGE_PASSWORD("more/change_password"),
 }
 
 private val destinationsByShellRoute = Destination.entries.associateBy { it.shellRoute }
-private val demoDrawerDestinations = AppDestinationCatalog.moreDestinations.filter { it.route in destinationsByShellRoute } +
-    MoreDestination(Destination.CONNECTION.shellRoute, R.string.demo_connection_title, MaterialIcons.SETTINGS,
+private fun demoDrawerDestinations(capabilities: Set<String>): List<MoreDestination> =
+    AppDestinationCatalog.moreDestinations.mapNotNull { item ->
+        when {
+            item.route == "more/admin/settings" -> null
+            item.route in destinationsByShellRoute && (item.capability == null || item.capability in capabilities) -> item
+            item.capability != null || item.section in setOf(MoreSection.AUTHORING, MoreSection.MODERATE, MoreSection.ADMIN, MoreSection.EXAMS) ->
+                item.copy(implemented = false)
+            else -> null
+        }
+    } + MoreDestination(Destination.CONNECTION.shellRoute, R.string.demo_connection_title, MaterialIcons.SETTINGS,
         section = MoreSection.ACCOUNT)
 
 @Composable
@@ -82,6 +107,7 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
     val display by runtime.preferences.display.collectAsLifecycleState()
     val pageSize = display.perPage.takeIf { it > 0 } ?: PublicConfigDto.DEFAULT_ITEMS_PER_PAGE
     val user = runtime.fixtures.user
+    val drawer = remember(user.capabilities) { demoDrawerDestinations(user.capabilities.toSet()) }
     var routeBusy by remember { mutableStateOf(false) }
     val go: (Destination) -> Unit = { destination ->
         if (entry?.destination?.route?.substringBefore('?') != destination.route &&
@@ -91,10 +117,20 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
     }
     var sessionActive by remember { mutableStateOf(false) }
     val screen = entry?.destination?.route?.substringBefore('?')
-    val shellRoute = if (screen == "question/{id}") "more/questions/{questionId}"
-        else Destination.entries.firstOrNull { it.route == screen }?.shellRoute
+    val shellRoute = when (screen) {
+        "question/{id}" -> "more/questions/{questionId}"
+        "more/cases/{caseKey}", "more/knowledge/{knowledgeId}", "more/master_exams/open/{examId}" -> screen
+        else -> Destination.entries.firstOrNull { it.route == screen }?.shellRoute
+    }
     val back: () -> Unit = { nav.popBackStack() }
     val openQuestion: (Long) -> Unit = { nav.navigate("question/$it") { launchSingleTop = true } }
+    val openKnowledge: (Long) -> Unit = { nav.navigate("more/knowledge/$it") { launchSingleTop = true } }
+    val openCase: (String) -> Unit = { key ->
+        nav.navigate("more/cases/${android.net.Uri.encode(key)}") { launchSingleTop = true }
+    }
+    val openExam: (Long) -> Unit = { id ->
+        if (id == SAMPLE_MASTER_EXAM_ID) nav.navigate("more/master_exams/open/$id") { launchSingleTop = true }
+    }
     val openPractice: (TestMode, List<Long>, String) -> Unit = { mode, ids, label ->
         runtime.presets.set(QuizPreset(mode, ids, label))
         go(Destination.QUIZZES)
@@ -107,11 +143,15 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
         title = stringResource(R.string.demo_app_title),
         user = user,
         preferences = runtime.preferences,
-        drawerDestinations = demoDrawerDestinations,
+        drawerDestinations = drawer,
         currentRoute = shellRoute,
         busy = routeBusy,
         sessionActive = sessionActive,
-        onNavigate = { destinationsByShellRoute[it]?.let(go) },
+        onNavigate = { route ->
+            if (route == Destination.HOME.shellRoute || drawer.any { it.route == route && it.implemented }) {
+                destinationsByShellRoute[route]?.let(go)
+            }
+        },
         menuLabel = stringResource(R.string.demo_navigation),
     ) {
         val connection by runtime.store.connection.collectAsLifecycleState()
@@ -127,11 +167,11 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
                     onOpenQuestion = openQuestion, onCreateQuestion = {}, onStartQuestions = openPractice,
                     onDownloadOffline = download, detailStateOwner = "demo",
                     detailContent = { id, _, onPaneLock ->
-                        DemoQuestionDetail(runtime, id, openPractice, onPaneLock) { routeBusy = it }
+                        DemoQuestionDetail(runtime, id, openPractice, openKnowledge, openCase, onPaneLock) { routeBusy = it }
                     })
             }
             composable("question/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { detail ->
-                DemoQuestionDetail(runtime, requireNotNull(detail.arguments).getLong("id"), openPractice) { routeBusy = it }
+                DemoQuestionDetail(runtime, requireNotNull(detail.arguments).getLong("id"), openPractice, openKnowledge, openCase) { routeBusy = it }
             }
             composable(Destination.QUIZZES.route) {
                 QuizRoute(runtime.questions, runtime.sessions, runtime.bookmarks, runtime.categories, runtime.blueprints,
@@ -149,13 +189,23 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
                     runtime.notices, runtime.images, onOpenLibrary = { go(Destination.LIBRARY) },
                     onOpenQuestion = openQuestion, onOpenPlanner = { go(Destination.PLANNER) },
                     onOpenActivity = { go(Destination.ACTIVITY) },
-                    onOpenExam = {}, canStartTests = true,
+                    onOpenExam = openExam, canStartTests = true,
                     maxQuizQuestions = SAMPLE_LIMIT, onStartStudyNow = { openPractice(TestMode.STUDY, it, label) },
                     onOpenQuizzes = { go(Destination.QUIZZES) }, onOpenBookmarks = { go(Destination.BOOKMARKS) },
                     sessionService = runtime.sessions,
                     onContinueQuiz = { target -> runtime.presets.resume(target); go(Destination.QUIZZES) },
                     onOpenMistakes = { go(Destination.MISTAKES) }, onOpenFragile = { go(Destination.FRAGILE) },
-                    draftStore = runtime.store, onOpenAssignedExam = {}, onOpenOfflineStudy = { go(Destination.OFFLINE) })
+                    draftStore = runtime.store,
+                    onOpenAssignedExam = { id -> if (id == null) go(Destination.MASTER_EXAMS) else openExam(id) },
+                    onOpenOfflineStudy = { go(Destination.OFFLINE) },
+                    supplementalContent = {
+                        AppActionRow {
+                            AppStatusChip(stringResource(R.string.demo_mode_badge), AppStatusKind.INFO)
+                            AppOutlinedButton({ go(Destination.CONNECTION) }) {
+                                Text(stringResource(R.string.demo_connection_title))
+                            }
+                        }
+                    })
             }
             composable(Destination.HISTORY.route) {
                 HistoryRoute(user.id, pageSize = pageSize, service = runtime.history, imageRepository = runtime.images,
@@ -196,6 +246,44 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
             composable(Destination.SETTINGS.route) {
                 LearnerSettings(runtime.preferences, onLanguageChanged)
             }
+            composable(Destination.KNOWLEDGE.route) {
+                KnowledgeMapRoute(runtime.content, true, user.id, openKnowledge) { ids, label ->
+                    openPractice(TestMode.STUDY, ids, label)
+                }
+            }
+            composable("more/knowledge/{knowledgeId}", arguments = listOf(navArgument("knowledgeId") { type = NavType.LongType })) { detail ->
+                KnowledgeDetailRoute(requireNotNull(detail.arguments).getLong("knowledgeId"), user.id, runtime.content,
+                    true, SAMPLE_LIMIT, openQuestion) { ids, label -> openPractice(TestMode.STUDY, ids, label) }
+            }
+            composable(Destination.CASES.route) { ClinicalCasesRoute(user.id, runtime.content, pageSize, openCase) }
+            composable("more/cases/{caseKey}", arguments = listOf(navArgument("caseKey") { type = NavType.StringType })) { detail ->
+                ClinicalCaseDetailRoute(requireNotNull(detail.arguments?.getString("caseKey")), user.id, runtime.content,
+                    canStart = true, maxQuestions = SAMPLE_LIMIT, canEditStemAny = false, canEditStemOwn = false,
+                    onEditStem = {}, onOpenQuestion = openQuestion) { ids, label -> openPractice(TestMode.STUDY, ids, label) }
+            }
+            composable(Destination.MASTER_EXAMS.route) {
+                MasterExamsRoute(user.id, runtime.masterExams, runtime.images, runtime.store, onBack = back,
+                    onSessionActiveChanged = { sessionActive = it })
+            }
+            composable("more/master_exams/open/{examId}", arguments = listOf(navArgument("examId") { type = NavType.LongType })) { detail ->
+                MasterExamsRoute(user.id, runtime.masterExams, runtime.images, runtime.store,
+                    initialExamId = requireNotNull(detail.arguments).getLong("examId"), onBack = back,
+                    onSessionActiveChanged = { sessionActive = it })
+            }
+            composable(Destination.NOTICES.route) { NoticesRoute(runtime.notices, user.id, openExam) }
+            composable(Destination.HELP.route) { LearnerInformation(privacy = false) }
+            composable(Destination.PRIVACY.route) { LearnerInformation(privacy = true) }
+            composable(Destination.ABOUT.route) {
+                AboutScreen(onHelp = { go(Destination.HELP) }, onPrivacy = { go(Destination.PRIVACY) },
+                    appName = stringResource(R.string.demo_app_title), showAccountSecurity = false)
+            }
+            composable(Destination.CHANGE_PASSWORD.route) {
+                Column(Modifier.fillMaxSize()) {
+                    AppBanner(stringResource(R.string.demo_password_hint), kind = AppStatusKind.INFO)
+                    ChangePasswordScreen(runtime.content, onDone = back, onSignOut = back,
+                        onBusyChanged = { routeBusy = it })
+                }
+            }
             composable(Destination.CONNECTION.route) { DemoConnections(runtime.store, onReset) }
         }
     }
@@ -204,13 +292,14 @@ internal fun DemoShell(runtime: DemoRuntime, onReset: suspend () -> Unit, onLang
 @Composable
 private fun DemoQuestionDetail(
     runtime: DemoRuntime, id: Long, onPractice: (TestMode, List<Long>, String) -> Unit,
+    onOpenKnowledge: (Long) -> Unit, onOpenCase: (String) -> Unit,
     onPaneLock: (Boolean) -> Unit = {}, onBusy: (Boolean) -> Unit,
 ) {
     QuestionDetailRoute(id, runtime.questions, runtime.bookmarks, runtime.store, runtime.images,
         canStartSessions = true, canEditAny = false, canEditOwn = false, canUploadImageOwn = false,
         canReviewQuestion = true, canDuplicate = false, canDeleteOwn = false, canDeleteAny = false,
         bankRevision = 0, userId = runtime.fixtures.user.id, onStart = onPractice, onEdit = {},
-        onManageImage = {}, onOpenKnowledge = {}, onOpenCase = {}, onDuplicated = {}, onDeleted = {},
+        onManageImage = {}, onOpenKnowledge = onOpenKnowledge, onOpenCase = onOpenCase, onDuplicated = {}, onDeleted = {},
         onMutationBusyChanged = onBusy, onPaneLockChanged = onPaneLock)
 }
 

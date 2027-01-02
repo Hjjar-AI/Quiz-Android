@@ -42,7 +42,6 @@ import com.mukhtabir.android.data.remote.LearnerCategories
 import com.mukhtabir.android.data.remote.LearnerImages
 import com.mukhtabir.android.data.remote.LearnerNotices
 import com.mukhtabir.android.data.remote.LearnerTips
-import com.mukhtabir.android.data.remote.MasterExamNoticesDto
 import com.mukhtabir.android.data.remote.TipsResponseDto
 import com.mukhtabir.android.shared.R as SharedR
 import com.mukhtabir.android.ui.components.AppLaunchLayout
@@ -188,9 +187,13 @@ internal class DemoRuntime(context: Context) : ViewModel() {
     val images = object : LearnerImages {
         override suspend fun load(url: String): ByteArray = throw demoMissing()
     }
-    val notices = object : LearnerNotices {
-        override suspend fun notices() = MasterExamNoticesDto()
-    }
+    val content = DemoLearnerContent(store, fixtures)
+    val masterExams = DemoMasterExams(store, fixtures, examName = {
+        val configuration = android.content.res.Configuration(context.resources.configuration)
+        configuration.setLocale(java.util.Locale.getDefault())
+        context.createConfigurationContext(configuration).getString(R.string.demo_master_exam_title)
+    })
+    val notices: LearnerNotices = masterExams
     val tips = object : LearnerTips {
         override suspend fun forLocale(locale: String) = TipsResponseDto(locale = locale)
     }

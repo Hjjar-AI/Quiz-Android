@@ -10,11 +10,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,35 +22,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mukhtabir.android.R
 import com.mukhtabir.android.core.StudyReminders
 import com.mukhtabir.android.data.remote.LearnerNotices
 import com.mukhtabir.android.ui.components.AppButton
 import com.mukhtabir.android.ui.components.AppCard
 import com.mukhtabir.android.ui.components.AppLayoutTokens
-import com.mukhtabir.android.ui.components.AppLoadingIndicator
 import com.mukhtabir.android.ui.components.AppOutlinedButton
-import com.mukhtabir.android.ui.components.AppPageHeading
 import com.mukhtabir.android.ui.components.AppSectionHeading
 import com.mukhtabir.android.ui.components.AppStatus
-import com.mukhtabir.android.ui.components.EmptyState
-import com.mukhtabir.android.ui.components.ErrorState
-import com.mukhtabir.android.ui.components.PullToRefresh
 import com.mukhtabir.android.ui.components.RefreshOnResume
-import com.mukhtabir.android.ui.components.collectAsLifecycleState
 import com.mukhtabir.android.ui.components.AppStatusKind
-import com.mukhtabir.android.ui.masterexams.MasterExamSummary
 import com.mukhtabir.android.ui.theme.AppTheme
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-fun NoticesRoute(service: LearnerNotices, reminders: StudyReminders, userId: Long,
+fun MainNoticesRoute(service: LearnerNotices, reminders: StudyReminders, userId: Long,
     onOpenExam: (Long) -> Unit) {
-    val vm: NoticesViewModel = viewModel(key = "notices-$userId", factory = NoticesViewModel.Factory(service))
-    val state by vm.state.collectAsLifecycleState()
+    NoticesRoute(service, userId, onOpenExam, reminder = { ReminderCard(reminders, userId) })
+}
+
+@Composable
+private fun ReminderCard(reminders: StudyReminders, userId: Long) {
     val context = LocalContext.current
     var enabled by remember(userId) { mutableStateOf(reminders.enabled) }
     var hour by remember(userId) { mutableStateOf(reminders.hour) }
@@ -73,12 +65,8 @@ fun NoticesRoute(service: LearnerNotices, reminders: StudyReminders, userId: Lon
     RefreshOnResume {
         permitted = reminders.notificationsAllowed()
         enabled = reminders.enabled
-        vm.refresh()
     }
-    PullToRefresh(state.busy,vm::refresh) {
-    LazyColumn(Modifier.fillMaxSize().padding(AppLayoutTokens.pageInsets), verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
-        item { AppPageHeading(stringResource(R.string.notices_title)) }
-        item { AppCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(AppLayoutTokens.cardInsets), verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
+    AppCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(AppLayoutTokens.cardInsets), verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
             AppSectionHeading(stringResource(R.string.reminder_title))
             Text(stringResource(R.string.reminder_hint))
             Text(stringResource(R.string.reminder_time, LocalTime.of(hour, minute).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))))
@@ -99,19 +87,5 @@ fun NoticesRoute(service: LearnerNotices, reminders: StudyReminders, userId: Lon
                 }) { Text(stringResource(R.string.reminder_open_settings)) }
             }
             if (reminderError) AppStatus(stringResource(R.string.reminder_error))
-        } } }
-        item { Text(stringResource(R.string.notices_hint)) }
-        item { AppOutlinedButton(vm::refresh, enabled = !state.busy) { Text(stringResource(R.string.refresh)) } }
-        if (state.busy) item { AppLoadingIndicator() }
-        state.error?.let { item { ErrorState(throwable=it, onRetry = if (state.busy) null else vm::refresh) } }
-        if (state.loaded && !state.busy && state.error == null && state.items.isEmpty()) item { EmptyState(stringResource(R.string.notices_empty)) }
-        items(state.items, key = { it.id }) { exam ->
-            AppCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(AppLayoutTokens.cardInsets), verticalArrangement = Arrangement.spacedBy(AppLayoutTokens.controlGap)) {
-                MasterExamSummary(exam, actions = {
-                    AppOutlinedButton({ onOpenExam(exam.id) }, enabled = !state.busy) { Text(stringResource(R.string.notice_open_exam)) }
-                })
-            } }
-        }
-    }
-    }
+        } }
 }

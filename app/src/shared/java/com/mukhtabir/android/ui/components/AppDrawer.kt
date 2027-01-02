@@ -77,9 +77,15 @@ fun AppDrawerItem(
     onClick: () -> Unit,
     enabled: Boolean = true,
     icon: (@Composable () -> Unit)? = null,
+    supportingText: String? = null,
 ) {
     NavigationDrawerItem(
-        label = { Text(label, style = MaterialTheme.typography.bodyMedium) },
+        label = {
+            Column {
+                Text(label, style = MaterialTheme.typography.bodyMedium)
+                supportingText?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
         icon = icon,
         selected = selected,
         colors = NavigationDrawerItemDefaults.colors(
