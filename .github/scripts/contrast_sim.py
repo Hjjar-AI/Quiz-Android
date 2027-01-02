@@ -103,7 +103,10 @@ def lerp_oklab(a: RGB, b: RGB, t: float) -> RGB:
     return _oklab_inverse(tuple(ka[i] + (kb[i] - ka[i]) * t for i in range(3)))
 
 
+# Compose lerps colours in Oklab (see ColorKt.lerp); sRGB is kept as the conservative
+# bracket and linear-RGB is reported for information only, since nothing lerps that way.
 MODES = {"srgb": lerp_srgb, "linear": lerp_linear, "oklab": lerp_oklab}
+AUTHORITATIVE = ("srgb", "oklab")
 
 
 def blend_argb(a: RGB, b: RGB, t: float) -> RGB:
@@ -121,6 +124,12 @@ def contrast_ink(seed: RGB, surfaces: list[RGB], minimum: float) -> RGB:
         if all(contrast(cand, s) >= minimum for s in surfaces):
             return cand
     return target
+
+
+def oklab_distance(a: RGB, b: RGB) -> float:
+    """Perceptual separation, matching NativeContrastTest's Oklab assertion."""
+    ka, kb = _oklab(a), _oklab(b)
+    return sum((ka[i] - kb[i]) ** 2 for i in range(3)) ** 0.5
 
 
 def saturate(c: RGB, bump: float = 0.20) -> RGB:
@@ -276,16 +285,17 @@ def run(tint_correct: float, tint_wrong: float, tint_selected: float, verbose: b
                 ctx = f"{theme} dark={sys_dark}"
                 for state, fill in r["fills"].items():
                     t = contrast(r["onSurface"], fill)
-                    a = contrast(fill, r["question"])
+                    d = oklab_distance(fill, r["question"])
                     mode_worst["text"] = min(mode_worst["text"], t)
-                    mode_worst["adj"] = min(mode_worst["adj"], a)
+                    mode_worst["adj"] = min(mode_worst["adj"], d)
                     if t < 4.5:
                         mode_fail += 1
                         if mode == "oklab":
                             failures.append(f"text {ctx} {state} {t:.2f} < 4.5")
-                    if a < 1.10:
+                    if d < 0.02:
+                        mode_fail += 1
                         if mode == "oklab":
-                            failures.append(f"adjacency {ctx} {state} {a:.3f} < 1.10")
+                            failures.append(f"separation {ctx} {state} dE={d:.4f} < 0.02")
                 for state, border in r["borders"].items():
                     b = contrast(border, r["fills"][state])
                     mode_worst["border"] = min(mode_worst["border"], b)
@@ -294,17 +304,17 @@ def run(tint_correct: float, tint_wrong: float, tint_selected: float, verbose: b
                         if mode == "oklab":
                             failures.append(f"border {ctx} {state} {b:.2f} < 3.0")
         per_mode[mode] = (mode_fail, mode_worst)
+        note = "" if mode in AUTHORITATIVE else "  (informational — nothing lerps in linear RGB)"
         if verbose or mode == "oklab":
             print(f"  {mode:6} failures={mode_fail:3}  worst text={mode_worst['text']:.2f} "
-                  f"border={mode_worst['border']:.2f} fills-vs-question={mode_worst['adj']:.3f}")
+                  f"border={mode_worst['border']:.2f} dE={mode_worst['adj']:.4f}{note}")
     print()
     for f in failures:
         print("  FAIL", f)
-    ok = all(v[0] == 0 for v in per_mode.values())
+    ok = all(per_mode[m][0] == 0 for m in AUTHORITATIVE)
     print()
     print(f"tints correct={tint_correct} incorrect={tint_wrong} selected={tint_selected}")
-    print("RESULT:", "all three colour-space models pass" if ok
-          else "FAILURES (see above; oklab list is authoritative if it is the real lerp)")
+    print("RESULT:", "sRGB and Oklab both pass" if ok else "FAILURES in sRGB or Oklab (see above)")
     return 0 if ok else 1
 
 
