@@ -124,7 +124,7 @@ Mukhtabir is built like clinical software: precise, recoverable, bilingual-corre
 | **D01** | 4 tabs promise simplicity; the drawer delivers 8 sections / ~40 destinations | `AppDestinationCatalog.kt`, `AppDrawerContent.kt` | P0 | v1+v2 |
 | **D02** | Bookmarks appears as both a primary tab and a drawer row | `AppDestinationCatalog.kt` | P1 | v1+v2 |
 | **D03** | No count badges (due now / mistakes open / fragile) although every count already exists | `AppDrawerItem` has no badge slot | P1 | v1+v2 |
-| **D04** | Drawer sections are built before capability filtering, so empty/irrelevant folders can render | `AppDrawerContent.kt` | P1 | v2 |
+| ~~D04~~ | **WITHDRAWN (v2 was wrong).** Capability filtering already happens upstream in `NavigationCatalog.visibleFor(user)` (5 extra per-route guards), and `AppDrawerContent.kt:78` already skips empty sections (`if (rows.isNotEmpty())`). Empty folders cannot render | `NavigationCatalog.kt:8`, `AppDrawerContent.kt:78` | — | v2 → corrected |
 | **D05** | 56 nav routes vs 4 tabs — the mismatch is structural, not cosmetic | `AppNavGraph.kt` | P1 | v2 |
 
 ### E — Consistency and idioms
@@ -459,24 +459,63 @@ Complete — all 40 items decided. Status: **Approved** = build it · **Adjusted
 
 ---
 
-## Appendix E — Execution plan
+## Appendix E — Execution plan (v2, post-risk-review)
 
-Ordered for one visual foundation first, then signals, then structure. Each row is intended as one reviewable commit on this branch. Test policy: full `:shared` + `:app` + `:demo` unit/interaction suites after every commit; `NativeContrastTest` additionally after C1 and C3.
+Each row is one reviewable commit on this branch. Test policy: `:shared` + `:app` + `:demo` suites after every commit; `NativeContrastTest` after C1, C3 and C4b; screenshot diffs from C0 after every commit that touches layout.
 
 | Commit | Scope | Items | Risk |
 |---|---|---|---|
-| **C1 — Foundations** | Spacing (softer values), type promotion, radius clamp, raw-dp sweep | B01, B02, B14, B32 | Medium — every screen re-lays out; run all interaction suites |
-| **C2 — Learn-loop signals** | Feedback tints + ✓/✗, targeted expansion of short sections | B03, B10 | Low |
-| **C3 — Surfaces** | `AppPanel` + elevation ramp, deeper hero, theme composition, signature kit | B09, B13, B35, B36 | Medium — contrast re-check on every theme |
-| **C4 — Component semantics** | Semantic button set, empty-state icons, rank colours, dialog audit | B24, B25, B31, B34 | Low–medium (wide call-site sweep) |
-| **C5 — State & loading** | One recovery panel + plain EN/AR copy + Snackbar, skeletons, offline banner | B11, B12, B22 | Medium — copy is bilingual |
-| **C6 — Navigation & appearance** | 5-section capability-filtered drawer + badges, SYSTEM default + curated picker | B06, B08 | Medium — nav contract tests exist |
-| **C7 — Home** | Stable hero label, expand = fetch, three coach marks | B05, B38, B39 | Medium — recovery ordering must stay intact |
-| **C8 — Quiz** | Pause → header, confidence segmented, setup → 2 steps, mode cards | B15, B27 | **High** — most-tested flow; run quiz suites first and last |
-| **C9 — Lists & editors** | `AppPagedQuestionList`, question card, dense admin rows, editor footer, planner layout | B17, B18, B19, B20, B21 | Medium |
-| **C10 — Screens** | Library filters, settings merge+search, notices move, About, selector rule, charts | B26, B28, B29, B30, B33, B37 | Low |
-| **C11 — Demo** | Content seed + asset back-fill + failure injection on Home + badge, then full UI parity + expanded tests + interaction fixes | B07, B23, B40 | Low on production, medium on demo |
+| **C0 — Visual harness** | Roborazzi: key screens × light/dark/contrast × fontScale 1.0/2.0, committed baselines | R1 | Low — gates everything after it |
+| **C1 — Foundations** | Spacing (page 12 / pageSection 12 / section 10 / card 10 / denseCard 8 / **cardVertical 8 / denseCardVertical 6** / content 6), type promotion **scoped to learner surfaces**, bodySmall 13→14 sp, radius clamp, raw-dp sweep | B01, B02, B14, B32 | Medium — every screen re-lays out |
+| **C2 — Learn-loop signals** | Feedback tints .16/.14/.12, ✓/✗ glyph, answer border 2 dp, targeted expansion of short sections, **choice-vs-container adjacency assertion in NativeContrastTest** | B03, B10, R9 | Low |
+| **C3 — Surfaces** | `AppPanel` + elevation ramp, one panel per screen, theme composition **for the 6 curated themes only** | B09, B35, R4 | Medium |
+| **C4a — Semantic buttons** | Add `AppPrimaryButton` / `AppSecondaryButton` / `AppDismissButton` / `AppDestructiveButton` / `AppInlineLink` / `AppFooterActions`; style enums become internal | B24 | Low |
+| **C4b — Button migration** | Migrate every call site; **theme enum rename + stored-preference migration + delete `MoreDestination.implemented`** | B24, R13 | Medium — wide sweep, screenshot-diff each screen |
+| **C4c — Legacy removal** | Delete legacy wrappers (`AppOutlinedButton`, `AppTextButton`, `AppDangerTextButton`, …) and the old style enums | B24, R7 | Low once C4b is green |
+| **C5 — State & loading** | Three-role messaging (status / banner / panel with `ErrorState` as a panel preset), plain EN+AR recovery copy, Snackbar channel, skeletons (Home/Library/History), offline banner + row glyph | B11, B12, B22, R6 | Medium — bilingual copy |
+| **C6 — Navigation** | 5-section drawer + badges + Bookmarks de-duplication, SYSTEM default + 6-theme picker. **Requires the signed-off route-mapping spec first (R10)** | B06, B08 | Medium |
+| **C7 — Home & hero (consolidated)** | Hero heading size + surface + accent rule + entry motion + hybrid label (fixed by default, recovery label when recovery pending), expand = fetch, three coach marks + persistence flag | B05, B13, B36, B38, B39, R5, R13 | Medium — guardrail #1 must still hold |
+| **C8 — Quiz** | Pause → header icon, compact segmented confidence under choices (stacks <360 dp), setup → 2 steps, practice mode cards with counts | B15, B27, R8 | **High** — most-tested flow |
+| **C9 — Lists & editors** | `AppPagedQuestionList`, question card density, dense admin rows, editor pinned footer, planner pinned summary + footer | B17, B18, B19, B20, B21 | Medium |
+| **C10 — Screens** | Library filter badge + subtitle, settings merge (**no search**), notices → reminders move, About brand block, selector-rule doc, chart heights | B26, B28, B29, B30, B33, B37, R12 | Low |
+| **C11 — Demo milestone** | Tiered parity (nav parity · Tier 1 screens · Tier 2 disabled rows · Tier 3 absent), 21-day seed, asset back-fill, failure injection on Home, demo badge, expanded tests, interaction fixes, **and the expiry bump** | B07, B23, B40, R3 | Low on production, medium on demo |
 
-**Release gate (not scheduled):** bump `DemoExpiry.lastDay` before the demo is handed to anyone; the expired screen must also offer a path forward at that point.
+**Spec deliverables before code:** (1) route-mapping spec — 42 routes → sections, badge sources, 5-vs-6 section recommendation (R10); (2) "the one panel" list for ~10 screens (C3); (3) demo Tier-1 screen list + demo capability set (C11).
+
+**Deferred:** B16 (results comparison row) — tracked, unscheduled.
+
+---
+
+## Appendix F — Risk review and resolutions
+
+Findings from the pre-implementation audit, each resolved. **R1–R2 gate C1; R3 changes what "done" means for the demo; R5, R6, R9 constrain C2/C3/C5.**
+
+| # | Risk / contradiction | Resolution |
+|---|---|---|
+| **R1** | No visual safety net for C1/C3, which re-lay-out every screen across 18 themes | **Roborazzi harness as C0**, before C1. Robolectric is already a dependency in all three modules; screens × theme × fontScale matrix, baselines committed |
+| **R2** | B01 (spacing) and B02 (type) both make screens taller, with no cap | **Prose promotion scoped to learner surfaces only.** Operator/admin/authoring screens are row-based, not prose-based — they keep `bodySmall`. Spacing still applies everywhere |
+| **R3** | B07 deferred expiry for "no demo users" while B23 expanded demo investment — both can't be low priority | **Tiered parity shipped as one release-ready demo milestone, expiry bump included.** Tier 1 = Notices, Knowledge map, Clinical cases, Master exams + one result, About/Help/Manual, change password. Tier 2 = admin/moderation/authoring/transfer as disabled rows. Tier 3 = server setup, admin settings (absent). This supersedes B07's expiry deferral |
+| **R4** | B08 curates to 6 themes but B35 composed all 18 — 12 themes of work hidden by default | **Compose the 6 curated themes; the other 12 inherit the background treatment only** |
+| **R5** | B05's fixed hero label weakens guardrail #1 (recovery-first) | **Hybrid:** "Today's practice" by default; the title becomes the recovery label only when recovery is pending. Anchor most of the time, alarm when it matters |
+| **R6** | B11 consolidates messaging, B22 adds a banner back | **Three documented roles:** `AppStatus` inline/transient · `AppBanner` ambient with no action · `AppRecoveryPanel` action required, with `ErrorState` demoted to a page-level preset of it. `AppBanner` is therefore *not* deleted |
+| **R7** | B24 adds a third button layer on top of existing enums + legacy wrappers | **Big-bang:** add semantic layer, migrate every call site, delete the legacy wrappers — all in C4 (delivered as three sequential commits, C4a–C4c) |
+| **R8** | Always-visible confidence fights the pinned session layout at 200 % text | **Compact segmented control (≤44 dp) under the choices**, stacks below 360 dp × fontScale, scrolls with content |
+| **R9** | .16 choice tints + tonal panels + gradient themes stack three colour layers | **Adjacency assertion in `NativeContrastTest`** — answered fill must be distinguishable from its container across the theme × light/dark matrix, not just ink-vs-surface |
+| **R10** | B06 makes 42 section-assignment judgment calls inside a diff | **Route-mapping spec first** (sections, badge sources, demo tiers, 5-vs-6 recommendation), signed off before C6 |
+| **R11** | B01's softer values left `cardVertical` / `denseCardVertical` unset | **8 / 6** — near-even padding without the full vertical cost |
+| **R12** | B28's settings search needs a data-driven row model that doesn't exist | **Drop search, keep the merge.** Six sections with subtitles don't need search; avoids a refactor disguised as a field |
+| **R13** | Three orphans: theme enum rename, dead `implemented` field, coach-mark persistence | **Bundled:** rename + migration + dead field → C4b; coach-mark flag → C7 (shown once per user, re-shown by demo reset, not by "reset display settings") |
+| **R14** | Hero modified across three commits; C4 unsplittable in review | **Hero consolidated into C7** (size, surface, accent, motion, label, marks). **C4 split** into add → migrate → delete |
+
+### Corrections to the findings register
+
+| Claim | Status |
+|---|---|
+| **D04** — "sections built before capability filtering, so empty folders can render" | **Withdrawn.** `NavigationCatalog.visibleFor(user)` already filters by capability plus five per-route guards, and `AppDrawerContent` already skips empty sections. B06 is now scoped to sections, badges and de-duplication only |
+| `MoreDestination.implemented` (found during this audit) | Dead field, zero usages — deleted in C4b |
+| B07 "expiry deferred" | Reversed by R3 — expiry ships with the demo milestone |
+| B28 "search" | Withdrawn by R12 |
+| B35 "all themes composed" | Narrowed by R4 to the 6 curated themes |
+
 
 
