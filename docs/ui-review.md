@@ -581,3 +581,53 @@ So the assertion is `ΔE ≥ 0.02` (22% headroom, and it holds under sRGB and Ok
 **What C2 changed in production code.** `Theme.kt` gained `feedbackSeeds`, `readingTextSurfaces`, `resolvedFeedback`, `resolvedPalette`, `DefaultLightFeedback` and `WeatherGradientEnd` — a faithful extraction of the inline block in `MukhtabirTheme`, so the test asserts the rendered theme rather than a copy that can drift. `saturatedAnswerBorder` split into pure `saturatedBorderInk` plus a `remember` wrapper.
 
 **Not done in C2.** `NEUTRAL_SELECTED` uses `onSurface` as its tint and was left alone; the ✓/✗ glyph still appears only next to the status label rather than as a trailing affordance. Both are worth a look against screenshots before C3.
+
+---
+
+## Appendix H — C3 specification: the one-panel rule
+
+C3 introduces `AppPanel` and an elevation ramp. This appendix is the sign-off artefact it needs. It was produced by static analysis, so it is a **proposal**, not an audit — the last row explains which parts still need eyes on a screenshot.
+
+### H.1 The rule
+
+1. **One elevated panel per screen.** Exactly one surface per screen may carry the raised role (tonal elevation + `AppPanel`). Everything else is flat: `AppCard` on the page background, or a plain `Column`.
+2. **Panels are for the answer, not the furniture.** The panel is whatever the screen exists to show — the current question, the hero, the result summary. Action rows, filters, metadata and navigation never take the raised role.
+3. **`AppSection` stays flat.** A panel is not a section; do not nest a panel inside a collapsible section.
+4. **Elevation is not the only signal.** If a surface needs attention, use the accent rule or the state ink (C5), not a second raised surface.
+
+### H.2 What is there now (static counts)
+
+51 files carry `AppCard`, `AppActionPanel` or `AppBottomSheet`. Ranked by static surface count, the busiest are `ContentManagementScreen` (2 cards, 10 sections, 4 error branches), `PlannerScreen` (2/5/4), `MasterExamsScreen` (1 card, 7 statuses), `HomeScreen` (hero + card + sheet + 5 error branches), `QuestionEditorScreen` (panel + 7 sections), `OperatorTools` (2 cards, 5 sections).
+
+**Those numbers are counts of code occurrences, not of surfaces on screen at once.** Most of the `ErrorState` hits are alternative branches of a single state machine, and `AppSection` is a collapsible container, not a panel. Only `AppActionPanel` (8 files) and the `Surface` fills inside `AppCard` are genuinely panel-shaped today.
+
+### H.3 Designated panel per learner screen (proposed)
+
+| Screen | Designated panel | Demote to flat |
+|---|---|---|
+| Home | `AppHero` | tips card, quick-action rows, Today tiles |
+| Library / Questions | the list itself (no panel) | filters, count bar |
+| Quiz — setup | none (2-step form, B15) | the form cards |
+| Quiz — question | the question card | progress chrome, confidence selector |
+| Quiz — results | the score summary | per-question breakdown, review list |
+| Planner | today's block | remaining lists, filters |
+| Profile | the identity card (already flat card + heading) | activity details, subscription rows |
+| Analytics | the primary chart | daily values, totals |
+| Clinical cases | the case stem | filters, status |
+| Master exams | the exam summary | draft library, authoring sections |
+| Bookmarks | no panel — a plain list | — |
+| Notices | no panel — a plain list | — |
+| Groups | the leaderboard/board card | period filter, visibility status |
+| Offline study | the current question card | help section, sync rows |
+| Settings | none — flat rows only | every row |
+| About | none — prose only | section headers |
+
+### H.4 Theme composition (R4)
+
+Composition only covers the six curated themes, not all 18: `LIGHT`, `DARK`, `CONTRAST`, `MIDNIGHT`, `ONYX`, `AMBER`. The other twelve keep today's palette and receive the new panel/elevation tokens for free — they are *not* re-composed, and must not be assumed to have been checked visually.
+
+### H.5 What still needs a screenshot
+
+Elevation on a tinted background reads differently from elevation on white, and 12 of the palettes are mid-tone. Once C0's baselines exist, check in this order: `AMBER` and `RUBRIC`-style warm backgrounds (lowest contrast headroom), then `CONTRAST` (where a raised surface must still be distinguishable 3:1 from the page), then the two dark themes. If the ramp fails anywhere it will fail there first.
+
+**Open question for sign-off:** the table above assigns a panel to Profile and Groups on structural grounds only. Both currently use plain `AppCard`s, and promoting them adds a raised surface where there is no clear "answer" — the alternative is to leave them with no panel at all, which reads calmer but leaves the panel pattern inconsistent across sections. My recommendation is no panel for either.
