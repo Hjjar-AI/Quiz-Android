@@ -274,7 +274,8 @@ def main(verbose: bool) -> int:
     ls_text = learner_services.read_text(encoding="utf-8")
     pairs = [("LearnerKnowledge", "QuestionService"),
              ("LearnerCases", "QuestionService"),
-             ("LearnerMasterExams", "MasterExamService")]
+             ("LearnerMasterExams", "MasterExamService"),
+             ("LearnerAccount", "AuthRepository")]
     for iface, impl in pairs:
         wanted = signatures(ls_text, iface)
         target_file = next((f for f in files if re.search(

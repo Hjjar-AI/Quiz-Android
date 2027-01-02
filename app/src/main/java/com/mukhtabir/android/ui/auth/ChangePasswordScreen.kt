@@ -54,7 +54,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun ChangePasswordScreen(
-    repository: AuthRepository,
+    repository: com.mukhtabir.android.data.remote.LearnerAccount,
     onDone: () -> Unit,
     onSignOut: () -> Unit,
     forced: Boolean = false,

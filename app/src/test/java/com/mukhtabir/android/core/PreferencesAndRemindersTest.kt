@@ -46,7 +46,7 @@ class PreferencesAndRemindersTest {
             .putInt("reading_paragraphs", 160).putString("reading_width", "narrow")
             .putBoolean("compact", true).commit()
         val restored = AppPreferences(context)
-        assertEquals(ThemePreference.IRIS, restored.theme.value)
+        assertEquals(ThemePreference.SYSTEM, restored.theme.value)
         assertEquals(DisplayPreferences(readingSize = 160), restored.display.value)
         restored.setDisplay(restored.display.value)
         assertFalse(persisted.contains("compact"))

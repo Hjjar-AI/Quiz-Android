@@ -664,7 +664,7 @@ Elevation reads differently on a tinted background than on white, and most of th
 
 1. ~~**Panel for Profile and Groups?**~~ **Resolved — no panel for either.** Both stay flat; the one-panel rule is now a rule with no exceptions rather than a rule with two.
 2. ~~**The 5-vs-6 palette count in H.4.**~~ **Resolved — five palettes** (`LIGHT`, `DARK`, `CONTRAST`, `AMBER`, `MIDNIGHT`). R4's "6 curated themes" wording is superseded: `SYSTEM` is excluded because it owns no colours, and the picker's sixth slot is user-chosen, so it cannot drive composition.
-3. **Still open — `AppSection` inside a panel.** The rule forbids nesting a panel in a section, but permits a section inside a panel. Three screens (`QuestionEditorScreen`, `ContentManagementScreen`, `OperatorTools`) currently build entirely out of sections, so under the rule they get no panel at all. That is probably right for operator screens and probably wrong for the editor — worth a decision before C3 starts.
+3. ~~**`AppSection` inside a panel.**~~ **Resolved — no panel anywhere.** `QuestionEditorScreen`, `ContentManagementScreen` and `OperatorTools` all stay flat sections, and the editor gets no panel despite being the one screen where "the thing you are writing" would have been an obvious candidate. The rule is now unconditional: **a screen built out of sections has no panel.** This also means C3 has fewer surfaces to touch than H.3 assumed.
 
 ---
 
@@ -719,9 +719,18 @@ So if a catalogue entry for `bookmarks`, `quizzes` or `more/questions` is ever r
 
 `MoreDestination.implemented` is dead: declared with a default of `true`, never read, never set. R13 already schedules its deletion for C4b.
 
-### I.5 One inconsistency to decide
+### I.5 Unset preferences now follow the device (resolved)
 
-The defaults are asymmetric: **theme defaults to `IRIS`** while **language defaults to Arabic** (`AppPreferences.kt:28`, `LANGUAGE_ARABIC`). A first launch therefore gets a specific tinted palette and an Arabic UI rather than the system palette and the device language. If B08's intent is "follow the user's device by default", language is the half that was missed. Worth a decision before C6, since both thunks live in the same file and the migration would cover both.
+The asymmetry is gone. Both defaults moved together in `AppPreferences.kt`:
+
+| | Before | After |
+|---|---|---|
+| Theme (`readTheme`) | `IRIS` | **`SYSTEM`** — resolves to the platform light/dark palette |
+| Language (`_language`, `wrapContext`) | `Arabic` | **`LANGUAGE_SYSTEM`** — resolves to the platform locale |
+
+**Stored choices are never overwritten**: the defaults only apply when no value has been persisted, so anyone who picked a theme or a language keeps it. The accepted consequence is that an install which never chose a language will switch to its device language on the next launch — deliberate, since that is what "follow the device" means.
+
+Two details that had to change with it: `wrapContext` (the pre-composition locale wrapper) carries the same default, or the first frame would render in a different language than the composition that follows; and `PreferencesAndRemindersTest:49` asserted the `IRIS` fallback for a retired theme name, so it now asserts `SYSTEM`. The `assertions at :69` for `"en"` and `:68` for `MIDNIGHT` follow explicit `set*` calls and are unaffected.
 
 ---
 
@@ -860,7 +869,9 @@ The Master-exams screen is not a list — `MasterExamsViewModel` drives a full a
 - **403 via the existing `unsupportedDemoAction()` pattern:** every mutation. That is already how 14 demo methods behave, so it is a known shape rather than a new idea — and it gives `AppRecoveryPanel` (C5) a real demo case to render.
 - **one seeded finished attempt**, or "one result" is unreachable even read-only.
 
-That is a decision worth taking deliberately: a demo that lists a master exam and then refuses to start it is honest, but it *shows* a recovery panel where an evaluator expected an exam. My recommendation is exactly that — read-only browse plus a finished result, with the start action surfacing the standard unsupported recovery.
+**Resolved: the demo ships a fully sittable exam.** Every method on `LearnerMasterExams` is faked for real, including `start`, `answer`, `goto`, `finish` and `flag` — no 403s on the exam path.
+
+That is the largest single item in C11 and it carries a specific risk worth naming: a hand-written attempt state machine in the demo can drift from the server's, and nothing in the current test suite would notice, because `StandaloneDemoTest` exercises the demo against itself. Two mitigations are worth building with it rather than after it: drive the fake from the same DTOs (`MasterExamStatusDto`, `SessionQuestionPageDto`, `MasterExamAttemptDto`) so a contract change breaks the demo at compile time, and add a demo test that walks start → answer → goto → finish and asserts the same invariants the real client relies on (one durable completion per attempt, monotonic question index, frozen answers after finish).
 
 ### K.4 Assets, notices, and the one thing that can fail silently
 
@@ -887,3 +898,33 @@ Two details worth recording because they decide whether this compiles:
 2. **The interfaces cannot live in `:app`.** All the DTOs (`MasterExamListDto`, `SessionQuestionPageDto`, `KnowledgeMapDto`, …) are already in `:shared`, but the service *classes* are in `:app` and `:demo` depends on `:shared` alone — so a `:app`-side interface would be invisible to the demo. `LearnerServices.kt` in `:shared` is the only workable home.
 
 **Still to do (step 1b), deliberately left for a compiler:** widen the parameter types on four screens and their ViewModel factories — `KnowledgeMapRoute`, `ClinicalCasesRoute`, `MasterExamsRoute` (`service` → the new interfaces, `images: ImageRepository` → `LearnerImages`). That half is pure type-widening: the compiler either accepts it or does not, and nothing about it can be usefully checked by reading.
+
+### K.7 Change password — resolved as a fourth interface
+
+R3 lists change password in Tier 1, and the demo has no auth at all. Rather than a dead row, `ChangePasswordScreen` now depends on a narrow interface:
+
+```kotlin
+interface LearnerAccount {
+    suspend fun changePassword(currentPassword: String, newPassword: String)
+    suspend fun currentUser(): UserDto
+}
+```
+
+Exactly the two calls the screen makes (`ChangePasswordScreen.kt:92` and `:176`) — no more, so a demo can satisfy it without an HTTP stack. `AuthRepository` implements it; the screen's parameter widened from `AuthRepository` to `LearnerAccount`, and both call sites (`MukhtabirApp:163`, `AppNavGraph:450`) pass an `AuthRepository`, which satisfies the interface unchanged.
+
+This one is **complete and machine-verified**: `symbol-check.py` compares both signatures against `AuthRepository` and asserts the `override`s, the same check that guards the other three extractions.
+
+The demo's fake can therefore show a working form that validates and reports success without touching storage — worth stating plainly in the demo's own copy so an evaluator is not misled into thinking the password changed on a server.
+
+### K.8 Status: what exists now
+
+| Item | State |
+|---|---|
+| `LearnerKnowledge`, `LearnerCases`, `LearnerMasterExams`, `LearnerAccount` | **declared in `:shared`, implemented, verified** (19 interface members, all overridden) |
+| `ChangePasswordScreen` on `LearnerAccount` | **done** — the only call site widened so far |
+| Theme + language defaults follow the device | **done** — `AppPreferences.kt`, with the fallback assertion updated |
+| Step 1b: widen `KnowledgeMapRoute`, `ClinicalCasesRoute`, `MasterExamsRoute` (`service`, plus `images: ImageRepository` → `LearnerImages`) | **pending a compiler** — pure type-widening |
+| Demo fakes: notices seed, `content/` assets, `LearnerAccount` fake | pending |
+| Demo fake: **fully sittable master exam** (11 methods + seeded attempt + state-machine tests) | pending — largest single C11 item |
+| Catalogue-driven demo drawer, badge, Home failure injection | pending |
+| Expiry bump | last, per the earlier decision |

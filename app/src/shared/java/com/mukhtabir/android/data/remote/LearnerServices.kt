@@ -162,3 +162,13 @@ interface LearnerMasterExams {
     suspend fun finish(id: Long): MasterExamAttemptDto
     suspend fun flag(id: Long, questionId: Long, reason: String)
 }
+
+/**
+ * The account actions a signed-in learner can take on themselves. Deliberately two methods:
+ * these are exactly what ChangePasswordScreen calls, so a client without an HTTP stack can
+ * satisfy it. Sign-in, sign-out and session lifecycle stay on the concrete repository.
+ */
+interface LearnerAccount {
+    suspend fun changePassword(currentPassword: String, newPassword: String)
+    suspend fun currentUser(): UserDto
+}

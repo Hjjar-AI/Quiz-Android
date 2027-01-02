@@ -25,7 +25,7 @@ class AppPreferences(context: Context) {
     private val _theme = MutableStateFlow(readTheme())
     val theme = _theme.asStateFlow()
 
-    private val _language = MutableStateFlow(preferences.getString(KEY_LANGUAGE, LANGUAGE_ARABIC) ?: LANGUAGE_ARABIC)
+    private val _language = MutableStateFlow(preferences.getString(KEY_LANGUAGE, LANGUAGE_SYSTEM) ?: LANGUAGE_SYSTEM)
     val language = _language.asStateFlow()
 
     private val _display = MutableStateFlow(DisplayPreferences(
@@ -75,9 +75,14 @@ class AppPreferences(context: Context) {
         _language.value = normalized
     }
 
+    /**
+     * Unset preferences follow the device: `SYSTEM` resolves to the platform light/dark
+     * palette, and `LANGUAGE_SYSTEM` resolves to the platform locale. A first launch is
+     * therefore neutral in both respects, and a stored choice is never overwritten.
+     */
     private fun readTheme(): ThemePreference = runCatching {
-        ThemePreference.valueOf(preferences.getString(KEY_THEME, null) ?: ThemePreference.IRIS.name)
-    }.getOrDefault(ThemePreference.IRIS)
+        ThemePreference.valueOf(preferences.getString(KEY_THEME, null) ?: ThemePreference.SYSTEM.name)
+    }.getOrDefault(ThemePreference.SYSTEM)
 
     companion object {
         val DARK_THEMES = setOf(ThemePreference.DARK, ThemePreference.MIDNIGHT, ThemePreference.ONYX, ThemePreference.FITNESS_TRACKER, ThemePreference.WEATHER, ThemePreference.MATERIAL_YOU_DARK)
@@ -91,7 +96,7 @@ class AppPreferences(context: Context) {
         @SuppressLint("AppBundleLocaleChanges") // Main and Demo both package all locales in their app bundles.
         fun wrapContext(context: Context): Context {
             val preferences = context.getSharedPreferences("mukhtabir_preferences", Context.MODE_PRIVATE)
-            val code = preferences.getString(KEY_LANGUAGE, LANGUAGE_ARABIC) ?: LANGUAGE_ARABIC
+            val code = preferences.getString(KEY_LANGUAGE, LANGUAGE_SYSTEM) ?: LANGUAGE_SYSTEM
             val locale = if (code == LANGUAGE_SYSTEM) {
                 Resources.getSystem().configuration.locale
             } else {
