@@ -20,7 +20,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import com.mukhtabir.android.R
 import com.mukhtabir.android.core.userMessage
-import com.mukhtabir.android.data.auth.AuthRepository
 import com.mukhtabir.android.data.remote.ApiException
 import com.mukhtabir.android.ui.components.AppButton
 import com.mukhtabir.android.ui.components.AppLayoutTokens

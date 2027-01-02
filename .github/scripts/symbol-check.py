@@ -315,7 +315,31 @@ def main(verbose: bool) -> int:
             record(f"extract.{iface}.override", not offenders,
                    f"implemented={bool(declares)}; {offenders or 'every member overridden'}")
 
-    # 7. helpers this work added, referenced from other files
+    # 7. a screen widened to an interface must not still call a member the interface
+    #    lacks. This is the check that catches a real compile break: MasterExamsViewModel
+    #    calls service.notices(), which sits on LearnerNotices, not on the exam interface.
+    widened = {
+        "app/src/main/java/com/mukhtabir/android/ui/knowledge/KnowledgeMapScreen.kt": "LearnerKnowledge",
+        "app/src/main/java/com/mukhtabir/android/ui/knowledge/ClinicalCasesScreen.kt": "LearnerCases",
+        "app/src/main/java/com/mukhtabir/android/ui/knowledge/KnowledgeDetailScreen.kt": "LearnerKnowledge",
+        "app/src/main/java/com/mukhtabir/android/ui/masterexams/MasterExamsScreen.kt": "LearnerMasterExams",
+        "app/src/main/java/com/mukhtabir/android/ui/masterexams/MasterExamsViewModel.kt": "LearnerMasterExams",
+        "app/src/main/java/com/mukhtabir/android/ui/notices/NoticesViewModel.kt": "LearnerNotices",
+        "app/src/main/java/com/mukhtabir/android/ui/notices/NoticesScreen.kt": "LearnerNotices",
+    }
+    for rel, iface in widened.items():
+        path = ROOT / rel
+        if not path.exists():
+            record(f"screen.{iface}", False, f"{rel} missing")
+            continue
+        members = signatures(ls_text, iface)
+        text = path.read_text(encoding="utf-8")
+        calls = set(re.findall(r"\bservice\.(\w+)\s*[(<]", text))
+        extra = sorted(calls - set(members))
+        record(f"screen.{path.stem}", not extra,
+               f"calls {sorted(calls)}; {('MISSING ' + str(extra)) if extra else 'all on the interface'}")
+
+    # 8. helpers this work added, referenced from other files
     for helper in ("feedbackSeeds", "readingTextSurfaces", "resolvedFeedback", "resolvedPalette",
                    "saturatedBorderInk", "DefaultLightFeedback", "WeatherGradientEnd",
                    "previewThemeColors", "readingSurfaces", "contrastInk"):

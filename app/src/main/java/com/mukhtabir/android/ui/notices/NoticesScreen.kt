@@ -28,7 +28,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mukhtabir.android.R
 import com.mukhtabir.android.core.StudyReminders
-import com.mukhtabir.android.data.remote.MasterExamService
+import com.mukhtabir.android.data.remote.LearnerNotices
 import com.mukhtabir.android.ui.components.AppButton
 import com.mukhtabir.android.ui.components.AppCard
 import com.mukhtabir.android.ui.components.AppLayoutTokens
@@ -50,7 +50,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-fun NoticesRoute(service: MasterExamService, reminders: StudyReminders, userId: Long,
+fun NoticesRoute(service: LearnerNotices, reminders: StudyReminders, userId: Long,
     onOpenExam: (Long) -> Unit) {
     val vm: NoticesViewModel = viewModel(key = "notices-$userId", factory = NoticesViewModel.Factory(service))
     val state by vm.state.collectAsLifecycleState()

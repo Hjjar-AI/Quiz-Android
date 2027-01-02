@@ -150,6 +150,8 @@ interface LearnerCases {
  * draft management and result export stay on the concrete service.
  */
 interface LearnerMasterExams {
+    /** The screen shows exam notices alongside the list, so participation includes them. */
+    suspend fun notices(): MasterExamNoticesDto
     suspend fun list(): MasterExamListDto
     suspend fun detail(id: Long): MasterExamDto
     suspend fun status(id: Long): MasterExamStatusDto

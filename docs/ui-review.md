@@ -755,8 +755,8 @@ R3 fixed the Tier-1 list as: Notices · Knowledge map · Clinical cases · Maste
 
 | Tier-1 screen | Data path | Demo blocker | Cost |
 |---|---|---|---|
-| Notices | `LearnerNotices` — interface **already exists** | `DemoActivity:191` returns an empty `MasterExamNoticesDto()` | **data only** — seed 2–3 notices |
-| About / Help / Manual | static JSON assets | `:demo` has no `assets/content/`; the four files live in `app/src/main/assets` (**179 KB total**) | **asset plumbing** |
+| Notices | `LearnerNotices` — interface **already exists** | `DemoActivity:191` returns an empty DTO **and** the screen lives in `:app` | data + **module move** |
+| About / Help / Manual | static JSON assets | the three screens are in `:app`, so the demo cannot call them at all; assets live in `app/src/main/assets` (179 KB) | **module move + asset move + version substitution** |
 | Change password | `AuthRepository` | no auth in the demo and no interface to fake | interface or Tier 2 |
 | Knowledge map | `QuestionService.knowledgeMap()` | **concrete class** — `LearnerQuestions` has no knowledge methods | **interface extraction in production** |
 | Clinical cases | `QuestionService.cases()` / `caseDetail()` | same | **interface extraction in production** |
@@ -928,3 +928,46 @@ The demo's fake can therefore show a working form that validates and reports suc
 | Demo fake: **fully sittable master exam** (11 methods + seeded attempt + state-machine tests) | pending — largest single C11 item |
 | Catalogue-driven demo drawer, badge, Home failure injection | pending |
 | Expiry bump | last, per the earlier decision |
+
+---
+
+## Appendix L — The module boundary is the real cost of C11
+
+Appendix J concluded that four of six Tier-1 screens needed interface extraction and the rest was asset and data plumbing. The interfaces were necessary but they are **not the bigger half**. Checking module by module:
+
+| Tier-1 screen | Files | Module |
+|---|---|---|
+| Notices | `NoticesScreen`, `NoticesViewModel` | **`:app`** |
+| About / Help / Manual | `AboutScreen`, `FullContent`, `LearnerInformation` | **`:app`** |
+| Knowledge map | `KnowledgeMapScreen`, `KnowledgeDetailScreen` | **`:app`** |
+| Clinical cases | `ClinicalCasesScreen` | **`:app`** |
+| Master exams | `MasterExamsScreen`, `MasterExamsViewModel`, `MasterExamSummary` | **`:app`** |
+| Change password | `ChangePasswordScreen` | **`:app`** |
+
+`:demo` depends on `:shared` only, so **the demo cannot call a single one of the six screens.** Every Tier-1 row in J.2 is wrong in the same direction: the interface was the prerequisite, not the fix.
+
+### L.1 The complete blocker list (smaller than it looks)
+
+Measured by walking every `com.mukhtabir` import in the twelve files. Everything not listed is already in `:shared` — `LearnerSavedState`, `MasterExamRecovery`, `KeepSessionScreenOn`, `userMessage`, all DTOs, all UI primitives, and now all four learner interfaces.
+
+| Blocker | Files affected | Fix |
+|---|---|---|
+| `com.mukhtabir.android.R` | all 12 | → `com.mukhtabir.android.shared.R` (all strings already live in `:shared/res`) |
+| `BuildConfig.VERSION_NAME/CODE/BUILD_TYPE` | `AboutScreen` only | take a version label as a parameter, or read `PackageManager` at runtime |
+| `SessionDraftStore` (in `:app`) | `MasterExamsScreen`, `MasterExamsViewModel` | move to `:shared`; it is a `context`-only local store |
+| `StudyReminders` (in `:app`) | `NoticesScreen` | move to `:shared`; same shape |
+| `MasterExamService` in notices | `NoticesScreen`, `NoticesViewModel` | **done** — both now take `LearnerNotices` |
+| `AuthRepository` import | `ChangePasswordScreen` | **done** — dropped, the parameter is already `LearnerAccount` |
+| `content/*.json` assets | `FullContent` | move to `:shared/assets` alongside `font_licenses` |
+
+That is 12 file moves, two store moves, one asset move, twelve import swaps, and one `BuildConfig` substitution. Package names stay identical, so no `:app` import needs rewriting — which is what keeps it tractable.
+
+### L.2 Why this was not applied blind
+
+Moving files between Gradle modules fails in ways none of the four offline gates can see: a resource that only existed in `:app`'s merged `R`, an `internal` symbol that stops being visible across the new boundary, or an asset that is no longer packaged. The asset case is the worst, because it does not fail — `FullContent` would render an **empty Manual screen**.
+
+Concretely: `:shared/assets/font_licenses/` exists, which suggests library assets are packaged, but **no Kotlin in the repository reads that path** — so nothing proves the mechanism works at runtime here. The move needs one build with the Manual screen opened, not a review.
+
+### L.3 What this does to C11's order
+
+Unchanged in sequence, changed in weight: the interface extraction (done) still comes first, because after the move the screens reference `LearnerKnowledge` / `LearnerCases` / `LearnerMasterExams` / `LearnerNotices` / `LearnerAccount` rather than `:app` classes. The module move is the second step and it is the largest single piece of C11 — larger than the fully sittable exam fake, and unlike the fake it is mostly mechanical.

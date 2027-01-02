@@ -32,8 +32,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mukhtabir.android.R
 import com.mukhtabir.android.core.SessionDraftStore
-import com.mukhtabir.android.data.remote.ImageRepository
-import com.mukhtabir.android.data.remote.MasterExamService
+import com.mukhtabir.android.data.remote.LearnerImages
+import com.mukhtabir.android.data.remote.LearnerMasterExams
 import com.mukhtabir.android.data.remote.QuestionDto
 import com.mukhtabir.android.data.remote.localizedForDisplay
 import com.mukhtabir.android.ui.components.AnswerChoice
@@ -83,7 +83,7 @@ import com.mukhtabir.android.ui.theme.AppTheme
 import com.mukhtabir.android.util.formatLocalDateTime
 
 @Composable
-fun MasterExamsRoute(userId: Long, service: MasterExamService, images: ImageRepository, draftStore: SessionDraftStore, onManage: (() -> Unit)? = null, initialExamId: Long? = null, onShare: ((Long) -> Unit)? = null, onBack: () -> Unit) {
+fun MasterExamsRoute(userId: Long, service: LearnerMasterExams, images: LearnerImages, draftStore: SessionDraftStore, onManage: (() -> Unit)? = null, initialExamId: Long? = null, onShare: ((Long) -> Unit)? = null, onBack: () -> Unit) {
     val vm: MasterExamsViewModel = viewModel(key="master-exams-$userId",factory=MasterExamsViewModel.Factory(service,userId,draftStore))
     val s by vm.state.collectAsLifecycleState()
     var readingLocale by androidx.compose.runtime.saveable.rememberSaveable(userId, s.examId, s.status?.sessionId) { mutableStateOf<String?>(null) }

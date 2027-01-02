@@ -33,7 +33,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mukhtabir.android.R
 import com.mukhtabir.android.core.LearnerSavedState
 import com.mukhtabir.android.data.remote.KnowledgeMapDto
-import com.mukhtabir.android.data.remote.QuestionService
+import com.mukhtabir.android.data.remote.LearnerKnowledge
 import com.mukhtabir.android.ui.components.AppButton
 import com.mukhtabir.android.ui.components.AppCard
 import com.mukhtabir.android.ui.components.AppFilterChip
@@ -66,7 +66,7 @@ data class KnowledgeUiState(
 private val knowledgeFilters = setOf("all", "mastered", "developing", "needs_work", "unstarted")
 
 class KnowledgeViewModel(
-    private val service: QuestionService,
+    private val service: LearnerKnowledge,
     userId: Long,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
@@ -102,7 +102,7 @@ class KnowledgeViewModel(
     }
 
     class Factory(
-        private val service: QuestionService,
+        private val service: LearnerKnowledge,
         private val userId: Long,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
@@ -114,7 +114,7 @@ class KnowledgeViewModel(
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun KnowledgeMapRoute(
-    service: QuestionService,
+    service: LearnerKnowledge,
     canStartSessions: Boolean,
     userId: Long,
     onOpenDetail: (Long) -> Unit,

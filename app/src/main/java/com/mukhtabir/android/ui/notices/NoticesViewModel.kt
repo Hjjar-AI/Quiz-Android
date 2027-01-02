@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.mukhtabir.android.data.remote.MasterExamDto
-import com.mukhtabir.android.data.remote.MasterExamService
+import com.mukhtabir.android.data.remote.LearnerNotices
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +15,7 @@ import kotlin.coroutines.coroutineContext
 
 internal data class NoticesState(val items: List<MasterExamDto> = emptyList(), val loaded: Boolean = false,
     val busy: Boolean = false, val error: Throwable? = null)
-internal class NoticesViewModel(private val service: MasterExamService) : ViewModel() {
+internal class NoticesViewModel(private val service: LearnerNotices) : ViewModel() {
     private val _state = MutableStateFlow(NoticesState())
     val state = _state.asStateFlow()
     init { refresh() }
@@ -32,7 +32,7 @@ internal class NoticesViewModel(private val service: MasterExamService) : ViewMo
             finally { _state.update { it.copy(busy = false) } }
         }
     }
-    class Factory(private val service: MasterExamService) : ViewModelProvider.Factory {
+    class Factory(private val service: LearnerNotices) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T : ViewModel> create(modelClass: Class<T>): T = NoticesViewModel(service) as T
     }
 }

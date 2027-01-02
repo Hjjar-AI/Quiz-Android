@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mukhtabir.android.R
 import com.mukhtabir.android.data.remote.KnowledgeDetailDto
-import com.mukhtabir.android.data.remote.QuestionService
+import com.mukhtabir.android.data.remote.LearnerKnowledge
 import com.mukhtabir.android.data.remote.localizedForDisplay
 import com.mukhtabir.android.ui.components.AppLayoutTokens
 import com.mukhtabir.android.ui.components.AppLoadingIndicator
@@ -35,7 +35,7 @@ import com.mukhtabir.android.ui.components.EmptyState
 import com.mukhtabir.android.ui.theme.AppTheme
 
 @Composable
-fun KnowledgeDetailRoute(id: Long,userId: Long,service: QuestionService,canStart: Boolean,maxQuestions: Int,
+fun KnowledgeDetailRoute(id: Long,userId: Long,service: LearnerKnowledge,canStart: Boolean,maxQuestions: Int,
     onOpenQuestion: (Long) -> Unit,onReview: (List<Long>,String) -> Unit) {
     val vm: ContentReader<KnowledgeDetailDto> = viewModel(key="knowledge-detail-$userId-$id",
         factory=ContentReader.Factory { service.knowledgeDetail(id) })
