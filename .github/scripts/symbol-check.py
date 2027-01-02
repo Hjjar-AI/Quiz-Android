@@ -381,7 +381,58 @@ def main(verbose: bool) -> int:
     mismatched = {k: (v, doc_pairs[k]) for k, v in mapping.items() if doc_pairs.get(k) != v}
     record("theme.doc-parity", not mismatched, f"{len(mapping)} mappings match M.2" + (f"; DRIFT {mismatched}" if mismatched else ""))
 
-    # 10. helpers this work added, referenced from other files
+    # 10. button kit ratchet. The repository already has zero raw Material buttons outside the
+    #     kit, so this locks a property that holds today instead of asking for a migration that
+    #     was never needed. Bespoke *Button composables are a baseline that may shrink, not grow.
+    kit_files = {
+        "app/src/shared/java/com/mukhtabir/android/ui/components/AppButtons.kt",
+        "app/src/shared/java/com/mukhtabir/android/ui/components/AppUiPrimitives.kt",
+    }
+    material_buttons = ("Button", "TextButton", "OutlinedButton", "FilledTonalButton",
+                        "ElevatedButton", "IconButton", "FilledTonalIconButton",
+                        "OutlinedIconButton", "FloatingActionButton")
+    # Measured call sites today. A Material control that is not a button in this sense
+    # (RadioButton ships no kit wrapper and should not get one) is exempt rather than bespoke.
+    baseline = {"SourceButton": 4, "DifficultyButton": 4, "ModeButton": 3,
+                "SetupLanguageButton": 2, "SelectableButton": 1}
+    not_bespoke = {"RadioButton"}
+    def declaration_or_import(text, pos):
+        """True when the token at `pos` is the declared name or an import, not a call.
+        Positional on purpose: a line can hold `fun Fancy() { TextButton{} }`, and skipping
+        the whole line would hide the call."""
+        line_start = text.rfind("\n", 0, pos) + 1
+        prefix = text[line_start:pos]
+        return prefix.strip().startswith("import") or re.search(r"\bfun\s+$", prefix) is not None
+
+    leaks, bespoke = [], {}
+    for root in ("app/src/main/java", "app/src/shared/java", "app/src/demo/java", "app/src/test/java"):
+        for f in (ROOT / root).rglob("*.kt"):
+            rel = str(f.relative_to(ROOT))
+            text = f.read_text(encoding="utf-8", errors="replace")
+            for name in material_buttons:
+                # bare calls and fully-qualified `androidx.compose.material3.X(` both leak
+                for m in re.finditer(r"(?<![\w.])(?:[\w.]+\.)?" + name + r"\s*\(", text):
+                    line_no = text[:m.start()].count("\n") + 1
+                    if rel in kit_files or declaration_or_import(text, m.start()):
+                        continue
+                    leaks.append(f"{rel}:{line_no} {name}(")
+            for m in re.finditer(r"(?<![\w.])([A-Z][A-Za-z]*Button)\s*\(", text):
+                line_no = text[:m.start()].count("\n") + 1
+                if declaration_or_import(text, m.start()):
+                    continue
+                name = m.group(1)
+                if name.startswith("App") or name in material_buttons or name in not_bespoke:
+                    continue
+                bespoke[name] = bespoke.get(name, 0) + 1
+    record("buttons.no-raw-material", not leaks,
+           f"{len(leaks)} raw Material button call sites outside the kit" + (f": {leaks[:4]}" if leaks else ""))
+    grown = {n: (c, baseline.get(n, 0)) for n, c in bespoke.items() if c > baseline.get(n, 0)}
+    unknown = sorted(set(bespoke) - set(baseline))
+    record("buttons.ratchet", not grown and not unknown,
+           f"bespoke {bespoke} against baseline {baseline}"
+           + (f"; GREW {grown}" if grown else "") + (f"; NEW {unknown}" if unknown else ""))
+
+    # 11. helpers this work added, referenced from other files
     for helper in ("feedbackSeeds", "readingTextSurfaces", "resolvedFeedback", "resolvedPalette",
                    "saturatedBorderInk", "DefaultLightFeedback", "WeatherGradientEnd",
                    "previewThemeColors", "readingSurfaces", "contrastInk"):
