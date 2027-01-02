@@ -720,3 +720,69 @@ So if a catalogue entry for `bookmarks`, `quizzes` or `more/questions` is ever r
 ### I.5 One inconsistency to decide
 
 The defaults are asymmetric: **theme defaults to `IRIS`** while **language defaults to Arabic** (`AppPreferences.kt:28`, `LANGUAGE_ARABIC`). A first launch therefore gets a specific tinted palette and an Arabic UI rather than the system palette and the device language. If B08's intent is "follow the user's device by default", language is the half that was missed. Worth a decision before C6, since both thunks live in the same file and the migration would cover both.
+
+---
+
+## Appendix J — Demo Tier-1 spec and capability set (C11 prerequisite)
+
+Read from `app/src/demo` (a separate Gradle module `:demo`, projectDir `app/src/demo`, depending on `:shared` only) and the production services the Tier-1 screens consume.
+
+### J.1 What the demo is today
+
+| | |
+|---|---|
+| Destinations registered | **14** (`HomeScreen`, library, quizzes, bookmarks, history, mistakes, fragile, analytics, activity, planner, offline, profile, settings, connection) |
+| Production routes | 61 (Appendix I) — so **47 have no demo counterpart** |
+| Data layer | 12 `Learner*` interfaces + `LearnerStorage`, all implemented; 14 methods deliberately return 403 via `unsupportedDemoAction()` |
+| Test suite | 16 tests in `StandaloneDemoTest` (493 lines) — genuinely strong: expiry, selection caps, bilingual reveal rules, reopen-after-loss, offline idempotency, planner staleness |
+| Demo user | `capabilities = ["tests.start", "tests.view_own_history"]`, role `member` |
+| Assets | 4 question banks, 3.8 MB; **no `content/` directory** |
+
+### J.2 Tier 1 (from R3) against reality
+
+R3 fixed the Tier-1 list as: Notices · Knowledge map · Clinical cases · Master exams + one result · About/Help/Manual · change password. **None of the six is reachable in the demo today.** The cost of each is not what C11 assumed:
+
+| Tier-1 screen | Data path | Demo blocker | Cost |
+|---|---|---|---|
+| Notices | `LearnerNotices` — interface **already exists** | `DemoActivity:191` returns an empty `MasterExamNoticesDto()` | **data only** — seed 2–3 notices |
+| About / Help / Manual | static JSON assets | `:demo` has no `assets/content/`; the four files live in `app/src/main/assets` (**179 KB total**) | **asset plumbing** |
+| Change password | `AuthRepository` | no auth in the demo and no interface to fake | interface or Tier 2 |
+| Knowledge map | `QuestionService.knowledgeMap()` | **concrete class** — `LearnerQuestions` has no knowledge methods | **interface extraction in production** |
+| Clinical cases | `QuestionService.cases()` / `caseDetail()` | same | **interface extraction in production** |
+| Master exams + result | `MasterExamService` | concrete class; results also need `canExportExamResults` (any of 4 caps) | **interface extraction + capability + seed data** |
+
+**This corrects C11's effort estimate.** "Low on production" holds for three of the six; the other three need three narrow interfaces extracted from `QuestionService` and `MasterExamService` — otherwise the demo has to fake an `ApiClient`, which is impossible by design (the demo ships without the Internet permission, and a test asserts that).
+
+**Recommendation:** split C11 into two shipments.
+- **C11a (no production risk):** notices seed data, `content/` assets, change-password deferred to Tier 2, demo badge, expiry bump, nav-parity mechanism (J.4).
+- **C11b (touches production):** extract `LearnerKnowledge`, `LearnerCases` and `LearnerMasterExams` as narrow interfaces beside the existing `Learner*` family, have the concrete services implement them, and give the demo fakes built from the existing question bank. This also lets the production screens be tested against fakes — they currently cannot be, because they demand concrete services.
+
+### J.3 Demo capability set (proposed)
+
+```kotlin
+capabilities = listOf(
+    "tests.start",                  // practice, already present
+    "tests.view_own_history",       // history, already present
+    "master_exams.view_results_own" // one master-exam result (Tier 1) via canExportExamResults
+)
+```
+
+Nothing else. `admin.*`, `questions.*`, `groups.*` and `master_exams.create/manage_*` stay absent so Tier 2 rows render disabled and Tier 3 never appears. Note `canExportExamResults` accepts any of four capabilities; use the narrowest (`view_results_own`) so the demo cannot create or manage exams.
+
+### J.4 Asset plumbing: share, don't copy
+
+`app/src/main/assets/content/{manual,privacy}.{ar,en}.json` belong to `:app`. Copying them into `app/src/demo/assets/content/` would duplicate 179 KB in two places and guarantee drift.
+
+**Recommendation:** move `content/` into `:shared` assets. Library assets merge into every consuming APK, so `:app` keeps reading `content/manual.en.json` unchanged and `:demo` gains it from the same single copy. Verify on the first build that the Demo APK actually contains the merged path — this is the kind of merge that silently produces an empty Manual screen rather than a build error.
+
+### J.5 Nav parity is translation, and that will bite
+
+The demo declares its own 14 route strings (`library`, `mistakes`, `fragile`, `analytics`, `offline`, `profile`, `settings`, `connection`) and maps each to a production identity through `Destination.shellRoute`. That is how it reuses `LearnerAppShell` chrome without registering 61 routes.
+
+Adding six Tier-1 routes grows a second, hand-maintained route vocabulary that nothing checks. **Recommendation:** drive the demo drawer from `AppDestinationCatalog` filtered by the demo capability set — which is exactly Tier 2's requirement anyway (unsupported rows rendered *disabled* rather than absent). Then `route-parity.py` (Appendix I) covers the demo for free, and "demo row exists but navigates nowhere" becomes a build-time failure instead of a manual check.
+
+### J.6 The expiry is 17 days away
+
+`DemoExpiry.kt:8` — `lastDay = LocalDate.of(2027, 1, 19)`. Today is 2027-01-02. The demo expires in **17 days**, and C11's expiry bump is scheduled after C3–C10. Whatever happens to that schedule, the date must be bumped before any release build, and `StandaloneDemoTest` asserts relative to `lastDay` so bumping it alone keeps the suite green.
+
+Two related notes: the cutoff is computed in Damascus time (`ZoneOffset.ofHours(3)`) so it expires at a predictable instant regardless of device time-zone rules; and `DemoActivity` re-checks on `ACTION_TIME_CHANGED`, so winding the clock past the date does expire the app mid-session.
