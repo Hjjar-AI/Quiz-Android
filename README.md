@@ -15,6 +15,8 @@ Native Kotlin/Compose client for Mukhtabir Django: Arabic/English and RTL; Andro
 | Vue client documentation | [Frontend index](../frontend/docs/README.md) |
 | GitHub copies of the shared documentation | [Django contracts](https://github.com/Hjjar-AI/Quiz-backend/tree/main/docs/contracts) · [Vue documentation](https://github.com/Hjjar-AI/frontend/blob/main/docs/README.md) |
 
+Shared references: [Android workflow kit](https://github.com/Hjjar-AI/Notes/blob/Final/git/github-actions/android-kit/README.md) · [native UI and device checks](https://github.com/Hjjar-AI/Notes/blob/Final/android/devices-and-ui/native-ui-and-device-checks.md).
+
 ## Android source folders
 
 - [`app/src/main`](app/src/main) builds the main app (`:app`) and owns sign-in, Django services and account storage.

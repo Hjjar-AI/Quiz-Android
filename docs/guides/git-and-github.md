@@ -148,10 +148,10 @@ These are suggestions for a later authorized task, based on current Git metadata
 
 Remaining activation and verification belong in the [current work queue](../workPlan.md); executed checks and their limits belong in [verification status](../verification/checklist.md).
 
-## Shared references on this workstation
+<a id="shared-references-on-this-workstation"></a>
 
-The shared guide root is `/mnt/Common/General Pograming and IDE Related Guides`. Paths below start there.
+## Shared guides in Notes
 
-- Android workflow kit at `Git/Workflows/Android/README.md`.
-- Workflow YAML loader at `Git/Workflows/yaml-validation.md`.
-- Toolchain and build-cache troubleshooting at `Android/build-cache-troubleshooting.md`.
+- [Android GitHub Actions workflow kit](https://github.com/Hjjar-AI/Notes/blob/Final/git/github-actions/android-kit/README.md)
+- [Workflow YAML validation](https://github.com/Hjjar-AI/Notes/blob/Final/git/github-actions/yaml-validation.md)
+- [Android build and cache troubleshooting](https://github.com/Hjjar-AI/Notes/blob/Final/android/build-and-toolchains/build-cache-troubleshooting.md)

@@ -40,7 +40,7 @@ On `1e988cbcebb0bb00e4af70d4e638fad2d81a860d`, attempt 1 on `main`, [debug compi
 | [04 Production lint](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/49087005153) | 11:25:49 | `confirm=true` | Zero errors and 64 warnings. Main reported 31, Shared 19 and Demo 14. |
 | [07 Emulator](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/49087008349) | 11:25:51 | `api=35`, `checks=device` | Both APKs built. The final verdict confirmed both apps passed, including Demo co-installation. |
 
-The manifest test now reads the scheme and host declarations within each intent filter, matching Android's routing behavior. It still requires exactly the questions and exams hosts and rejects a filter for the scheme that has no host. The JVM rerun is pending.
+The manifest test now reads the scheme and host declarations within each intent filter, matching Android's routing behavior. It still requires exactly the questions and exams hosts and rejects a filter for the scheme that has no host. The [JVM rerun](https://github.com/Hjjar-AI/Quiz-Android/actions/runs/49088153454) on `984c1504d85c481c33c6ce373255639e2866015d` started at 11:38:27 Damascus time, attempt 1 on `main`, with `operation=jvm` and `confirm=true`. The retained XML confirms all 400 cases passed with zero failures, errors or skips. Main passed 307, Shared 77 and Demo 16. The corrected manifest test passed.
 
 ## 2026-12-12 Learner UI consolidation
 
