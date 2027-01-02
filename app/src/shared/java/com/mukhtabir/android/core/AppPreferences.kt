@@ -20,12 +20,12 @@ data class DisplayPreferences(val perPage: Int = 0, val difficulty: String = "",
     val readingParagraphs: Int = 100, val readingWidth: String = "full")
 
 class AppPreferences(context: Context) {
-    private val preferences = context.getSharedPreferences("mukhtabir_preferences", Context.MODE_PRIVATE)
+    private val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
     private val _theme = MutableStateFlow(readTheme())
     val theme = _theme.asStateFlow()
 
-    private val _language = MutableStateFlow(preferences.getString(KEY_LANGUAGE, LANGUAGE_ARABIC) ?: LANGUAGE_ARABIC)
+    private val _language = MutableStateFlow(languageChoice(preferences.getString(KEY_LANGUAGE, null)))
     val language = _language.asStateFlow()
 
     private val _display = MutableStateFlow(DisplayPreferences(
@@ -70,7 +70,7 @@ class AppPreferences(context: Context) {
     }
 
     fun setLanguage(value: String) {
-        val normalized = value.takeIf { it in SUPPORTED_LANGUAGES } ?: LANGUAGE_SYSTEM
+        val normalized = languageChoice(value)
         preferences.edit { putString(KEY_LANGUAGE, normalized) }
         _language.value = normalized
     }
@@ -85,18 +85,27 @@ class AppPreferences(context: Context) {
         const val LANGUAGE_SYSTEM = "system"
         const val LANGUAGE_ARABIC = "ar"
         val SUPPORTED_LANGUAGES = setOf(LANGUAGE_SYSTEM, "ar", "en")
+        private const val PREFERENCES_NAME = "mukhtabir_preferences"
         private const val KEY_THEME = "theme"
         private const val KEY_LANGUAGE = "language"
 
+        private fun languageChoice(value: String?): String =
+            value?.takeIf { it in SUPPORTED_LANGUAGES } ?: LANGUAGE_SYSTEM
+
+        internal fun resolveLocale(value: String?, systemLocale: Locale): Locale =
+            when (val choice = languageChoice(value)) {
+                LANGUAGE_SYSTEM -> if (systemLocale.language in SUPPORTED_LANGUAGES) systemLocale
+                    else Locale.forLanguageTag(LANGUAGE_ARABIC)
+                else -> Locale.forLanguageTag(choice)
+            }
+
         @SuppressLint("AppBundleLocaleChanges") // Main and Demo both package all locales in their app bundles.
         fun wrapContext(context: Context): Context {
-            val preferences = context.getSharedPreferences("mukhtabir_preferences", Context.MODE_PRIVATE)
-            val code = preferences.getString(KEY_LANGUAGE, LANGUAGE_ARABIC) ?: LANGUAGE_ARABIC
-            val locale = if (code == LANGUAGE_SYSTEM) {
-                Resources.getSystem().configuration.locale
-            } else {
-                Locale.forLanguageTag(code)
-            }
+            val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+            val locale = resolveLocale(
+                preferences.getString(KEY_LANGUAGE, null),
+                Resources.getSystem().configuration.locale,
+            )
             Locale.setDefault(locale)
             val configuration = Configuration(context.resources.configuration)
             configuration.setLocale(locale)
