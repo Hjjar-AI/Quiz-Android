@@ -1099,3 +1099,17 @@ Getting that answer required fixing the scan twice, and both fixes are the kind 
 The scan now counts `Name(` and `Name {` in every source set (main, shared, demo, test, androidTest) and is positional about declarations. Composable call sites that pass no arguments are the norm here, which is why a parentheses-only scan was the wrong default to assume.
 
 Two API-surface notes, reported and not "fixed": `AppScreenBar` and `AppToggleRow` are public but used only inside their own files. Narrowing them to `private` would be safe, but the kit is deliberately growing (B24), so hiding members is the wrong direction to take unverified — they are recorded here rather than changed.
+
+### N.6 Reachability: 48 screen composables, none orphaned
+
+The obvious follow-on to the dead-composable check is the one that matters more: a screen that exists, compiles, and is wired to nothing. All **48 public `*Route` / `*Screen` composables** in `ui/` are reachable from main, shared or demo sources. `ui.no-orphan-screen` now pins that, and fails on a screen whose only caller is a test — the same defect wearing a greener colour, and invisible to every other check in the suite.
+
+It took three corrections to produce that number, and the wrong answers are more instructive than the right one:
+
+1. **Fully-qualified calls.** `AppNavGraph` registers several screens as `com.mukhtabir.android.ui.notices.NoticesRoute(...)`. A pattern anchored on a bare name rejects those, and the first run reported **14 unreachable screens** — including `NoticesRoute` and `MasterExamsRoute`, which are registered about twenty lines apart in the same file.
+2. **Trailing-lambda calls** (`N.5`) — the same omission that made `AppHero` look dead.
+3. **Test-only reachability**, which needed separating rather than folding into "reachable".
+
+Fourteen live screens were one commit away from being declared dead, by a check whose purpose was to protect them. The pattern that now works accepts an optional dotted qualifier, both call forms, and treats a declaration or import positionally. This is the third gate in this session whose first version was confidently wrong, and all three were wrong in the same direction: they under-counted call sites and therefore over-reported defects.
+
+Standing conclusion for this appendix: a static check that reports a defect has to be proven against a *known-live* case before anyone acts on it. Green checks and red checks both need fault injection, for opposite reasons.

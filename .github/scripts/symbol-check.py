@@ -478,7 +478,41 @@ def main(verbose: bool) -> int:
            f"{len(public_defs)} public composables in ui/components, all called"
            + (f"; DEAD {dead_components}" if dead_components else ""))
 
-    # 12. helpers this work added, referenced from other files
+    # 12. no screen may be unreachable. A composable named *Route/*Screen that nothing in
+    #     main, shared or demo calls is a screen nobody can open; one that only a test calls is
+    #     the same defect with a greener colour. Qualified calls count: AppNavGraph registers
+    #     some screens as `com.mukhtabir.android.ui.notices.NoticesRoute(...)`, which a
+    #     bare-name scan misses entirely.
+    def call_sites(name, corpus):
+        pattern = (r"(?<![A-Za-z0-9_])(?:[A-Za-z0-9_.]+[ \t]*\.)?[ \t]*"
+                   + re.escape(name) + r"[ \t]*[({]")
+        n = 0
+        for f, t in corpus:
+            for m in re.finditer(pattern, t):
+                if not declaration_or_import(t, m.start()):
+                    n += 1
+        return n
+
+    app_sources = [(f, f.read_text(encoding="utf-8", errors="replace"))
+                   for root in ("app/src/main/java", "app/src/shared/java", "app/src/demo/java")
+                   for f in (ROOT / root).rglob("*.kt")]
+    test_sources = [(f, f.read_text(encoding="utf-8", errors="replace"))
+                    for root in ("app/src/test/java", "app/src/androidTest/java")
+                    for f in (ROOT / root).rglob("*.kt")]
+    screens = {}
+    for f, t in app_sources:
+        if "/ui/" not in str(f):
+            continue
+        for m in re.finditer(r"^fun ([A-Z][A-Za-z0-9_]*(?:Route|Screen))[ \t]*[({]", t, re.M):
+            screens[m.group(1)] = str(f.relative_to(ROOT))
+    orphaned = [n for n in sorted(screens) if call_sites(n, app_sources) == 0]
+    test_only = [n for n in orphaned if call_sites(n, test_sources) > 0]
+    record("ui.no-orphan-screen", not orphaned,
+           f"{len(screens)} screen composables, all reachable"
+           + (f"; UNREACHABLE {orphaned}" if orphaned else "")
+           + (f"; TEST-ONLY {test_only}" if test_only else ""))
+
+    # 13. helpers this work added, referenced from other files
     for helper in ("feedbackSeeds", "readingTextSurfaces", "resolvedFeedback", "resolvedPalette",
                    "saturatedBorderInk", "DefaultLightFeedback", "WeatherGradientEnd",
                    "previewThemeColors", "readingSurfaces", "contrastInk"):
