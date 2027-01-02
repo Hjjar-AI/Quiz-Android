@@ -578,6 +578,17 @@ Tracking the execution plan commit by commit. Environment note: this workspace h
 
 So the assertion is `ΔE ≥ 0.02` (22% headroom, and it holds under sRGB and Oklab interpolation alike — Compose 1.5 lerps in Oklab). Sentence to keep: **at the old tints, a correct answer's fill sat at 1.007:1 against the question card in `MATERIAL_YOU_DARK`** — effectively no signal at all. B03 was not cosmetic.
 
+**The tint window is now known, not guessed.** Sweeping the same tint across all three states bounds it in both directions:
+
+| tint | worst text | worst border | verdict |
+|---|---|---|---|
+| .075 | 6.2 | 3.9 | too weak — fill unreadable as a change (dE .006) |
+| **.16 / .14 / .12** | **6.2** | **3.9** | **chosen** |
+| .24 | 5.5 | 3.2 | still legal, noisier |
+| .28 | 5.1 | **2.89** | border fails its own 3:1 |
+
+The binding constraint is not text legibility but *border contrast against the tinted fill the border outlines* — precisely the thing `readingSurfaces` never checked. Both ends are now enforced.
+
 **What C2 changed in production code.** `Theme.kt` gained `feedbackSeeds`, `readingTextSurfaces`, `resolvedFeedback`, `resolvedPalette`, `DefaultLightFeedback` and `WeatherGradientEnd` — a faithful extraction of the inline block in `MukhtabirTheme`, so the test asserts the rendered theme rather than a copy that can drift. `saturatedAnswerBorder` split into pure `saturatedBorderInk` plus a `remember` wrapper.
 
 **Not done in C2.** `NEUTRAL_SELECTED` uses `onSurface` as its tint and was left alone; the ✓/✗ glyph still appears only next to the status label rather than as a trailing affordance. Both are worth a look against screenshots before C3.

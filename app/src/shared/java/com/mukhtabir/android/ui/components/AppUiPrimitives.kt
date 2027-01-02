@@ -35,6 +35,8 @@ object AppControlTokens {
      * Answer fills are read against the question card, so these stay strong enough to
      * separate an answered choice from its container: `NativeContrastTest` asserts an
      * Oklab distance of at least 0.02 from the question surface (0.006 at .075/.06/.08).
+     * Calibrated window is roughly .12-.24; above .24 the tinted fill eats the feedback
+     * border's own 3:1 contrast (2.89 at .28), below .12 the fill stops reading as changed.
      */
     const val correctChoiceTint = .16f
     const val incorrectChoiceTint = .14f
