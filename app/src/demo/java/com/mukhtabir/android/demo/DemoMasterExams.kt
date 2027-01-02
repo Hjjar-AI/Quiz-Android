@@ -192,7 +192,7 @@ internal class DemoMasterExams(
     private fun DemoData.exam(): MasterExamDto {
         val attempt = masterExam
         return MasterExamDto(
-            id = SAMPLE_MASTER_EXAM_ID, name = examName(), status = "active",
+            id = SAMPLE_MASTER_EXAM_ID, name = examName(), status = "active", storedStatus = "published",
             opensAt = Instant.parse("2026-01-01T00:00:00Z").toString(), closesAt = closeAt(clock()).toString(),
             durationMinutes = SAMPLE_MASTER_DURATION, questionCount = attempt?.questions?.size ?: sample.size,
             hasAcknowledged = masterAcknowledged,

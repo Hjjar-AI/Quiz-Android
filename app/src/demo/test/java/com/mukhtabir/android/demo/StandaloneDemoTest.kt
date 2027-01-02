@@ -7,11 +7,13 @@ import android.content.pm.PackageManager
 import android.os.SystemClock
 import com.mukhtabir.android.core.AppPreferences
 import com.mukhtabir.android.core.DownloadedSession
+import com.mukhtabir.android.core.MasterExamRecovery
 import com.mukhtabir.android.core.PendingSessionFinish
 import com.mukhtabir.android.core.SessionDraft
 import com.mukhtabir.android.core.SessionDraftKind
 import com.mukhtabir.android.data.remote.ApiException
 import com.mukhtabir.android.data.remote.ExamSessionDto
+import com.mukhtabir.android.data.remote.MasterExamAnswerRequest
 import com.mukhtabir.android.data.remote.OfflineAnswer
 import com.mukhtabir.android.data.remote.OfflineSelection
 import com.mukhtabir.android.data.remote.PlannerWriteRequest
@@ -22,6 +24,7 @@ import com.mukhtabir.android.data.remote.localizedForDisplay
 import com.mukhtabir.android.data.remote.newMaterial
 import com.mukhtabir.android.data.remote.questionTranslationApplied
 import com.mukhtabir.android.data.remote.translationFor
+import com.mukhtabir.android.ui.masterexams.MasterExamsViewModel
 import com.mukhtabir.android.util.QuestionContentLimits
 import com.mukhtabir.android.util.contentLength
 import java.time.Instant
@@ -414,6 +417,111 @@ class StandaloneDemoTest {
         val display = AppPreferences(context).display.value
         assertEquals("amiri", display.font)
         assertEquals(140, display.readingSize)
+    }
+
+    @Test fun `bundled learner content is reachable with the simulated connection off`() = runBlocking {
+        val store = reopen().apply { setConnected(false) }
+        val content = DemoLearnerContent(store, fixtures)
+        val topic = content.knowledgeMap().items.first()
+        assertTrue(topic.questionIds.isNotEmpty())
+        assertEquals(topic.questionsCount, content.knowledgeDetail(topic.id).questionCount)
+
+        val page = content.cases("", 1, 5)
+        assertTrue(page.total > page.items.size)
+        val sample = page.items.first()
+        val key = requireNotNull(sample.key)
+        val detail = content.caseDetail(key)
+        assertTrue(detail.questions.isNotEmpty())
+        assertTrue(detail.questions.all { it.case?.key == key })
+        assertTrue(content.cases(requireNotNull(sample.title), 1, 5).items.any { it.key == key })
+
+        for (locale in listOf("en", "ar")) {
+            for (document in listOf("manual", "privacy")) {
+                application.assets.open("content/$document.$locale.json").bufferedReader().use {
+                    assertTrue(it.readText().contains("\"sections\""))
+                }
+            }
+        }
+        assertEquals(SAMPLE_USER_ID, content.currentUser().id)
+        content.changePassword("sample", "replacement")
+        assertEquals(SAMPLE_USER_ID, content.currentUser().id)
+    }
+
+    @Test fun `assigned exam resumes offline and freezes exactly one completion`() = runBlocking {
+        val id = SAMPLE_MASTER_EXAM_ID
+        val now = Instant.ofEpochMilli(System.currentTimeMillis())
+        val initialStore = reopen().apply { setConnected(false) }
+        val exams = DemoMasterExams(initialStore, fixtures, { "Sample exam" }) { now }
+        assertEquals(id, exams.notices().items.single().id)
+        assertTrue(MasterExamsViewModel.canStart(exams.detail(id)))
+        assertEquals(409, (runCatching { exams.start(id) }.exceptionOrNull() as ApiException).statusCode)
+        exams.acknowledge(id)
+        assertTrue(exams.notices().items.isEmpty())
+        exams.start(id)
+        val baseline = exams.status(id)
+        exams.start(id)
+        assertEquals(baseline, exams.status(id))
+
+        val page = exams.question(id)
+        val questionId = page.question.id
+        val correct = requireNotNull(fixtures.byId.getValue(questionId).correctAnswer)
+        assertNull(page.question.correctAnswer)
+        assertNull(page.question.explanation)
+        assertNull(page.savedIsCorrect)
+        assertTrue(page.question.translations.values.all { !it.toString().contains("\"explanation\"") })
+        val request = MasterExamAnswerRequest(questionId, correct, sessionId = baseline.sessionId)
+        exams.answer(id, request)
+        assertEquals(409, (runCatching { exams.answer(id, request) }.exceptionOrNull() as ApiException).statusCode)
+
+        val secondId = baseline.questionIds[1]
+        assertEquals(409, (runCatching {
+            exams.goto(id, secondId, baseline.sessionId, secondId)
+        }.exceptionOrNull() as ApiException).statusCode)
+        exams.goto(id, secondId, baseline.sessionId, questionId)
+        val recovery = MasterExamRecovery(id, baseline.sessionId, finishPending = true)
+        initialStore.writeMaster(SAMPLE_USER_ID, recovery).getOrThrow()
+
+        val reopened = reopen()
+        val resumed = DemoMasterExams(reopened, fixtures, { "Sample exam" }) { now.plusSeconds(5) }
+        assertEquals(recovery, reopened.readMaster(SAMPLE_USER_ID).getOrThrow())
+        val status = resumed.status(id)
+        assertEquals(baseline.sessionId, status.sessionId)
+        assertEquals(baseline.deadlineAt, status.deadlineAt)
+        assertEquals(secondId, resumed.question(id).question.id)
+        val result = resumed.finish(id)
+
+        val afterRestart = reopen()
+        val completed = DemoMasterExams(afterRestart, fixtures, { "Sample exam" }) { now.plusSeconds(10) }
+        assertEquals(result, completed.finish(id))
+        assertEquals(result, completed.detail(id).myAttempt)
+        assertEquals(1, result.correctCount)
+        assertEquals(1, result.answeredCount)
+        assertEquals(409, (runCatching { completed.answer(id, request) }.exceptionOrNull() as ApiException).statusCode)
+        val history = DemoHistory(afterRestart)
+        val saved = history.list(1, 20, SAMPLE_USER_ID).items.single { it.tag == "Sample exam" }
+        val frozen = history.detail(saved.id).results.first()
+        assertEquals(questionId, frozen.questionId)
+        assertEquals(correct, frozen.userAnswer)
+        assertEquals(correct, frozen.correctAnswer)
+    }
+
+    @Test fun `assigned exam deadline completes unfinished answers once after reopening`() = runBlocking {
+        val id = SAMPLE_MASTER_EXAM_ID
+        val now = Instant.ofEpochMilli(System.currentTimeMillis())
+        val initial = DemoMasterExams(reopen(), fixtures, { "Timed sample" }) { now }
+        initial.acknowledge(id)
+        initial.start(id)
+        val deadline = Instant.parse(initial.status(id).deadlineAt)
+
+        val reopened = reopen()
+        val expired = DemoMasterExams(reopened, fixtures, { "Timed sample" }) { deadline.plusSeconds(1) }
+        val done = expired.status(id)
+        assertTrue(done.isComplete)
+        val result = expired.finish(id)
+        assertTrue(result.forcedFinish)
+        assertEquals(deadline.toString(), result.finishedAt)
+        assertEquals(0, result.answeredCount)
+        assertEquals(1, DemoHistory(reopened).list(1, 20, SAMPLE_USER_ID).items.count { it.tag == "Timed sample" })
     }
 
     @Test fun `paused quiz retains its exact question across reopening`() = runBlocking {
