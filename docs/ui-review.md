@@ -1,429 +1,407 @@
-# Mukhtabir Android — Deep UI/UX Review
+# Mukhtabir Android — Consolidated UI/UX Review
 
-**Branch:** `arena/0a0fdbcb-quiz-android` · **Date:** 2027-01-02
-**Scope:** every UI file in `:app`, `:shared` and `:demo`, plus resources and design-token contract docs.
-**Method:** full read of all Compose sources + a quantitative token-usage pass. No emulator run — every claim below is traceable to a file and line you can open. Measurements are static (call counts, token values, colour maths), so they are reproducible, not impressionistic.
+**Branch:** `arena/0a0fdbcb-quiz-android` · **Consolidated:** 2027-01-02
+**Sources merged:** **v1** — first-pass review delivered in chat (scores + P0/P1/P2 suggestions) · **v2** — deep file-by-file review (all 339 Kotlin files, resources, demo module).
+
+This document is the single source of truth. Every finding and every suggestion from both passes appears here exactly once, tagged with where it came from. Where v1 and v2 disagreed, v2 wins and the change is recorded in **Appendix C — Corrections log**.
 
 ---
 
-## 0. What was actually reviewed
+## 0. How to read this document
 
-| Area | Files | Lines |
+| Part | What it answers | Use it for |
 |---|---|---|
-| `:app` UI (learner, authoring, ops, shell) | 119 | 13,745 |
-| `:shared` UI (components, theme, learner screens) | 176 | ~16,600 |
-| `:demo` (standalone demo app) | 10 | 1,907 |
-| Tests (UI interaction + domain) | 46 | ~9,000 |
-| **Total Kotlin** | **339** | **43,863** |
+| §1 | Summary + scorecard (v1 → v2 deltas) | Share with stakeholders |
+| §2 | What is genuinely strong | Guard against regressions |
+| §3 | Three structural causes | Understand *why* it feels the way it does |
+| §4 | **Findings register (F/A/B/C/D/E/G, 51 entries)** | The full old + new list, organised by domain |
+| §5 | **Master backlog (P0/P1/P2, deduplicated)** | The actual work, in order |
+| §6 | Screen-by-screen notes | Per-screen implementation reference |
+| §7 | Demo app review (D1–D10) | Demo release prep |
+| §8 | Guardrails | What not to break |
+| §9 | Verification plan | How to prove it worked |
+| App. A | File inventory with verdicts | Coverage proof |
+| App. B | Measurements | Reproducible numbers |
+| App. C | Corrections & retired claims | v1 claims that v2 fixed |
 
-Resources: 1,911 EN strings / 1,910 AR strings (**100% parity** — the only asymmetry is `launcher_name`, intentionally `translatable="false"` and already Arabic), 4 demo question assets (1,995 questions, 3.8 MB), 4 themes.xml variants, 3 startup animators.
+**Origin tags:** `v1` = first chat review only · `v2` = deep review only · `v1+v2` = both passes, merged · `v1→v2` = v1 raised it, v2 refined/changed it.
 
-Design contracts read: `docs/guides/native-ui.md`, `docs/working-rules.md`, `AGENTS.md`, `docs/verification/checklist.md`.
+**Method (v2):** full read of all Compose sources plus a quantitative token-usage pass. No emulator run — every claim is traceable to a file and line you can open.
 
----
-
-## 1. Scorecard
-
-| Dimension | Score | What drives it |
-|---|---|---|
-| Consistency / system discipline | **9 / 10** | 101 of 119 UI files consume `AppLayoutTokens`; only 116 raw `.dp` values exist app-wide and 45 of them are inside the token file itself |
-| Accessibility & RTL | **9 / 10** | 29 `heading()` markers, live regions on every async status, 48 dp targets preserved through all compact visuals, `directionalIcon()` for chevrons/back, per-paragraph bidi resolution in `NativeTextStyle.kt` |
-| **Elegance (visual craft)** | **5.5 / 10** | Page gutter 8 dp, card padding 6/3 dp, section gap 4 dp; one elevation plane; 18 themes that mostly differ by hue, not by composition |
-| **Hierarchy (information design)** | **6 / 10** | 75 uses of `bodySmall` vs 28 `bodyMedium`; `headlineSmall` does page titles *and* hero titles; 81 collapsible `AppSection`s give every screen the same visual weight |
-| UX / flow clarity | **7 / 10** | Recovery-first Home, frozen results, honest write-unknown states are excellent; loading is a spinner 75 times, permission-denied is raw text 12 times, quiz copy leaks engineering vocabulary |
-| **Demo app** | **5 / 10** | Engineering-brilliant (real failure injection, durable recovery), product-thin (shows ~30% of the surface, expires in 17 days, no demo identity) |
-
-**Net:** this is a *well-governed* app whose design system is tuned for density and safety, not for elegance. The gap to a premium feel is not a redesign — it is roughly 14 token values, 3 component decisions, and a demo-content pass.
+**Scope measured:** 339 Kotlin files / 43,863 lines — `:app` 119 UI files (13,745 lines), `:shared` 176 (~16,600), `:demo` 10 (1,907), tests 46. Resources: 1,911 EN / 1,910 AR strings (**100 % translated**), 4 demo assets (1,995 questions, 3.8 MB), 4 `themes.xml` variants, 3 startup animators.
 
 ---
 
-## 2. The one-page verdict
+## 1. Summary and scorecard
 
-Mukhtabir is built like clinical software: precise, recoverable, bilingual-correct, and quiet. That quietness is simultaneously its greatest asset (nothing shouts, nothing lies about state) and its biggest limiter (nothing leads the eye either).
+Mukhtabir is built like clinical software: precise, recoverable, bilingual-correct and quiet. That quietness is both its greatest asset (nothing shouts, nothing lies about state) and its biggest limiter (nothing leads the eye either). The distance to a premium feel is not a redesign — it is roughly **14 token values, 3 component decisions, 1 consistency sweep and a demo-content pass**.
 
-Three structural causes explain almost every elegance/hierarchy complaint:
+### Scorecard: v1 → v2
 
-1. **The spacing scale bottoms out.** `AppSpacing` is `section = 4.dp`, `card = 6.dp`, `content = 3.dp`, `pageSection = 8.dp`, and page gutters are `8.dp` (`Theme.kt:112`, `AppUiPrimitives.kt:59`). At those values a card is closer to its neighbour than its own text is to its border, so grouping reads as a texture rather than as structure.
-2. **The typographic hierarchy is compressed at the top.** Titles are 22/19/17 sp and headlines 34/30/26/… with exactly **4 uses** of any headline role outside a results screen. `headlineSmall` (26 sp) is used for page titles *and* hero titles (`AppLayout.kt:98`, `HomeScreen.kt:329`), so the app's most important card has the same title size as a settings page.
-3. **Every surface is the same surface.** 81 `AppSection` + ~50 `AppCard` instances, one border weight (1 dp), and elevation used in exactly two places (`AppHero` 2 dp, `AppActionPanel` 2 dp). Nothing is above anything else, so the eye has no ladder.
-
-Fix those three and the rest of this document becomes polish.
-
----
-
-## 3. Systemic findings
-
-### S1 — The spacing scale has no air in it (highest leverage)
-
-**Evidence:** `AppSpacing` (`Theme.kt:112-120`), page gutters `pagePadding = 8.dp` / `pageInsets = PaddingValues(8.dp, 6.dp)` (`AppUiPrimitives.kt:58-60`), card insets `6 dp × 3 dp` (`:88-92`).
-
-**Impact:** with 8 dp gutters a 360 dp screen spends 4.4 % on margin; Material guidance is 16 dp (8.9 %). Combined with 3 dp intra-card gaps, dense screens (Question detail, Home, Settings) read as one continuous block of text and chips. This is the single most visible cause of "it feels like a utility, not a product".
-
-**Fix (token-only, no screen edits):**
-
-```kotlin
-data class AppSpacing(
-    val section: Dp = 12.dp,        // was 4   — gap between items inside a card
-    val card: Dp = 12.dp,           // was 6   — horizontal card padding
-    val denseCard: Dp = 10.dp,      // was 4
-    val content: Dp = 8.dp,         // was 3   — control gap (also used as FlowRow gap)
-    val cardVertical: Dp = 10.dp,   // was 3
-    val denseCardVertical: Dp = 8.dp, // was 2
-    val pageSection: Dp = 16.dp,    // was 8   — gap between cards
-)
-// AppUiPrimitives.kt
-val pagePadding = 16.dp
-val pageInsets = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-```
-
-Because 101 files already read these tokens, the entire app re-spaces in one commit. Expect +8–14 % scroll length on list screens; that is the cost of legibility and it is the right trade.
-
-**Watch-outs:** `controlGap` feeds `FlowRow` chip groups — verify chip rows still fit 3-up at fontScale 1.0 on a 360 dp screen; `AppDrawerContent` pins settings above `drawerPinnedMinHeight = 360.dp`, so re-check the drawer on a 640 dp-tall phone afterwards.
-
----
-
-### S2 — Type hierarchy is inverted: the smallest size carries the most content
-
-**Evidence (call counts over `app/src`):**
-
-| Role | 16 sp+ | Notes |
-|---|---|---|
-| `bodyLarge` | 12 | under-used |
-| `bodyMedium` | 28 | should be the default prose size |
-| **`bodySmall`** | **75** | the de-facto body size — 13 sp |
-| `labelLarge/Medium/Small` | 8 / 8 / 10 | 15/14/13 sp |
-| `titleLarge/Medium/Small` | 14 / 31 / 15 | 22/19/17 sp |
-| `headlineSmall` | 4 | page titles + hero titles |
-| `headlineMedium`/`headlineLarge` | 3 / 0 | effectively unused |
-
-`bodySmall` (13 sp) and `labelSmall` (13 sp) are the *same size* (`Theme.kt:192`), so metadata and prose are typographically identical — the eye reads every supporting sentence as a caption.
-
-**Fix:**
-1. Promote explanatory prose from `bodySmall` → `bodyMedium` in the 20-ish highest-traffic places (Home intro/hints, `EmptyState` message, `AppSection` subtitles, quiz hints, library metadata rows). Leave `bodySmall` for genuine footnotes (timestamps, counts, legal).
-2. Give the hero its own heading: `headlineMedium` (30 sp) in `HomeScreen`'s hero title and in `AppPageHeading` when `subtitle == null && action == null`… better: add an explicit `emphasis` parameter rather than inferring.
-3. Raise `bodySmall` from 13 → 14 sp so metadata stops colliding with `labelSmall` at 13 sp. Keep `labelSmall` at 13.
-
----
-
-### S3 — Everything is a card, and all cards are level
-
-**Evidence:** 81 `AppSection` usages, ~50 `AppCard`; `AppCard` is always `AppSurfaces.container` with a 1 dp `outlineVariant` border (`AppLayout.kt:78-92`); only `AppHero` (`shadowElevation = 2.dp`) and `AppActionPanel(ELEVATED)` lift off the page.
-
-**Impact:** On Settings the learner sees 6 identical collapsible cards; on Question detail, 5. Collapsible-everything also hides content that should be seen (explanation, source, associations) and adds a tap to reach it.
-
-**Fix:**
-- Introduce a two-level system: `AppCard` (bordered, flat — for list rows and forms) and `AppPanel` (tonal `surfaceVariant` or 1 dp + 2 dp elevation — for the one thing the screen is about). Convert exactly one panel per screen.
-- Stop collapsing by default where the content is short: `initiallyExpanded = true` for sections whose body is < ~4 lines (explanation on results, source/associations in editors). Keep collapsing for genuinely long forms.
-- Add an elevation ramp so the ladder is explicit: page 0 → card 1 → panel/hero 2 → sheet 8 (`ModalBottomSheet` already supplies its own).
-
----
-
-### S4 — 18 themes, but only one has a composition
-
-**Evidence:** `ThemePreference` has 18 entries (`AppPreferences.kt:14`); radii span 0–12 dp (CONTRAST) to 12–34 dp (BLOSSOM) in `ThemeShapes.kt`; `SuggestedColors.kt` carries three full palettes named after other product categories (`FOOD_DELIVERY`, `FITNESS_TRACKER`, `WEATHER`); only `WEATHER` gets a non-flat background (`Brush.verticalGradient`, `Theme.kt:203`) and its own feedback palette.
-
-**Correction to my earlier report:** the *user-visible* labels are already good — `theme_food_delivery` renders as **Terracotta**, `theme_fitness_tracker` as **Lime**, `theme_weather` as **Sky** (`shared/res/values/strings.xml:1218-1222`). So learners never see the engineering names. This is a code-clarity issue, not a UX one — rename the enum constants (`TERRACOTTA`, `LIME`, `SKY`, `SAGE`, `PLUM`) with a migration for the stored preference string.
-
-The real UX issue is different: **18 options is a decision tax**, and the default is `IRIS` (`AppPreferences.kt:78-80`) with no `SYSTEM` default, so a learner who never opens Appearance gets a lavender brand they did not choose.
-
-**Fix:**
-- Default to `SYSTEM`; let the first launch inherit the OS.
-- Curate the picker to 6: `SYSTEM`, `PARCHMENT` (light), `DARK`, `CONTRAST`, plus two accents. Move the rest behind the existing "More themes" `AppSection` (already there — just shrink the core list).
-- Give every theme the same *two* identity knobs so they feel authored rather than re-tinted: a background treatment (flat or gradient, as WEATHER has) and a hero treatment. Right now WEATHER is the only theme that cannot be mistaken for a recolour.
-- Clamp radii: `AppShapes` should never produce 34 dp containers next to 0 dp buttons; cap the container role at 20 dp and control at 12 dp for all themes.
-
----
-
-### S5 — Learning feedback is quieter than the thing being learned
-
-**Evidence:** `AppControlTokens` (`AppUiPrimitives.kt:35-45`): `correctChoiceTint = .075f`, `incorrectChoiceTint = .06f`, `selectedChoiceTint = .08f`; `answerFeedbackBorderWidth = 1.dp` while `selectedBorderWidth = 2.dp` (`:104-108`). Choice surfaces are 11 % / 5.5 % blends of background toward text (`Theme.kt:130-138`).
-
-**Impact:** on a warm Stone background, a 7.5 % success tint over an already-warm surface is nearly invisible; the *selected* state is louder than the *correct* state, which inverts the priority of a study app. The `saturatedAnswerBorder()` helper (`QuestionCards.kt`) already boosts saturation by 0.20 — a good idea applied at the wrong weight.
-
-**Fix:**
-- `correctChoiceTint` .075 → **.16**, `incorrectChoiceTint` .06 → **.14**, `selectedChoiceTint` .08 → **.12**.
-- `answerFeedbackBorderWidth` 1 dp → **2 dp** (equal to selection), and keep the saturated-border treatment.
-- Add a 16–20 dp check/cross glyph at the trailing edge of the answered row — colour alone is not a signal for ~8 % of male learners.
-- Keep `contrastInk`'s 4.5 ratio audit; the tints are light so ink will stay safe, but re-run the Existing `NativeContrastTest`.
-
----
-
-### S6 — Four idioms for "something is wrong", and recovery copy is engineer-speak
-
-**Evidence:** `AppStatus` (inline row + icon), `ErrorState` (tinted card + retry), `AppBanner` (5 % tint bar, used in shells), and `AppRecoveryPanel` (`AppPresentation.kt`) all express failure. `RecoveryPanel` currently renders four independent action buttons. Copy examples: *"The refresh response was interrupted. Write a question first."*, *"A lost response leaves the saved change available for recovery."* (`shared/res/values/strings.xml`), `demo_loss_hint`, `author_write_unknown`.
-
-**Impact:** the app's genuine recovery engineering is invisible, because a learner reading "write-unknown" does not know that their answer is safe. The four stacked buttons also produce the widest, least-scannable component on Home.
-
-**Fix:**
-- One recovery surface: keep `AppRecoveryPanel` as the *only* panel, and make it say what happened + what is safe + one primary action + one "details" disclosure (not four peer buttons).
-- Rewrite the recovery strings in learner language: *"Your last answer is saved on this device. We couldn't confirm it with the server, so it will sync when you're back online."* Keep the technical phrasing behind a "Details" disclosure for operators.
-- Retire `AppBanner` from screens that also render `AppStatus`; a single screen should not have two failure chrome elements.
-- Route transient successes (`SAVED`, `DELETED`, `rating saved`) through the shell `SnackbarHost` — currently only 9 references to Snackbar app-wide while `AppStatus(SUCCESS)` is used inline in dozens of places, which shifts layout on every save.
-
----
-
-### S7 — Navigation scale is the biggest unresolved structural risk
-
-**Evidence:** 4 primary destinations (`AppPrimaryNavigation.kt`) + **56 composable routes** (`AppNavGraph.kt`) + a drawer of **~40 destinations in 8 `MoreSection`s** (`AppDestinationCatalog.kt`). On a phone the drawer is: pinned Settings → 8 collapsible headers → rows, with only LEARN and REVIEW expanded by default.
-
-**Impact:** the primary tab bar promises simplicity; the drawer delivers an admin console. For an admin, everything is two taps and fine. For a learner, the drawer is a wall of collapsed folders where *Bookmarks* appears both as a tab and (in some catalogs) as a drawer row — a duplication that makes the tab look redundant.
-
-**Fix:**
-- Reduce to 5 sections: **Learn** (Library, Planner, Offline, Knowledge, Cases), **Review** (Mistakes, Fragile, History, Analytics, Activity), **Exams** (Master exams, Notices), **Account** (Profile, Settings, Sessions, About/Help), **Tools** (everything authoring/moderation/admin, collapsed by default and only rendered when the user holds the capability).
-- Filter the drawer by capability *before* building sections, so a learner never sees an empty "Admin" folder. `AppDestinationCatalog` already carries the capability model — apply it to the section list.
-- Remove Bookmarks from the drawer (it is a tab).
-- Add a count badge to Review rows (due now / mistakes open / fragile). `AppDrawerItem` needs one `badge: String?` parameter; the counts already exist in `attemptSummary()` and `srsDueCount()`.
-
----
-
-### S8 — Permission-denied is a bare `Text` in 12 screens
-
-**Evidence:** the same one-liner appears in `ActiveAccountsScreen.kt:81`, `AdminAccountScreen.kt:61`, `OperatorTools.kt:102`, `ContentManagementScreen.kt:58`, `ManagedContentScreen.kt:72`, `TagManagementScreen.kt:163`, `ExamDraftLibrary.kt:259`, `ExamResultsPicker.kt:25`, `ExamReviewScreen.kt:201`, `AuthoringDraftsScreen.kt:36`, `ExamCsvScreen.kt:51`, `TransferScreen.kt:81`:
-
-```kotlin
-if (!canManage) { Text(stringResource(R.string.error_forbidden)); return }
-```
-
-**Impact:** unauthorised routes render an unformatted red-less string with no page title, no chrome, no way back other than system back. It is the only place in the app where the design system is bypassed entirely.
-
-**Fix:** one shared `AppDeniedState(title, message, onBack)` built on `AppPageHeading` + `EmptyState(prominent = true)` + a Back action. Replace all 12 call sites; it is a mechanical, low-risk change with visible payoff in operator demos.
-
----
-
-### S9 — Loading is always a spinner, never a shape
-
-**Evidence:** 75 `AppLoadingIndicator()` calls; 12 `PullToRefresh`; zero skeleton/shimmer components. `AppLoadingIndicator` is a 3-dot pulse (`AppLoadingIndicator.kt`).
-
-**Impact:** on Home (which fans out to 6 services: bookmarks, questions, tips, analytics, planner, notices — `DashboardViewModel`), first paint is greeting + a spinner, so the most-designed screen starts as its least-designed state. On the Library and History lists, a spinner replaces a list that has known geometry.
-
-**Fix:** add `AppSkeletonRow`/`AppSkeletonCard` (a `Modifier.placeholder`-style pulsing `surfaceVariant` block, respecting reduced motion) and use it for exactly three surfaces: Home hero + Today tiles, Library list, History list. Everything else can keep the spinner. This is the single cheapest "premium" upgrade in the app.
-
----
-
-### S10 — Small consistency debts
-
-| # | Issue | Evidence | Fix |
+| Dimension | v1 | v2 | Why it moved |
 |---|---|---|---|
-| a | Hardcoded rank colours bypass the theme | `GroupsScreen.kt:265-267` — `Color(0xFF996800)`, `Color(0xFF646F7F)`, `Color(0xFF99582C)` | add `AppDataColors.rankGold/Silver/Bronze` and derive with `contrastInk` |
-| b | 116 raw `.dp` outside tokens | 45 in `AppUiPrimitives` (fine), 71 scattered across 24 files | sweep the ~20 that are layout-structural (`AppScrollIndicator` 6, `AppLoadingIndicator` 6, `AnalyticsCharts` 6, `EmptyState` 72, `LoginScreen` 96, `AppThemePicker` 72) into the token file |
-| c | Selectors use three different idioms | chips (`AppModeSelector`), radio lists (`AppFilterOptions`), and `ExposedDropdownMenu` (`AppSelectField`) | document which idiom maps to which cardinality (±3 chips, 4–8 radios, 9+ sheet/dropdown) in `native-ui.md` and enforce it in review |
-| d | 68 confirmation dialogs | app-wide | audit for the ~15 that are `TextButton`-only confirm/cancel; adopt `AppConfirmationButton(destructive=…)` consistently — it exists (`AppUiPrimitives.kt:153`) but is barely used |
-| e | `AppSection` title is `titleSmall` inside a `titleSmall` header row | `AppLayout.kt:155-158` | with S2's spacing bump this becomes legible; no code change needed beyond the type promotion |
-| f | App background is flat everywhere except WEATHER | `Theme.kt:203` | give LIGHT/DARK a 2 % vertical gradient — cheap depth that makes cards read as raised without shadows |
+| Consistency / system discipline | 9 | **9** | Held. 101 of 119 UI files consume `AppLayoutTokens`; only 71 raw `.dp` outside the token file |
+| Accessibility & RTL | 9 | **9** | Held. 29 `heading()` markers, live regions on every async status, 48 dp targets under all compact visuals |
+| Elegance (visual craft) | 6 | **5.5** | Down: v2 quantified the compression (`bodySmall` 75 uses vs 28) and found 71 raw dp. Partly offset — v2 found theme *labels* are already good (see App. C) |
+| Hierarchy (information design) | 6 | **6** | Held. 81 `AppSection`s, one border weight, elevation used twice in 5,330 lines of components |
+| UX / flow clarity | 7 | **7** | Held. Recovery-first Home and frozen results are excellent; spinner 75× and bare-text denials 12× pull it back |
+| Demo app | — | **5** | New in v2. Engineering-brilliant, product-thin: 30 % surface, expires in 17 days, no demo identity |
+
+### The three causes (v2 sharpened what v1 described)
+
+1. **The spacing scale bottoms out.** `AppSpacing` = section **4**, card **6/3**, content **3**, pageSection **8**; page gutters **8** (`Theme.kt:112`, `AppUiPrimitives.kt:58`). A card is closer to its neighbour than its text is to its border — grouping reads as texture.
+2. **Type is compressed at the top, overloaded at the bottom.** Titles 22/19/17 sp, headlines 34/30/26 sp with **4** uses of any headline role outside a results screen; `bodySmall` (13 sp) does the work of body text **75 times**, and equals `labelSmall` at 13 sp.
+3. **Every surface is the same surface.** 81 `AppSection` + ~50 `AppCard`, one 1 dp border, elevation in exactly two places (`AppHero`, `AppActionPanel`). No visual ladder.
 
 ---
 
-## 4. Screen-by-screen
+## 2. Strengths (preserve these)
 
-### 4.1 Launch & auth
-`StartupBrand.kt` (650 ms scale 0.92→1 + RTL clip sweep, max 224 dp) is genuinely good and the only "brand moment" in the app. `AppLaunchLayout` (520 dp max form width, IME padding) is correct. `LoginScreen.kt` centres a 96 dp tinted wordmark, tagline, then a form card with 20 dp padding.
-**Issues:** the form card's 20 dp padding is the app's only 20 dp value (everything else is 6/8/12/16); the tagline sits on `background` while the card sits on `surface`, so the lockup is slightly disconnected. **Fix:** use `pagePadding` + a `bodyLarge` tagline, and add a 4 dp rise to the card via the new panel elevation.
-
-### 4.2 Home (`HomeScreen.kt`, 528 lines)
-Structure is excellent and recovery-first, which is the right product decision: greeting + streak chip + refresh → hero (single CTA, optional 112 dp ring) → secondary text actions → Today metrics (due / mistakes / fragile) → Overview, Exams, Recent, Activity, Tips as collapsible `DashboardCard`s in a 1–2 column `LazyVerticalGrid`.
-**Issues:** the hero title changes identity with state (Practice / Study now / Offline / Library / Master exams), so the screen's most prominent word changes meaning; there is no persistent "what is this app for" line. **Fix:** keep a stable hero label ("Today's practice") and move the changing text into the subtitle + CTA; that keeps a recognisable anchor while preserving recovery ordering.
-**Also:** the Tips card is loaded via `LaunchedEffect { load(TIPS) }` while Overview is force-expanded — two different eager-load strategies in one screen. Pick one (expand = fetch).
-
-### 4.3 Library & detail (`QuestionLibraryScreen.kt`, `QuestionLibraryComponents.kt`, `QuestionDetailScreen.kt`)
-Filter chips → list of `QuestionListCard` (chevron, 3-line clamped markdown, 120 dp image cap, metadata chips) → optional selection footer pinned at ≥420 dp × fontScale → split pane at ≥900 dp. Selection/practice footer is a strong pattern.
-**Issues:** `QuestionListCard` shows up to 5 metadata chips (category, difficulty, unverified, context, plus bookmark actions) above a 3-line question — metadata outweighs content. **Fix:** collapse to `category · difficulty` and move unverified into the card's leading edge as a dot. Also `select_question_number` renders a checkbox labelled with the question id above the question text — put selection in the trailing slot instead.
-
-### 4.4 Quiz (`QuizScreen.kt` 476, `QuizViewModel.kt` 1 793, `QuizSetupContent`, `QuizQuestionContent`, `QuizSessionChrome`, `QuizResultsContent`)
-The strongest flow in the app: pinned setup/results at ≥420 dp, auto-advance 600 ms gated by preference, recall pre-answer gate, bilingual comparison, confidence (1–3) and reflection captured at reveal, stable-width clock, question map, finish sheet.
-**Issues:** Pause is an action-row button competing with Next (it should be a header icon); confidence is three chips inside a collapsible `AppSection` labelled "Confidence prompt" — a *required* step should not live behind a disclosure; setup asks mode → count → scope → source as four collapsible cards, so starting a quiz is up to 6 taps.
-**Fix:** confidence → segmented control directly under the choices, always visible, required marked with an asterisk-style hint; Pause → `AppIconButton` in the session header; setup → 2 steps (mode+count, scope) with scope collapsed by default.
-
-### 4.5 Results & review
-`LearningPresentation.kt` (277) + `SessionResultReview` + `FrozenQuestionReview`: bold display-small percentage, banding at ≥80 / ≥50, frozen snapshots only, split-pane review at ≥900 dp, bottom-sheet reader below it. Correct and rare — most apps let live data mutate a finished result.
-**Issues:** the review §"Session details" is a `AppSection` collapsed by default while the explanation below it is expanded; on a wrong answer the learner most wants *their* answer vs *correct* answer, which is currently two separated chips. **Fix:** merge your-answer/correct-answer into one comparison row above the explanation, and expand details only when a reflection exists.
-
-### 4.6 Bookmarks / Mistakes / Fragile / History
-Four near-identical paged list screens (`BookmarksScreen` 350, `MistakesScreen` 197, `FragileScreen` 191, `HistoryScreen` 215) with the same `Load → Empty/Error → List → Pagination` shape and the same `AppPracticeFooter` pattern.
-**Issue:** the four screens are separate implementations of one template, and `LearnerSectionSwitcher` (52 lines) already proves the shared-chrome approach works. **Fix:** extract `AppPagedQuestionList` (state holder + list + footer + pagination) and re-point all four; this also fixes the duplicated empty-state copy.
-
-### 4.7 Analytics & Activity (`AnalyticsScreen` 252, `AnalyticsCharts` 214, `ActivityScreen` 138, `AppActivityCalendar` 196)
-Charts are drawn on `Canvas` with real RTL mirroring, tap-to-inspect, a TalkBack-equivalent `AppSection` of daily values, and `clearAndSetSemantics` on the geometry. This is best-in-class accessibility for a chart in a Compose app.
-**Issues:** chart heights are fixed (120/90/160 dp) regardless of column width, and the inspect hint text ("tap to inspect") permanently occupies a line. **Fix:** derive height from `maxWidth` (aspect-ratio bands), and only render the hint until the first selection.
-
-### 4.8 Planner (`PlannerScreen` 284, `PlannerViewModel` 283)
-Draft/conflict/restore handling with value-vs-server comparison cards is exactly right for a plan editor.
-**Issue:** the screen is a single `verticalScroll` `Column` where the editor *replaces* the overview in the same column (`if (editing) editorScroll else overviewScroll`), so entering edit mode loses the plan's context entirely, and the primary action sits below the conflict card. **Fix:** keep the plan summary pinned above the editor; move Save to a pinned footer (the same `AppPracticeFooter` idea already used in the Library).
-
-### 4.9 Offline study (`OfflineStudyScreen` 456)
-Download selection → pack list → local practice → sync. The frozen-time + receipt model is the most impressive engineering in the repo, and the UI surfaces it honestly (`pendingPacks`, uncertain uploads, `demo_lose_upload` simulation).
-**Issue:** the screen's five states (select / downloading / pack list / session / finished) share one visual language, so "you have unsynced answers" looks like a normal list row. **Fix:** give unsynced packs a distinct leading status glyph + a summary banner at the top ("2 packs waiting to sync").
-
-### 4.10 Profile / Settings / About / Manual
-`ProfileScreen` (190) — avatar, role chip, stats, admin entries; `LearnerSettings` (89) — Lists/Practice/Feedback/Appearance/Language/Connection as 6 collapsible sections; `ReadingComfortSettings` (143) — live `QuestionTextCard` + `AnswerChoice` preview with a full-screen preview dialog; `FullContent.kt` — HTML manual rendered through `AndroidView` with a search that normalises Arabic (`arabicSearchKey`).
-**Issues:** Settings repeats "Appearance" → "Theme" → picker → Reading; three levels for one intent. `AboutScreen` is a flat list of `Text` (7 lines, no cards, no version block styling) — the only unstyled screen in the app. **Fix:** Settings → Appearance merges theme + reading into one section with the live preview inline (delete the extra "Theme" heading); `AboutScreen` gets a brand block (wordmark, version chip, build chip) and `AppCard` rows for Help/Privacy.
-
-### 4.11 Authoring (`QuestionEditorScreen` 331 + 566-line VM, `MarkdownField` 135, `ExamDraftLibrary` 344, `MasterExamEditorScreen` 254 + 674-line VM)
-Validation → `DraftValidationUi` → `DraftValidatedField` with bring-into-view and focus request on the first invalid field, repeated submit re-focuses. This is better than most commercial editors. Markdown toolbar (14 actions, horizontally scrollable, memory-only cursor) is well scoped.
-**Issues:** the editor is 6+ stacked `AppSection`s with Save/Preview in the heading `action`; at 200 % text the heading action stacks *below* the title (correct) but the Save button then sits far from the last field. **Fix:** pinned footer with Save + unsaved-changes indicator; keep the heading action for Preview only.
-
-### 4.12 Ops / admin (`AdminUsersScreen`, `PermissionsScreen` 401, `ContentManagementScreen` 250, `TagManagementScreen` 251, `ModerationScreen` 248, `OperatorTools` 215, `VerificationStatsScreen` 164, `ManagedContentScreen` 206, `ActiveAccountsScreen` 110, `AdminAccountScreen` 153, `TransferScreen` 484, `ExamCsvScreen` 113, `DeviceSessionsScreen` 91)
-Consistent page heading + lazy list + section discipline; `PermissionsScreen`'s role-vs-override capability grouping is a genuine information-design achievement (401 lines of dense policy, still scannable).
-**Issues:** all of S8 (bare forbidden text), plus the densest screens in the app are exactly the ones that kept the tightest spacing — with 4 dp section gaps, `PermissionsScreen` and `ContentManagementScreen` are walls. These benefit most from S1.
-**Fix:** S1 + S8 + a `AppDenseListRow` for permission rows (label left, state chip right, 48 dp).
-
-### 4.13 Knowledge, Cases, Groups, Categories, Notices
-`KnowledgeMapScreen` (204) has filters + mastery bars + progress; `ClinicalCasesScreen` (194) lists cases and their ordered questions; `GroupsScreen` (285) has a leaderboard and the only hardcoded colours (S10a); `CategoriesScreen` (296) has inline icon/colour pickers with live chips; `NoticesScreen` (117) mixes notices with study-reminder controls.
-**Issue:** `NoticesScreen` combines two unrelated intents (read announcements / configure reminders) on one page. **Fix:** reminders belong in Settings → Notifications; Notices stays read-only.
-
----
-
-## 5. Demo app deep dive (`:demo`, 10 files, 1,907 lines)
-
-The demo is a **separate installable APK** (`com.mukhtabir.android.demo`, no `INTERNET` permission — verified by `StandaloneDemoTest`), with a sealed `AtomicFile` store, real failure injection, and its own expiry gate. As an artifact it is impressive. As a *demo of the product* it under-sells badly.
-
-### D1 — ⚠️ It expires in 17 days
-`DemoExpiry.lastDay = LocalDate.of(2027, 1, 19)` (`DemoExpiry.kt:6`), cut off at Damascus midnight. Today is 2027-01-02. After that date `DemoActivity` renders a single `AppPageHeading` — "Demo expired" + the last day — with **no reset, no purchase path, no contact, no branding**. Anyone with the APK installed is dead-ended until they reinstall a newer build.
-**Action:** bump `lastDay` before any store/TestFlight hand-off, and make the expired screen useful: wordmark + "This preview ended on …" + a primary "Get the current version" action + a secondary "View sample questions" that opens the offline study path.
-
-### D2 — It exercises ~30 % of the product
-`DemoShell.kt` maps 14 `Destination`s. Reachable: Home, Library, Question detail, Practice, Bookmarks, History/Mistakes/Fragile (section switcher), Analytics/Activity, Planner, Offline study, Profile, Settings, Demo Connection.
-**Unreachable:** Notices, Knowledge map, Clinical cases, Categories, Groups/leaderboard, Master exams (all modes), authoring/editor, drafts, moderation, tags, content management, permissions, admin users, verification stats, device sessions, transfer/CSV, Help/Manual/Privacy/About, change password, server setup, onboarding.
-**Action:** seed and enable at least — one assigned master exam with results, one notice, one knowledge object with 3 linked questions, one clinical case, one group with a leaderboard — and surface Help/Manual (the assets already exist in `:shared`). Those five add narrative without adding code paths.
-
-### D3 — The sample history is one day old, so the analytics look broken
-`DemoFixtures.seed()` creates exactly one completion (3 questions, 2 correct, 105 s) dated *yesterday*, bookmarks the first 3 questions, and one 4-question offline pack.
-Consequences: `DemoAnalytics.streakHistory` returns 1 activity day → the Home heatmap is a single column; `userPerformance` has one point → the line chart is a dot with an axis; `categoryMastery` has 1–3 categories → the mastery card is nearly empty; streak = 1.
-**Action:** seed a deterministic 21-day ramp (mixed accuracy 45–85 %, 1–2 sessions some days, 2 rest days, a 6-day current streak) generated from a fixed seed so screenshots and tests stay stable.
-
-### D4 — Two of four question sources lack categories; three lack difficulty
-`medicine_year_5.json` and `pretest_psychiatry14.json` carry `category`/`category_name`; `reviewed_questions.json` (547) and `behavioral_and_syrian_board_2026.json` (475) do not. Only `pretest` carries `difficulty`; `DemoFixtures.loadQuestions` forces blank difficulty to `"medium"`, so 1,495 of 1,995 questions are "medium" — the difficulty filter and the difficulty analytics are effectively single-valued. No asset carries `verified`, so the "Unverified" warning chip never appears.
-**Action:** back-fill category + difficulty + a sample of `verified=false` on the two flat datasets (a 20-line script over the JSON), otherwise three features look unimplemented in the demo.
-
-### D5 — The demo's best feature is hidden two taps deep
-"Demo Connection" (toggle connection; arm a lost read / answer / finish / upload response) is a drawer row under **Account**. This is the single most compelling thing the demo proves — durable recovery — and a reviewer will never find it.
-**Action:** put it on Home as a persistent demo strip (chips: `Online ● / Offline`, `Fail next: read · answer · finish · upload`) when `BuildConfig.FLAVOR == demo`, or at minimum add a Home card "Try breaking the app". Also: on Home, the demo passes `onOpenAssignedExam = {}` and `onOpenExam = {}` — those CTAs are dead ends in the demo; hide them when the services are empty.
-
-### D6 — Nothing on screen says "demo"
-Every surface is production-faithful, including the top bar (`demo_app_title` = "Mukhtabir Demo" only on the Home tab). Screenshots taken in the demo are indistinguishable from real learner data.
-**Action:** a small `Demo` status chip in the drawer header and a thin tinted strip on Home ("Sample data · resets anytime"), plus `demo_app_title` used consistently in the session/results chrome.
-
-### D7 — The demo cannot validate the production drawer
-`demoDrawerDestinations` filters `AppDestinationCatalog.moreDestinations` down to 14 mapped routes, so the drawer shows ~3 sections and ~8 rows. The production drawer is 8 sections / ~40 rows with collapsed groups. **The exact screen that most needs UX validation is the one the demo cannot show.** After S7 lands, the demo should mirror the 5-section structure regardless of route mapping (disabled rows for unavailable features, with a "not in demo" hint) so the drawer gets exercised at real scale.
-
-### D8 — Language switch and reset restart the activity
-`DemoActivity.restart()` uses `FLAG_ACTIVITY_NEW_TASK or CLEAR_TASK` then `finish()` for both reset and language change, which discards the nav stack and replays the splash. For a language switch that is defensible (locale re-attach); for reset it means the learner lands back on Home with a splash they did not ask for. **Action:** reset should stay put and re-emit state; only locale changes should recreate.
-
-### D9 — No UI test coverage in the demo module
-`StandaloneDemoTest.kt` (493 lines) is excellent on domain behaviour (expiry boundary, one-shot failures, receipt idempotency, paused-session continuity, reset semantics) but there is **zero Compose UI test** for `DemoShell`/`DemoActivity`, while `:app` and `:shared` have `ScreenPlatformInteractionTest`, `SharedComponentInteractionTest`, `AppNavigationInteractionTest`, `QuizQuestionInteractionTest`. **Action:** one Robolectric Compose test that opens the drawer, navigates 3 destinations, arms a failure, and asserts the banner + recovery panel appear.
-
-### D10 — Small demo friction
-- `DemoSessions.start` throws `409` if *any* session for that mode exists, including a paused one; the demo therefore needs a resume path before a re-start. `QuizSetupContent` does show a resumable card, but the error copy for a 409 mid-demo is generic.
-- `studyNow()` builds IDs from `fixtures.byId.keys` (a `HashMap` set) with `review + all`, so question order is non-deterministic between runs.
-- `DemoConnections` lets you arm *all four* failures at once; the resulting state (e.g. lost read + lost finish) is very hard to interpret. Consider a single "inject failure" scenario picker instead of four switches.
-- The demo reset copy ("Replace your demo progress…") does not say the app will restart.
-
----
-
-## 6. Prioritised backlog
-
-### P0 — do these first (highest elegance-per-line)
-| # | Change | Files | Effort |
+| # | Strength | Evidence | Origin |
 |---|---|---|---|
-| 1 | Spacing scale bump (S1) | `Theme.kt`, `AppUiPrimitives.kt` | S (2 files, app-wide effect) |
-| 2 | Type promotion: prose `bodySmall`→`bodyMedium` in ~20 hot spots; `bodySmall` 13→14 sp; hero title → `headlineMedium` (S2) | `Theme.kt` + ~20 screens | M |
-| 3 | Feedback strength: choice tints .16/.14/.12, answer border 2 dp, ✓/✗ glyph (S5) | `AppUiPrimitives.kt`, `QuestionCards.kt` | S |
-| 4 | `AppDeniedState` + replace 12 bare forbidden texts (S8) | new component + 12 files | S |
-| 5 | Demo: bump `lastDay`, seed 21-day history, back-fill categories/difficulty, surface Demo Connection on Home (D1–D5) | `DemoExpiry.kt`, `DemoFixtures.kt`, assets, `DemoShell.kt` | M |
-| 6 | Default theme `SYSTEM`; curate picker to 6 with "More" (S4) | `AppPreferences.kt`, `AppThemePicker.kt` | S |
+| S-1 | RTL + Arabic correctness beyond the norm | `directionalIcon()` on every chevron/back; per-paragraph bidi resolution in `NativeTextStyle.kt`; Arabic line-height floors (1.6× body, 1.3× headings) from real font metrics | v1+v2 |
+| S-2 | 48 dp targets preserved under compact visuals | `secondaryVisualHeight = 36.dp` inside a 48 dp target (`AppButtons.kt`, `AppUiPrimitives.kt`) | v1+v2 |
+| S-3 | Accessibility is load-bearing, not decorative | 29 `heading()`, `liveRegion` on every async status, `stateDescription` on collapsibles/theme tiles, `clearAndSetSemantics` on decorative canvas | v1+v2 |
+| S-4 | Recovery-first Home ordering | exam recovery → ordinary recovery → completion error → pending packs → study now (`HomeScreen.kt`) | v1+v2 |
+| S-5 | Frozen results / reveal rules | `SessionResultReview` + `FrozenQuestionReview` render snapshots only; recall hides choices until a written answer exists | v1+v2 |
+| S-6 | Contract-enforced contrast | `contrastInk` at 4.5/3.0 audited on every derived surface; `NativeContrastTest` guards it | v2 |
+| S-7 | Honest write states | `pending`/`uncertain`/`reviewed` flows survive process death; `EditorRecovery`, `SessionDraftStore` | v2 |
+| S-8 | Chart accessibility | every chart ships an `AppSection` of equivalent daily values + tap-to-inspect with RTL mirroring (`AnalyticsCharts.kt`) | v2 |
+| S-9 | Reading comfort is real | live `QuestionTextCard` + `AnswerChoice` preview with full-screen modal (`ReadingComfortSettings.kt`) | v2 |
+| S-10 | Validation ergonomics in authoring | `DraftValidatedField` brings the first invalid field into view and re-focuses it on every failed submit | v2 |
+| S-11 | String discipline | 1,911 / 1,910 parity, 100 % translated, the only gap is intentionally `translatable="false"` | v2 |
+| S-12 | Demo's failure injection with durable receipts | one-shot failures, idempotent upload receipts, paused-session continuity (`StandaloneDemoTest`) | v2 |
+
+---
+
+## 3. Findings register
+
+51 entries, grouped by domain. Severity: **P0** blocks the "premium" impression · **P1** visible craft damage · **P2** polish. Nothing here is a correctness bug.
+
+### A — Foundations (theme, type, spacing, surfaces)
+
+| ID | Finding | Evidence | Sev | Origin |
+|---|---|---|---|---|
+| **A01** | Spacing scale too tight; page gutters 8 dp (Material suggests 16), card padding 6/3 dp, section gap 4 dp | `Theme.kt:112-120`, `AppUiPrimitives.kt:58-60` | P0 | v1+v2 |
+| **A02** | Type hierarchy inverted: `bodySmall` carries most prose (75 uses vs `bodyMedium` 28, `bodyLarge` 12) | call counts across `app/src` | P0 | v1+v2 |
+| **A03** | `bodySmall` (13 sp) and `labelSmall` (13 sp) are the same size — metadata and prose are typographically identical | `Theme.kt:192` | P1 | v1→v2 |
+| **A04** | One heading size for two jobs: `headlineSmall` (26 sp) titles both page headings and the Home hero | `AppLayout.kt:98`, `HomeScreen.kt:329` | P0 | v1+v2 |
+| **A05** | Headlines effectively unused: 4 `headlineSmall`, 3 `headlineMedium`, 0 `headlineLarge` | call counts | P1 | v2 |
+| **A06** | Flat hierarchy: one 1 dp border on every card; elevation exists only on `AppHero` (2 dp) and `AppActionPanel` (2 dp) | `AppLayout.kt:78-92`, `AppHero.kt` | P0 | v1+v2 |
+| **A07** | 18 theme variants is a decision tax; default is `IRIS`, so a learner who never opens Appearance gets a brand they did not choose | `AppPreferences.kt:14,78-80` | P1 | v1→v2 |
+| **A08** | Radii range 0–12 dp (`CONTRAST`) to 12–34 dp (`BLOSSOM`) — shapes cannot be a shared signature | `ThemeShapes.kt` | P1 | v1+v2 |
+| **A09** | Only `WEATHER` gets a compositional identity (vertical gradient background + own feedback palette); the other 17 are recolours | `Theme.kt:203-206` | P2 | v2 |
+| **A10** | No single brand accent or signature moment — no rule, glyph or motif that recurs across screens | whole-app read | P2 | v1 |
+| **A11** | App background is flat everywhere except one theme; cards therefore rely on borders alone for separation | `Theme.kt:203` | P2 | v2 |
+
+### B — Learning feedback (the study loop)
+
+| ID | Finding | Evidence | Sev | Origin |
+|---|---|---|---|---|
+| **B01** | Choice feedback too subtle: correct tint .075, incorrect .06, selected .08 | `AppUiPrimitives.kt:39-41` | P0 | v1+v2 |
+| **B02** | Answered rows get a 1 dp border while merely *selected* rows get 2 dp — priority inverted | `AppUiPrimitives.kt:104-108` | P1 | v2 |
+| **B03** | Answer state is colour-only; no check/cross glyph | `QuestionCards.kt` | P1 | v2 |
+| **B04** | On results, "your answer" and "correct answer" sit in separate chips while the generic details section is *expanded* and the explanation is above it | `SessionResultReview.kt` | P1 | v2 |
+| **B05** | Confidence is a required step but lives inside a collapsible `AppSection` labelled "Confidence prompt" | `LearningSelectors.kt` | P1 | v1→v2 |
+| **B06** | Quiz setup is four collapsible cards (mode → count → scope → source) — up to 6 taps to start | `QuizSetupContent.kt` | P1 | v1→v2 |
+| **B07** | Pause competes with Next in the same action row instead of living in the session header | `QuizSessionChrome.kt` | P2 | v1→v2 |
+
+### C — State, feedback and loading
+
+| ID | Finding | Evidence | Sev | Origin |
+|---|---|---|---|---|
+| **C01** | Four idioms express failure: `AppStatus`, `ErrorState`, `AppBanner`, `AppRecoveryPanel` | `AppStatus.kt`, `ErrorState.kt`, `AppPresentation.kt` | P1 | v2 |
+| **C02** | Recovery copy is engineer-speak ("write-unknown", "The refresh response was interrupted") so genuine safety engineering is invisible | `shared/res/values/strings.xml` | P1 | v1→v2 |
+| **C03** | `AppRecoveryPanel` renders up to four peer buttons — the widest, least scannable component on Home | `AppPresentation.kt` | P1 | v1→v2 |
+| **C04** | Transient successes render inline as `AppStatus(SUCCESS)` (shifting layout) while Snackbar is referenced only 9× app-wide | grep across `app/src` | P2 | v1→v2 |
+| **C05** | Loading is a 3-dot spinner 75× with zero skeletons; Home fans out to 6 services and first paint is greeting + spinner | `AppLoadingIndicator.kt`, `DashboardViewModel.kt` | P1 | v1→v2 |
+| **C06** | Chart "tap to inspect" hint permanently occupies a line even after the learner has used it | `AnalyticsCharts.kt` | P2 | v2 |
+
+### D — Navigation
+
+| ID | Finding | Evidence | Sev | Origin |
+|---|---|---|---|---|
+| **D01** | 4 tabs promise simplicity; the drawer delivers 8 sections / ~40 destinations | `AppDestinationCatalog.kt`, `AppDrawerContent.kt` | P0 | v1+v2 |
+| **D02** | Bookmarks appears as both a primary tab and a drawer row | `AppDestinationCatalog.kt` | P1 | v1+v2 |
+| **D03** | No count badges (due now / mistakes open / fragile) although every count already exists | `AppDrawerItem` has no badge slot | P1 | v1+v2 |
+| **D04** | Drawer sections are built before capability filtering, so empty/irrelevant folders can render | `AppDrawerContent.kt` | P1 | v2 |
+| **D05** | 56 nav routes vs 4 tabs — the mismatch is structural, not cosmetic | `AppNavGraph.kt` | P1 | v2 |
+
+### E — Consistency and idioms
+
+| ID | Finding | Evidence | Sev | Origin |
+|---|---|---|---|---|
+| **E01** | Permission denied is a bare `Text("Forbidden")` with no page frame in **12 screens** — the only place the design system is bypassed | `ActiveAccountsScreen:81`, `AdminAccountScreen:61`, `OperatorTools:102`, `ContentManagementScreen:58`, `ManagedContentScreen:72`, `TagManagementScreen:163`, `ExamDraftLibrary:259`, `ExamResultsPicker:25`, `ExamReviewScreen:201`, `AuthoringDraftsScreen:36`, `ExamCsvScreen:51`, `TransferScreen:81` | P0 | v2 |
+| **E02** | Hardcoded rank colours bypass the theme | `GroupsScreen.kt:265-267` | P2 | v2 |
+| **E03** | 116 raw `.dp`; 45 legitimately in the token file, ~71 scattered across 24 files | grep | P2 | v2 |
+| **E04** | Three selector idioms coexist (chips / radio lists / exposed dropdown) with no documented rule | `AppModeSelector`, `AppFilterOptions`, `AppSelectField` | P2 | v2 |
+| **E05** | 68 confirmation dialogs; `AppConfirmationButton(destructive=…)` exists but is barely used | `AppUiPrimitives.kt:153` | P2 | v2 |
+| **E06** | `AppTextButton` is used for real actions *and* dismissals, flattening the action hierarchy | broad usage | P2 | v1 |
+| **E07** | `NoticesScreen` mixes reading announcements with configuring study reminders | `NoticesScreen.kt` | P2 | v2 |
+| **E08** | `AboutScreen` is 7 unformatted `Text` lines — the only unstyled screen | `AboutScreen.kt` | P2 | v2 |
+| **E09** | Settings nests Appearance → Theme → picker → Reading (three levels for one intent) and has no search | `LearnerSettings.kt` | P2 | v1+v2 |
+
+### F — Screen structure
+
+| ID | Finding | Evidence | Sev | Origin |
+|---|---|---|---|---|
+| **F01** | Home hero label changes with state (Practice / Study now / Offline / Library / Master exams) — the screen's most prominent word changes meaning | `HomeScreen.kt` | P0 | v1+v2 |
+| **F02** | Home uses two eager-load strategies (Tips forced, Overview force-expanded) | `HomeScreen.kt` | P2 | v2 |
+| **F03** | Bookmarks / Mistakes / Fragile / History are four separate implementations of one paged-list template | 4 files, ~950 lines | P1 | v2 |
+| **F04** | Planner edit mode replaces the overview in the same column and Save sits below the conflict card | `PlannerScreen.kt` | P1 | v2 |
+| **F05** | `QuestionListCard` shows up to 5 metadata chips above a 3-line question — metadata outweighs content | `QuestionListCard.kt` | P1 | v2 |
+| **F06** | Question selection renders as a checkbox labelled with the question id *above* the question text | `QuestionListCard.kt` | P2 | v2 |
+| **F07** | Library filters lack an active-count badge; the page subtitle repeats card content | `QuestionLibraryScreen.kt` | P2 | v1 |
+| **F08** | Practice setup uses mode chips only; no descriptions or per-mode question counts | `PracticeLauncher.kt` | P2 | v1 |
+| **F09** | `EmptyState` uses one generic icon everywhere; no domain icons (library / mistakes / bookmarks / offline) | `EmptyState.kt` | P2 | v1 |
+| **F10** | At 200 % text the editor heading action stacks below the title, so Save drifts far from the last field | `QuestionEditorScreen.kt` | P1 | v2 |
+| **F11** | Unsynced offline packs are visually identical to normal rows | `OfflineStudyScreen.kt` | P1 | v2 |
+| **F12** | The densest screens (Permissions 401, Content management 250, Tag management 251) inherit the tightest spacing — walls of rows | `PermissionsScreen.kt` et al. | P1 | v2 |
+| **F13** | Chart heights are fixed (120/90/160 dp) regardless of column width | `AnalyticsCharts.kt` | P2 | v2 |
+| **F14** | No onboarding; recovery states appear without ever having been explained | whole app | P2 | v1 |
+
+### G — Demo app (`:demo`, 10 files, 1,907 lines)
+
+| ID | Finding | Evidence | Sev | Origin |
+|---|---|---|---|---|
+| **G01** | ⚠️ Expires **2027-01-19** — 17 days from today — and the expired screen is a dead end (no reset, no CTA, no branding) | `DemoExpiry.kt:6`, `DemoActivity.kt` | P0 | v2 |
+| **G02** | Exercises ~30 % of the product: 14 destinations; no master exams, knowledge, cases, groups, notices, authoring, admin, device sessions, transfer, Help/Manual/About, change password | `DemoShell.kt` | P0 | v2 |
+| **G03** | Sample history is one day old (1 completion, 3 questions) so the streak heatmap is one column and the analytics line is a dot | `DemoFixtures.seed()` | P0 | v2 |
+| **G04** | 1,495 of 1,995 questions are "medium" (3 of 4 assets lack difficulty), 2 of 4 lack categories, none has `verified` — difficulty filters and analytics look broken | assets + `DemoFixtures.loadQuestions` | P0 | v2 |
+| **G05** | The demo's best feature (failure injection) is a drawer row under Account, two taps deep | `DemoShell.kt` | P1 | v2 |
+| **G06** | Nothing on screen says "demo"; screenshots are indistinguishable from real learner data | demo strings | P1 | v2 |
+| **G07** | `demoDrawerDestinations` filters to 14 routes → ~3 sections, so the demo cannot validate the production drawer (the screen that most needs it) | `DemoShell.kt:73-75` | P1 | v2 |
+| **G08** | Reset and language change both recreate the activity with `CLEAR_TASK`, replaying the splash and discarding the nav stack | `DemoActivity.restart()` | P2 | v2 |
+| **G09** | Zero Compose UI tests in `:demo` while `:app`/`:shared` have four interaction suites | `app/src/demo/test` | P1 | v2 |
+| **G10** | Demo friction: 409 on re-start when a paused session exists; `studyNow()` order is non-deterministic; four failure switches can be armed at once; reset copy doesn't warn about the restart | `DemoSessions`, `DemoCatalog`, `DemoConnections` | P2 | v2 |
+
+---
+
+## 4. Master backlog
+
+Every suggestion from both passes, deduplicated and ordered. Nothing from v1 was dropped; items v2 superseded are marked.
+
+### P0 — highest elegance-per-line
+
+| ID | Action | Covers | Origin | Effort | Files |
+|---|---|---|---|---|---|
+| **B01** | **Spacing bump** — page 8→16 dp, pageSection 8→16, section 4→12, card 6→12, denseCard 4→10, content 3→8, cardVertical 3→10, denseCardVertical 2→8 | A01 | v1+v2 | S (2 files, app-wide) | `Theme.kt`, `AppUiPrimitives.kt` |
+| **B02** | **Type promotion** — prose `bodySmall`→`bodyMedium` in ~20 hot spots; `bodySmall` 13→14 sp; hero + emphasis page titles → `headlineMedium` | A02, A03, A04, A05 | v1+v2 | M | `Theme.kt` + ~20 screens |
+| **B03** | **Feedback strength** — correct .075→.16, incorrect .06→.14, selected .08→.12; answer border 1→2 dp; add ✓/✗ glyph | B01, B02, B03 | v1+v2 | S | `AppUiPrimitives.kt`, `QuestionCards.kt` |
+| **B04** | **`AppDeniedState`** — one component (page heading + prominent empty state + Back), replace all 12 bare forbidden texts | E01 | v2 | S | new + 12 files |
+| **B05** | **Stable Home hero label** — fixed anchor ("Today's practice"), changing text moves to subtitle + CTA | F01 | v1+v2 | S | `HomeScreen.kt` |
+| **B06** | **Drawer to 5 capability-filtered sections** — Learn / Review / Exams / Account / Tools(collapsed, capability-gated); drop Bookmarks duplication; add count badges | D01, D02, D03, D04, D05 | v1+v2 | M | `AppDestinationCatalog.kt`, `AppDrawerContent.kt`, `AppDrawer.kt` |
+| **B07** | **Demo release readiness** — bump `lastDay`; make the expired screen useful; seed 21-day history; back-fill category/difficulty/verified; surface failure injection on Home; add a demo badge | G01, G02, G03, G04, G05, G06 | v2 | M | `DemoExpiry.kt`, `DemoFixtures.kt`, assets, `DemoShell.kt` |
+| **B08** | **Default theme `SYSTEM`**; curate picker to 6 with the existing "More themes" disclosure | A07 | v1→v2 | S | `AppPreferences.kt`, `AppThemePicker.kt` |
 
 ### P1 — the craft pass
-| # | Change | Files | Effort |
-|---|---|---|---|
-| 7 | Two-level surface system (`AppCard` flat / `AppPanel` raised) + elevation ramp; expand short sections by default (S3) | `AppLayout.kt` + ~10 screens | M |
-| 8 | Drawer to 5 capability-filtered sections + review count badges + drop Bookmarks duplication (S7) | `AppDestinationCatalog.kt`, `AppDrawerContent.kt`, `AppDrawer.kt` | M |
-| 9 | One recovery surface, one success channel (Snackbar), plain-language copy (S6) | `AppPresentation.kt`, `ErrorState.kt`, strings | M |
-| 10 | Skeleton loading for Home / Library / History (S9) | new `AppSkeleton.kt` + 3 screens | S |
-| 11 | Quiz: Pause → header icon, confidence → visible segmented control, setup 4 cards → 2 steps | `QuizScreen.kt`, `QuizSetupContent.kt`, `QuizQuestionContent.kt` | M |
-| 12 | `AppPagedQuestionList` extraction across Bookmarks/Mistakes/Fragile/History | 4 screens + new component | M |
-| 13 | Planner: pinned summary + pinned footer (4.8) | `PlannerScreen.kt` | S |
-| 14 | `AboutScreen` brand block + `AppCard` rows | `AboutScreen.kt` | S |
+
+| ID | Action | Covers | Origin | Effort | Files |
+|---|---|---|---|---|---|
+| **B09** | **Two-level surfaces** — `AppCard` (flat, bordered) vs `AppPanel` (tonal/raised, one per screen) + explicit elevation ramp page 0 → card 1 → panel/hero 2 → sheet 8 | A06, A11 | v1+v2 | M | `AppLayout.kt` + ~10 screens |
+| **B10** | **Expand short sections by default** — anything under ~4 lines (explanations, source, associations); keep collapsing for long forms | A06 (part), B04 | v1→v2 | S | `AppLayout.kt` call sites |
+| **B11** | **One recovery surface, one success channel** — single `AppRecoveryPanel` with plain-language copy + a "Details" disclosure; move transient successes to the shell Snackbar | C01, C02, C03, C04 | v1+v2 | M | `AppPresentation.kt`, `ErrorState.kt`, strings |
+| **B12** | **Skeleton loading** for Home hero + Today tiles, Library, History; keep the spinner elsewhere; respect reduced motion | C05 | v1→v2 | S | new `AppSkeleton.kt` + 3 screens |
+| **B13** | **Claim the hero** — saturated hero container, distinct heading role, one accent rule; a hero-shaped signature | A04, A10 | v1+v2 | S | `AppHero.kt`, `HomeScreen.kt` |
+| **B14** | **Radius clamp** — containers ≤20 dp, controls ≤12 dp across all 18 themes | A08 | v1→v2 | S | `ThemeShapes.kt` |
+| **B15** | **Quiz flow** — Pause → header icon; confidence → always-visible segmented control; setup 4 cards → 2 steps | B05, B06, B07 | v1→v2 | M | `QuizScreen.kt`, `QuizSetupContent.kt`, `QuizQuestionContent.kt`, `QuizSessionChrome.kt` |
+| **B16** | **Answer comparison row** — your answer vs correct answer in one row above the explanation; expand details only when a reflection exists | B04 | v2 | S | `SessionResultReview.kt` |
+| **B17** | **`AppPagedQuestionList`** extraction across Bookmarks / Mistakes / Fragile / History | F03 | v2 | M | 4 screens + new component |
+| **B18** | **Planner** — keep the plan summary pinned above the editor; Save to a pinned footer | F04 | v2 | S | `PlannerScreen.kt` |
+| **B19** | **`QuestionListCard`** — 2 metadata chips (category · difficulty); unverified becomes a leading dot; selection into the trailing slot | F05, F06 | v2 | S | `QuestionListCard.kt` |
+| **B20** | **Dense admin rows** — `AppDenseListRow` (label left, state chip right, 48 dp) for Permissions / Content / Tags | F12 | v2 | S | new + 3 screens |
+| **B21** | **Editor footer** — pinned Save + unsaved indicator; heading action keeps Preview only | F10 | v2 | S | `QuestionEditorScreen.kt` |
+| **B22** | **Offline sync banner** + distinct glyph on unsynced packs | F11 | v2 | S | `OfflineStudyScreen.kt` |
+| **B23** | **Demo parity** — mirror the 5-section drawer with disabled "not in demo" rows; add one Compose UI test for the demo shell | G07, G09 | v2 | M | `DemoShell.kt`, new test |
 
 ### P2 — polish and identity
-| # | Change |
+
+| ID | Action | Covers | Origin |
+|---|---|---|---|
+| **B24** | Limit `AppTextButton` to dismissals/secondary links; real actions become buttons | E06 | v1 |
+| **B25** | Domain icons for `EmptyState` (library / mistakes / bookmarks / offline / search) | F09 | v1 |
+| **B26** | Library: active-filter count badge; page-only subtitle | F07 | v1 |
+| **B27** | Practice setup: mode cards with one-line descriptions and per-mode question counts | F08 | v1 |
+| **B28** | Settings: search + merge Appearance/Theme/Reading into one section | E09 | v1+v2 |
+| **B29** | Move study-reminder controls from Notices to Settings → Notifications | E07 | v2 |
+| **B30** | `AboutScreen` brand block + `AppCard` rows | E08 | v2 |
+| **B31** | `AppDataColors.rankGold/Silver/Bronze`; delete hardcoded colours | E02 | v2 |
+| **B32** | Token sweep of ~20 structural raw dp (`EmptyState` 72, `LoginScreen` 96, `AppThemePicker` 72, scroll indicator, loading indicator, chart geometry) | E03 | v2 |
+| **B33** | Document the selector rule in `native-ui.md` (±3 chips, 4–8 radios, 9+ sheet/dropdown) and enforce in review | E04 | v2 |
+| **B34** | Audit the 68 dialogs; adopt `AppConfirmationButton(destructive=…)` consistently | E05 | v2 |
+| **B35** | Per-theme composition — background treatment for all themes, not just WEATHER | A09 | v2 |
+| **B36** | Brand signature — accent rule under page headings, hero entry motion | A10 | v1 |
+| **B37** | Charts — aspect-ratio heights; dismiss the inspect hint after first use | C06, F13 | v2 |
+| **B38** | Home — one eager-load strategy (expand = fetch) | F02 | v2 |
+| **B39** | 3 coach marks on first Home visit (one per recovery type), dismissible, never repeated | F14 | v1 |
+| **B40** | Demo reset keeps its place instead of recreating; single "inject failure" scenario picker; warn about the restart in copy | G08, G10 | v2 |
+
+### Coverage check — every v1 suggestion accounted for
+
+| v1 item | Where it landed |
 |---|---|
-| 15 | Per-theme identity: background treatment for all themes, radii clamped ≤20 dp, rename legacy enum constants (S4) |
-| 16 | Brand moments: accent rule under page headings, a signature hero shape, motion on hero entry |
-| 17 | Charts: aspect-ratio heights, dismiss the inspect hint after first use (4.7) |
-| 18 | `QuestionListCard`: 2 metadata chips, selection into trailing slot (4.3) |
-| 19 | Settings: merge Appearance + Theme + Reading; move reminder controls out of Notices (4.10, 4.13) |
-| 20 | 3 coach marks on first Home visit (one per recovery type), dismissible and never repeated |
+| P0.1 Bump spacing | **B01** |
+| P0.2 Strengthen hero | **B13** (+ A04 in B02) |
+| P0.3 Stabilise Home hero label | **B05** |
+| P0.4 Simplify drawer 8→5, remove Bookmarks dup, add badges | **B06** |
+| P1.1 Cut themes to 6, limit radii | **B08** (themes) + **B14** (radii) |
+| P1.2 Single brand accent | **B13** + **B36** |
+| P1.3 Elevation scale | **B09** |
+| P1.4 Choice tint .12–.15 + 1.5–2 dp border | **B03** (v2 refined to .14–.16 and 2 dp) |
+| P1.5 Limit `AppTextButton` | **B24** |
+| P1.6 Domain `EmptyState` icons | **B25** |
+| P2.1 Practice mode cards w/ descriptions + counts | **B27** |
+| P2.2 Quiz Pause icon + confidence segmented control | **B15** |
+| P2.3 Library filter badge + page-only subtitle | **B26** |
+| P2.4 Settings search + Reading section | **B28** |
+| P2.5 Single recovery panel + plain copy + Snackbar | **B11** |
+| P2.6 3 coach marks | **B39** |
+| P2.7 Skeleton loading for Home | **B12** (extended to Library, History) |
 
 ---
 
-## 7. Guardrails — do not lose these in the redesign
+## 5. Screen-by-screen
 
-1. **Recovery ordering on Home.** Exam recovery → ordinary recovery → completion error → pending packs → study now is a safety contract, not a layout choice.
-2. **Frozen results.** `SessionResultReview`/`FrozenQuestionReview` must keep rendering snapshots, never live service data.
-3. **Contrast enforcement.** `contrastInk` at 4.5/3.0 and the `NativeContrastTest` are load-bearing; every tint change must re-run them.
-4. **48 dp targets under compact visuals.** `secondaryVisualHeight = 36.dp` inside a 48 dp target is the pattern to keep.
-5. **Arabic line-height floors** (1.6× body, 1.3× headings) and the `labelMinimumRatio` computed from real font metrics.
-6. **Chart semantics.** The `AppSection` of daily values beside every chart is what makes the charts accessible; keep it when heights change.
-7. **One scroll owner per surface.** `AppBottomSheet` and the detail panes deliberately establish a single bounded scroll; don't nest.
-8. **Write-unknown honesty.** Never optimistically clear a pending write; the demo tests exist to protect this.
+### 5.1 Launch & auth
+`StartupBrand` (650 ms scale 0.92→1 + RTL clip sweep, max 224 dp) is the app's only true brand moment and is genuinely good. `AppLaunchLayout` (520 dp form width, IME padding) is correct. `LoginScreen` centres a 96 dp tinted wordmark, tagline, then a card with 20 dp padding — **the app's only 20 dp value**; the tagline sits on `background` while the card sits on `surface`, so the lockup reads slightly disconnected. → B01 + B09.
+
+### 5.2 Home (`HomeScreen.kt`, 528 lines)
+Recovery-first structure is right: greeting + streak chip + refresh → hero (single CTA, optional 112 dp ring) → secondary text actions → Today (due / mistakes / fragile) → Overview, Exams, Recent, Activity, Tips as collapsible `DashboardCard`s in a 1–2 column grid.
+Issues: hero label instability (F01 → B05); inconsistent eager loading (F02 → B38); first paint is a spinner (C05 → B12).
+
+### 5.3 Library & detail (`QuestionLibraryScreen` 329, `QuestionLibraryComponents` 193, `QuestionDetailScreen` 243)
+Filter chips → `QuestionListCard` list (chevron, 3-line clamped markdown, 120 dp image cap, metadata chips) → selection footer pinned at ≥420 dp × fontScale → split pane at ≥900 dp. The selection/practice footer is a strong, reusable pattern.
+Issues: metadata density (F05 → B19); checkbox placement (F06 → B19); filter badge + subtitle (F07 → B26).
+
+### 5.4 Quiz (`QuizScreen` 476 + `QuizViewModel` 1 793 + 14 supporting files)
+The strongest flow in the app: pinned setup/results at ≥420 dp, 600 ms auto-advance gated by preference, recall pre-answer gate, bilingual comparison, confidence + reflection captured at reveal, stable-width clock, question map, finish sheet.
+Issues: confidence hidden behind a disclosure (B05 → B15); up to 6 taps to start (B06 → B15); Pause in the action row (B07 → B15).
+
+### 5.5 Results & review (`LearningPresentation` 277, `SessionResultReview`, `FrozenQuestionReview`)
+Frozen snapshots only, split-pane review ≥900 dp, bottom-sheet reader below. The details section is expanded while the answer comparison is scattered (B04 → B16).
+
+### 5.6 Bookmarks / Mistakes / Fragile / History (~950 lines total)
+Four implementations of one template: load → empty/error → list → pagination, all with `AppPracticeFooter`. `LearnerSectionSwitcher` (52 lines) proves shared chrome works. → B17.
+
+### 5.7 Analytics & Activity (`AnalyticsScreen` 252, `AnalyticsCharts` 214, `ActivityScreen` 138, `AppActivityCalendar` 196)
+Best-in-class chart accessibility (RTL mirroring, tap-to-inspect, parallel daily-values section, decorative canvas hidden from AT). Fixed heights and a permanent hint are the only craft issues (F13, C06 → B37).
+
+### 5.8 Planner (`PlannerScreen` 284, `PlannerViewModel` 283)
+Draft/conflict/restore with draft-vs-server comparison is exactly right. Edit mode replacing the overview, and Save below the conflict card, are the problems (F04 → B18).
+
+### 5.9 Offline study (`OfflineStudyScreen` 456)
+Frozen-time + receipt model is the most impressive engineering in the repo, surfaced honestly. Unsynced packs look like ordinary rows (F11 → B22).
+
+### 5.10 Profile / Settings / About / Manual
+`ProfileScreen` 190, `LearnerSettings` 89 (6 collapsible sections), `ReadingComfortSettings` 143 (live preview + full-screen modal — excellent), `FullContent` (HTML manual through `AndroidView`, Arabic-normalising search).
+Settings nests three levels for one intent and has no search (E09 → B28). `AboutScreen` is the only unstyled screen (E08 → B30).
+
+### 5.11 Authoring
+`QuestionEditorScreen` 331 + 566-line VM, `MarkdownField` 135 (14 actions, memory-only cursor), `ExamDraftLibrary` 344, `MasterExamEditorScreen` 254 + 674-line VM. Validation ergonomics beat most commercial editors. Save drifting far from the last field at 200 % text is the flaw (F10 → B21).
+
+### 5.12 Ops / admin (13 screens, ~2,400 lines)
+`PermissionsScreen` (401 lines of dense policy, still scannable) is a genuine information-design achievement. But all 12 bare-text denials live here (E01 → B04) and the densest screens inherit the tightest spacing (F12 → B20 + B01).
+
+### 5.13 Knowledge / Cases / Groups / Categories / Notices
+Knowledge map has filters + mastery bars; cases list their ordered questions; `GroupsScreen` owns the only hardcoded colours (G/E02 → B31); Categories has inline icon/colour pickers with live chips; Notices mixes reading with reminder config (E07 → B29).
 
 ---
 
-## 8. How to verify the changes
+## 6. Demo app (`:demo`, 10 files, 1,907 lines)
 
-- `./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest :demo:testDebugUnitTest` — the interaction suites cover 48 dp targets, headings, live regions and RTL mirroring; the spacing bump will surface any layout assumption that breaks.
-- Manual matrix after P0: 360×640 @ 1.0 and 2.0 fontScale, AR and EN, light + dark + `CONTRAST`, one phone / one tablet (rail ≥600 dp, split pane ≥900 dp).
-- Re-check specifically: drawer pinning at `drawerPinnedMinHeight`, session pinned layout at `sessionPinnedMinHeight`, chip `FlowRow` wrapping at `content = 8.dp`, and `PullToRefresh` threshold after `pageInsets` grows.
-- Difficulty filter and analytics after demo back-fill (D4): the difficulty chip row should show three non-zero buckets.
+A separate installable APK (`com.mukhtabir.android.demo`, no `INTERNET` permission — verified by test), sealed `AtomicFile` store, real failure injection, own expiry gate. Impressive as an artifact, under-sold as a demo of the product.
+
+| ID | Finding | Action |
+|---|---|---|
+| **D1** | Expires 2027-01-19 (17 days); expired screen is a dead end | Bump `lastDay`; wordmark + "ended on …" + "Get the current version" + "Browse sample questions" |
+| **D2** | ~30 % of the product reachable (14 destinations) | Seed + enable one assigned exam, one notice, one knowledge object, one case, one group; surface Help/Manual (assets already ship) |
+| **D3** | One-day sample history → broken-looking analytics | Deterministic 21-day ramp (45–85 % accuracy, 2 rest days, 6-day current streak), fixed seed |
+| **D4** | 1,495/1,995 questions "medium"; 2 of 4 assets lack categories; none has `verified` | Back-fill via a small JSON script |
+| **D5** | Failure injection hidden under Account | Home demo strip (online/offline + "fail next") gated to the demo flavour; hide `onOpenAssignedExam`/`onOpenExam` dead CTAs |
+| **D6** | No demo identity on screen | Demo chip in the drawer header + "Sample data" strip on Home |
+| **D7** | Filtered drawer can't validate production scale | Mirror the 5-section structure with disabled "not in demo" rows |
+| **D8** | Reset/language both `CLEAR_TASK` to splash | Reset stays in place; only locale recreates |
+| **D9** | No Compose UI test in `:demo` | One Robolectric test: open drawer, navigate 3, arm a failure, assert banner + recovery |
+| **D10** | 409 on re-start with a paused session; non-deterministic `studyNow()` order; four switches armable at once; reset copy silent on restart | Single scenario picker; deterministic ordering; copy fix |
 
 ---
 
-## Appendix A — file inventory and verdict
+## 7. Guardrails — do not lose these
+
+1. **Recovery ordering on Home** is a safety contract, not a layout choice.
+2. **Frozen results** — `SessionResultReview`/`FrozenQuestionReview` must keep rendering snapshots, never live service data.
+3. **Contrast enforcement** — `contrastInk` at 4.5/3.0 and `NativeContrastTest` are load-bearing; every tint change re-runs them.
+4. **48 dp targets under compact visuals** — `secondaryVisualHeight = 36.dp` inside a 48 dp target is the pattern.
+5. **Arabic line-height floors** (1.6× body, 1.3× headings) and `labelMinimumRatio` computed from real font metrics.
+6. **Chart semantics** — the parallel daily-values section beside every chart survives any height change.
+7. **One scroll owner per surface** — `AppBottomSheet` and detail panes deliberately bound their own scroll.
+8. **Write-unknown honesty** — never optimistically clear a pending write; the demo tests exist to protect this.
+
+---
+
+## 8. Verification plan
+
+- `./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest :demo:testDebugUnitTest` — the interaction suites cover 48 dp targets, headings, live regions and RTL mirroring; the spacing bump surfaces any layout assumption that breaks.
+- Manual matrix after P0: 360×640 at fontScale 1.0 and 2.0, AR + EN, light + dark + `CONTRAST`, one phone and one tablet (rail ≥600 dp, split ≥900 dp).
+- Re-check specifically: drawer pinning at `drawerPinnedMinHeight`, session pinned layout at `sessionPinnedMinHeight`, chip `FlowRow` wrapping now that `content = 8.dp`, and the `PullToRefresh` threshold after `pageInsets` grows.
+- Demo after B07: difficulty chips show three non-zero buckets; streak heatmap shows ≥14 columns; expired screen offers a path forward.
+
+---
+
+## Appendix A — File inventory and verdicts
 
 ### Theme (9 files)
-| File | Verdict |
-|---|---|
-| `theme/Theme.kt` (226) | Strong palette + contrast engine; **spacing and type scale are the two fixes** |
-| `theme/ThemeShapes.kt` (47) | Good semantic mapping; radii unbounded (0–34 dp) |
-| `theme/AppFonts.kt` (56) | Variable/static handling is correct; 7 fonts is generous but harmless |
-| `theme/SuggestedColors.kt` (93) | Full schemes; legacy product-named constants |
-| `theme/PreferenceColors.kt` (48) | Derived containers audited by contrast; good |
-| `theme/ReadingComfort.kt` (37) | Size/leading/width/paragraph scaling; excellent |
-| `theme/ThemeLabels.kt` (28) | Labels already user-friendly (colour names) |
-| `theme/AppDataColors.kt` (28) | Data-viz colours; needs rank gold/silver/bronze (S10a) |
-| `theme/NativeContrast.kt` (20) | The reason the app never has unreadable text |
+`Theme.kt` (226) — strong palette + contrast engine; spacing and type scale are the fixes · `ThemeShapes.kt` (47) — good semantic mapping, radii unbounded · `AppFonts.kt` (56) — correct variable/static handling · `SuggestedColors.kt` (93) — full schemes, legacy product-named constants · `PreferenceColors.kt` (48) — derived containers, contrast-audited · `ReadingComfort.kt` (37) — excellent · `ThemeLabels.kt` (28) — labels already user-friendly · `AppDataColors.kt` (28) — needs rank colours · `NativeContrast.kt` (20) — the reason text is never unreadable.
 
 ### Components (70 files, 5,330 lines)
-Structural, all healthy: `AppLayout`, `AppUiPrimitives`, `AppButtons`, `AppHero`, `AppPresentation`, `LearningPresentation`, `LearningQuestionReader`, `LearningSelectors`, `LearningLabels`, `QuestionCards`, `QuestionListCard`, `QuestionImage`, `QuestionContext`, `BilingualQuestionComparison`, `FrozenQuestionReview`, `SessionResultReview`, `AnswerChoice` path, `AppStatus`, `EmptyState`, `ErrorState`, `AppLoadingIndicator`, `AppProgressBar`, `AppActivityCalendar`, `AnalyticsCharts`, `AppScrollIndicator`, `AppBottomSheet`, `AppMenus`, `AppFilterOptions`, `AppSearchPicker`, `AppTextField`, `MarkdownText`, `MarkdownField`, `MarkdownExtensions`, `AuthoringFields`, `AuthoringQuestionPreview`, `EditorSectionsMenu`, `EditorRecoveryControls`, `OperatorReport`, `AppDrawer`, `AppBackBar`, `AppLaunchLayout`, `AppThemePicker`, `AppMotion`, `AppHaptics`, `AppDateField`, `AppCategoryField`, `CategoryIcons`, `ClinicalCaseContext`, `LocaleChoices`, `DirectionalIcon`, `NativeTextStyle`, `LifecycleState`, `ScreenBusyEffect`, `BlockedBackHandler`, `RefreshOnResume`, `PullToRefresh`, `PagedLearningQuestions`, `PracticeLauncher`, `LearnerSectionSwitcher`, `QuestionLanguageSelector`, `LearningQuestionChips`, `StartupBrand`, `AppWritingText`, `ChoiceVisualState`, `AppSuccessText`, `IconLookup`, `MaterialIcons`, `SharedComponentPreviews` (179 — the design-system reference screen; keep it current).
-Needing change: `AppUiPrimitives` (tokens/tints), `AppLayout` (surface levels), `AppPresentation` (recovery panel), `QuestionCards` (feedback), `EmptyState` (message size), `AppThemePicker` (curation), `AppDrawer`/`AppDrawerContent` (sections/badges).
+Healthy: `AppLayout`, `AppButtons`, `AppHero`, `AppPresentation`, `LearningPresentation`, `LearningQuestionReader`, `LearningSelectors`, `LearningLabels`, `QuestionCards`, `QuestionListCard`, `QuestionImage`, `QuestionContext`, `BilingualQuestionComparison`, `FrozenQuestionReview`, `SessionResultReview`, `AppStatus`, `EmptyState`, `ErrorState`, `AppLoadingIndicator`, `AppProgressBar`, `AppActivityCalendar`, `AppScrollIndicator`, `AppBottomSheet`, `AppMenus`, `AppFilterOptions`, `AppSearchPicker`, `AppTextField`, `MarkdownText`, `MarkdownField`, `MarkdownExtensions`, `AuthoringFields`, `AuthoringQuestionPreview`, `EditorSectionsMenu`, `EditorRecoveryControls`, `OperatorReport`, `AppDrawer`, `AppBackBar`, `AppLaunchLayout`, `AppMotion`, `AppHaptics`, `AppDateField`, `AppCategoryField`, `CategoryIcons`, `ClinicalCaseContext`, `LocaleChoices`, `DirectionalIcon`, `NativeTextStyle`, `LifecycleState`, `ScreenBusyEffect`, `BlockedBackHandler`, `RefreshOnResume`, `PullToRefresh`, `PagedLearningQuestions`, `PracticeLauncher`, `LearnerSectionSwitcher`, `QuestionLanguageSelector`, `LearningQuestionChips`, `StartupBrand`, `AppWritingText`, `ChoiceVisualState`, `IconLookup`, `MaterialIcons`, `SharedComponentPreviews` (179 — the design-system reference screen; keep it current).
+Needing change: `AppUiPrimitives` (tokens, tints), `AppLayout` (surface levels), `AppPresentation` (recovery panel), `QuestionCards` (feedback), `EmptyState` (message size, icons), `AppThemePicker` (curation), `AppDrawer` / `AppDrawerContent` (sections, badges).
 
 ### Learner screens `:shared` (34 files)
-Home (528) ● Library (329 + 193 + 295 VM) ● Detail (243 + 147 VM) ● Quiz (476 + 1 793 VM + 284 + 187 + 118 + 131 + 230 + 290 + 84 + 65 + 112 + 88 + 66 + 41) ● Bookmarks (350) ● Mistakes (197) ● Fragile (191) ● History (215 + 197) ● Analytics (252 + 214 + 138 + 113 + 52) ● Planner (284 + 283 + 36 + 31) ● Offline (456 + 383) ● Profile (190 + 101) ● Settings (89 + 143) ● Tips (62) ● Feedback (191 + 161).
+Home 528 · Library 329 + 193 + 295 VM · Detail 243 + 147 VM · Quiz 476 + 1 793 VM + 284 + 187 + 118 + 131 + 230 + 290 + 84 + 65 + 112 + 88 + 66 + 41 · Bookmarks 350 · Mistakes 197 · Fragile 191 · History 215 + 197 · Analytics 252 + 214 + 138 + 113 + 52 · Planner 284 + 283 + 36 + 31 · Offline 456 + 383 · Profile 190 + 101 · Settings 89 + 143 · Tips 62 · Feedback 191 + 161.
 
 ### `:app` screens (119 files)
-Auth/launch (Login 135, ServerSetup 261, ChangePassword 208, AuthViewModel 225) ● App root (MukhtabirApp 202, MainActivity, Application) ● Navigation (AppNavGraph 620, AppRoutes 44, AppNavigationState 11, AuthenticatedAppShell 142) ● Questions/authoring (Editor 331 + 566 VM, Image 153 + 193 VM, Drafts 92, Translation 49, Association 84, Knowledge creator 97) ● Master exams (Screen 391, Editor 254 + 674 VM, Review 346, Draft library 344, Results picker 64, Target picker 126, CSV 113, Summary 52, Validation 53) ● Admin (Users 173 + 184, Permissions 401, Content 250 + 335, Tags 251, Moderation 248 + 203, Managed 206 + 244, Account 153 + 147, Active accounts 110, Verification 164, Operator tools 215) ● Knowledge (Map 204, Detail 110, Cases 194 + 131, Case stem 123, Reader 41) ● Groups (285) ● Categories (296) ● Notices (117) ● Sessions (91 + 73) ● Transfer (484 + 362 + 59) ● About/manual (47, 126) ● Settings (51 + 83 + 74 + 80) ● Previews (179).
+Auth 4 (135 / 261 / 208 / 225) · Root 3 (`MukhtabirApp` 202) · Navigation 4 (`AppNavGraph` 620) · Questions/authoring 7 (331 + 566 VM) · Master exams 9 (391, 254, 674 VM, 346, 344) · Admin 11 (173, 184, 401, 250, 335, 251, 248, 203, 206, 244, 153, 147, 110, 164, 215) · Knowledge/cases 5 (204, 110, 194, 131, 123, 41) · Groups 285 · Categories 296 · Notices 117 · Sessions 2 · Transfer 3 (484 + 362 + 59) · About/manual 2 · Settings 4 · Previews 179.
 
 ### Demo (10 files)
-`DemoActivity` 201 ● `DemoShell` 296 ● `DemoStore` 235 ● `DemoSessions` 190 ● `DemoProgress` 165 ● `DemoCatalog` 146 ● `DemoFixtures` 99 ● `DemoOffline` 65 ● `DemoExpiry` 17 ● `StandaloneDemoTest` 493.
+`DemoActivity` 201 · `DemoShell` 296 · `DemoStore` 235 · `DemoSessions` 190 · `DemoProgress` 165 · `DemoCatalog` 146 · `DemoFixtures` 99 · `DemoOffline` 65 · `DemoExpiry` 17 · `StandaloneDemoTest` 493 (domain only).
 
 ---
 
-## Appendix B — measurements used
+## Appendix B — Measurements
 
 | Metric | Value |
 |---|---|
 | Kotlin files / lines | 339 / 43,863 |
 | UI files consuming `AppLayoutTokens` | 101 |
-| Raw `.dp` outside the token file | 71 (in 24 files) |
+| Raw `.dp` outside the token file | ~71 (in 24 files) |
 | `AppSection` / `AppCard` / `AppPageHeading` | 81 / ~50 / 43 |
 | `AppConfirmationDialog` / `AppBottomSheet` / `AlertDialog` | 68 / 11 / 1 |
 | `AppLoadingIndicator` / `PullToRefresh` | 75 / 12 |
 | `LazyColumn` / `verticalScroll` / `LazyVerticalGrid` | 39 / 27 / 1 |
 | `heading()` semantics | 29 |
 | Snackbar references | 9 |
-| Typography calls `bodySmall` / `bodyMedium` / `bodyLarge` | 75 / 28 / 12 |
-| Typography calls `headlineSmall` / `headlineMedium` / `headlineLarge` | 4 / 3 / 0 |
+| `bodySmall` / `bodyMedium` / `bodyLarge` | 75 / 28 / 12 |
+| `headlineSmall` / `headlineMedium` / `headlineLarge` | 4 / 3 / 0 |
 | Theme variants / shape extremes | 18 / 0–34 dp |
 | String parity EN/AR | 1,911 / 1,910 (100 % translated) |
 | Demo questions / assets | 1,995 / 3.8 MB |
-| Nav routes | 56 |
+| Nav routes / primary tabs | 56 / 4 |
 | Elevation uses | 2 (`AppHero`, `AppActionPanel`) |
+
+---
+
+## Appendix C — Corrections log (v1 claims revised by v2)
+
+| v1 claim | v2 finding | Resolution |
+|---|---|---|
+| "17 themes" | `ThemePreference` has **18** entries (incl. `SYSTEM`) | Backlog uses 18; `SYSTEM` becomes the default (B08) |
+| "Themes have non-medical names — Food Delivery, Fitness Tracker, Weather" | **False at the UI level.** Labels render as Terracotta (`theme_food_delivery`), Lime (`theme_fitness_tracker`), Sky (`theme_weather`), Sage, Plum (`shared/res/values/strings.xml:1218-1222`). Only the enum constants carry legacy product names | Downgraded from a UX defect to a code-clarity task: rename constants to `TERRACOTTA`/`LIME`/`SKY`/`SAGE`/`PLUM` with a stored-preference migration. Not in the backlog as a UX item |
+| "No elevation anywhere" | Elevation exists, exactly twice: `AppHero` and `AppActionPanel`, both 2 dp | Restated as "one elevation plane, used twice in 5,330 lines of components" (A06) |
+| "Choice tint .06–.08 → raise to .12–.15, border 1.5–2 dp" | Measured values are correct; the selection border is already 2 dp while the *answer* border is 1 dp | Refined to .14–.16 tints and answer border 2 dp (B03) — the inversion (B02) was the missed finding |
+| "Radii should be ~8–20 dp" | Two roles matter: containers and controls | Split: containers ≤20 dp, controls ≤12 dp (B14) |
+| "Cut themes to 6" | Agreed, and v2 located the existing "More themes" disclosure that makes it cheap | Kept as B08, effort S not M |
+| "Elegance 6/10" | Quantified compression + 71 raw dp | Revised to **5.5/10**, partly offset by the naming correction |
+| "Scorecard has 5 dimensions" | Demo app deserves its own | Added a 6th dimension at **5/10** |
+
+**Nothing else from v1 was retracted.** All 16 v1 suggestions map to a backlog item (see the coverage table in §4).
